@@ -1031,13 +1031,13 @@ let patSel = LS.get('patSel', 'all');
 function renderSetups() {
   const P0 = listRows('patterns.csv');
   if (!P0) { $('v-setups').innerHTML = '<div class="card empty">The pattern scanner runs with the evening engine; the first list arrives after Monday evening’s run.</div>'; return; }
-  const pats = ['VCP setup', 'VCP breakout', 'Cup & handle', 'Flat base', '3 weeks tight', 'NR7 / inside', 'Squeeze'];
+  const pats = ['VCP setup', 'Volume breakout', 'Cup & handle', 'Flat base', '3 weeks tight', 'NR7 / inside', 'Squeeze'];
   const cnt = p => P0.filter(r => r.pattern === p).length, multi = P0.filter(r => +r.hits >= 2);
   let R = patSel === 'all' ? P0 : patSel === 'multi' ? multi : P0.filter(r => r.pattern === patSel);
   const held = new Set(ports().flatMap(p => p.rows.map(r => r.sym)));
   const cols = { sym: r => r.symbol, pat: r => r.pattern, ltp: r => live(r.symbol).lv, c: r => live(r.symbol).c, piv: r => { const x = live(r.symbol); return num(r.pivot) && x.lv ? 100 * (r.pivot / x.lv - 1) : null; }, r6: r => num(r.r6), cr: r => num(r.cr_day), hits: r => +r.hits, tight: r => num(r.tight) };
   const { so, rows } = sortRows('p', R, cols, { k: 'piv', asc: true });
-  const desc = { 'VCP setup': 'uptrend, base ≤35% deep, three shrinking ranges, last 10 days ≤12%, volume drying up, within 8% of the base high', 'VCP breakout': 'closed above its 60-day high on ≥1.5× volume in the last 5 days, still near the pivot',
+  const desc = { 'VCP setup': 'uptrend, base ≤35% deep, three shrinking ranges, last 10 days ≤12%, volume drying up, within 8% of the base high', 'Volume breakout': 'closed above its 60-day high on ≥1.5× volume in the last 5 days, still near the pivot',
     'Cup & handle': 'rounded 12–35% cup over 3–6 months, back near the left lip, short handle ≤12% in the upper half', 'Flat base': '25 days within 15% after a 20%+ six-month run', '3 weeks tight': 'last three weekly closes within 1.5%',
     'NR7 / inside': 'narrowest day of the last 7, or an inside day, in an uptrend', 'Squeeze': 'daily range under 55% of normal, near the 52-week high' };
   $('v-setups').innerHTML = `<div class="card"><h3>📐 Tightening setups <span class="r mute">${(P0[0] || {}).date || ''} · ${P0.length} hits</span></h3>
