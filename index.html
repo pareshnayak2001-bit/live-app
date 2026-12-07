@@ -97,6 +97,10 @@
   .list .row .grow { min-width:0; overflow:hidden; text-overflow:ellipsis; }
   .movers { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
   .mv { display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px dashed var(--line); cursor:pointer; font-variant-numeric:tabular-nums; }
+  .thg { border-top:1px solid var(--line); padding:8px 0; } .thg summary { list-style:none; cursor:pointer; } .thg summary::-webkit-details-marker { display:none; }
+  .thh { display:flex; align-items:center; gap:6px; flex-wrap:wrap; } .thh .r { margin-left:auto; } .thr { font:700 12px inherit; color:var(--mute); min-width:28px; }
+  .thm { display:flex; gap:14px; flex-wrap:wrap; font-size:12px; margin-top:4px; padding-left:34px; } .thlist { padding:6px 0 2px 34px; }
+  .thst { padding:4px 0; border-top:1px dashed var(--line); font-size:13px; cursor:pointer; }
   .chips { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
   .chips button { border:1px solid var(--line); background:var(--card); color:var(--mute); border-radius:999px; padding:6px 11px; font:600 12px inherit; cursor:pointer; }
   .chips button.on { background:var(--ink); color:var(--bg); border-color:var(--ink); }
@@ -648,7 +652,7 @@ function renderHeat() {
   const secs = Object.entries(groups).map(([n, a]) => ({ n, a: a.sort((p, q) => (q.v ?? -99) - (p.v ?? -99)), m: med(a) })).sort((p, q) => (q.m ?? -99) - (p.m ?? -99));
   const scale = heatMetric === 'today' ? 1 : 3;
   const chip = (k, l, cur, fn) => `<button data-${fn}="${k}" class="${cur === k ? 'on' : ''}">${l}</button>`;
-  $('v-heat').innerHTML = `${rotationHtml()}<div class="card"><h3>Heatmap <span class="r legendbar">${heatMetric === 'today' ? '−4%' : '−12%'} <i></i> ${heatMetric === 'today' ? '+4%' : '+12%'}</span></h3>
+  $('v-heat').innerHTML = `${themesMini()}${rotationHtml()}<div class="card"><h3>Heatmap <span class="r legendbar">${heatMetric === 'today' ? '−4%' : '−12%'} <i></i> ${heatMetric === 'today' ? '+4%' : '+12%'}</span></h3>
     <div class="chips">${chip('all', 'All 500', heatFilter, 'hf')}${chip('mid10', 'MID 10', heatFilter, 'hf')}${ports().filter(p => !['mid10', 'main'].includes(p.id)).map(p => chip('p:' + p.id, p.title, heatFilter, 'hf')).join('')}${chip('main', 'MOMENTUM 20', heatFilter, 'hf')}${chip('cand', 'Candidates', heatFilter, 'hf')}${chip('watch', '★ Watchlist', heatFilter, 'hf')}${chip('mine', 'My stocks', heatFilter, 'hf')}
       <span style="width:12px"></span>${chip('today', 'Today %', heatMetric, 'hm')}${chip('d50', 'vs 50-day avg', heatMetric, 'hm')}${chip('d200', 'vs 200-day avg', heatMetric, 'hm')}</div>
     ${secs.map(g => `<div class="sector"><h4>${esc(g.n)} <span class="${cls(g.m)}">${g.m == null ? '' : (g.m > 0 ? '+' : '') + g.m.toFixed(2) + '%'}</span> <span class="mute">· ${g.a.length}</span></h4>
@@ -1116,7 +1120,42 @@ let SMART = LS.get('smart', null);   // 🧠 superstar investors (smart_money.py
 async function loadSmart(force) { if (!gh() || (!force && SMART && Date.now() - SMART.at < 6 * 3600e3)) return;
   try { const r = await fetch(`https://api.github.com/repos/${REPO}/contents/state/smart_money/summary.json`, { headers: { Authorization: 'Bearer ' + gh(), Accept: 'application/vnd.github.raw+json' }, cache: 'no-store' });
     if (r.ok) { const j = await r.json(); SMART = { at: Date.now(), q: j.q_now, moves: (j.moves || []).map(m => [m.who, m.symbol, m.now, m.prev, m.status, m.foreign ? 1 : 0]), deals: (j.deals || []).filter(d => d.who !== 'Mutual fund').slice(0, 30) }; LS.set('smart', SMART); render(); } } catch (e) {} }
-async function loadLists(force) { loadRisk(force); loadSmart(force); await Promise.all(['fund_app.csv', 'universe_board.csv', 'quality_app.csv', 'quality_list.csv', 'watch150.csv', 'ipo_tracker.csv', 'patterns.csv', 'crash_auto.csv', 'alerts_log.csv', 'stock_checks.csv', 'bse_only_top.csv', 'growth_list.csv', 'guidance.csv', 'strong_list.csv'].map(n => loadCsv(n, force)).concat(
+// ───── 🔥 Strong themes: NSE industry groups ranked by momentum, improving first (themes.py → state/themes.json), info only ─────
+let THEMES = LS.get('themes', null), thFilt = LS.get('thFilt', 'imp');
+async function loadThemes(force) { if (!gh() || (!force && THEMES && Date.now() - THEMES.at < 3 * 3600e3)) return;
+  try { const r = await fetch(`https://api.github.com/repos/${REPO}/contents/state/themes.json`, { headers: { Authorization: 'Bearer ' + gh(), Accept: 'application/vnd.github.raw+json' }, cache: 'no-store' });
+    if (r.ok) { THEMES = { at: Date.now(), d: await r.json() }; LS.set('themes', THEMES); render(); } } catch (e) {} }
+const thTag = t => `<span class="pill ${t === 'MID 10' || t === 'GROWTH 10' ? 'p-hold' : 'p-watch'}" style="font-size:9.5px;padding:1px 5px">${esc(t)}</span>`;
+const thChg = (a, b, u = '') => a == null ? '–' : `${a.toFixed(0)}${u}${b == null ? '' : ` <small class="${a - b > 0 ? 'up' : a - b < 0 ? 'dn' : 'mute'}">${a - b > 0 ? '+' : ''}${(a - b).toFixed(0)}</small>`}`;
+function themeRow(g, open) {
+  const vc = g.verdict === 'Improving' ? 'p-hold' : g.verdict === 'Weakening' ? 'p-below' : 'p-watch';
+  const mv = g.chg == null ? '' : g.chg > 0 ? `<span class="up">▲${g.chg}</span>` : g.chg < 0 ? `<span class="dn">▼${-g.chg}</span>` : '<span class="mute">=</span>';
+  const st = g.stocks.map(x => `<div class="thst" data-s="${esc(x.s)}"><span class="symb">${esc(x.s)}</span> <b>RS ${x.rs}</b>${x.rsc ? ` <small class="${x.rsc > 0 ? 'up' : 'dn'}">${x.rsc > 0 ? '+' : ''}${x.rsc}</small>` : ''}
+      <small class="mute"> · 1M ${x.r21 > 0 ? '+' : ''}${x.r21.toFixed(0)}% · ${x.off >= -0.5 ? 'at 52w high' : x.off.toFixed(0) + '% from high'}${x.a50 ? '' : ' · below 50D'}</small> ${x.t.map(thTag).join(' ')}</div>`).join('');
+  return `<details class="thg" ${open ? 'open' : ''}><summary><div class="thh"><span class="thr">#${g.rank}</span><b>${esc(g.g)}</b> <span class="mute" style="font-size:11px">${g.n} stocks</span>
+      <span class="r"><span class="pill ${vc}">${g.verdict}</span> <span class="pill ${g.steam === 'Holding' ? 'p-hold' : 'p-below'}" style="opacity:.8">${g.steam === 'Holding' ? 'Holding' : 'Fading'}</span></span></div>
+    <div class="thm"><span>Rank <b>${g.rank5 ?? '–'}→${g.rank}</b> ${mv}<small class="mute"> (1M ago ${g.rank20 ?? '–'})</small></span><span>&gt; 50D <b>${thChg(g.p50, g.p50_5, '%')}</b></span><span>Near high <b>${thChg(g.hi, g.hi5, '%')}</b></span><span>Median RS <b>${thChg(g.rs, g.rs5)}</b></span><span class="x">1M ${g.r21 > 0 ? '+' : ''}${(g.r21 ?? 0).toFixed(1)}% · 1W ${g.r5 > 0 ? '+' : ''}${(g.r5 ?? 0).toFixed(1)}%</span></div></summary>
+    <div class="thlist">${st || '<span class="mute">No liquid stocks.</span>'}${g.n > g.stocks.length ? `<div class="mute" style="font-size:11px;padding-top:4px">Top ${g.stocks.length} of ${g.n} by RS shown.</div>` : ''}</div></details>`;
+}
+function themesHtml() {
+  const T = THEMES && THEMES.d;
+  if (!T) return '<div class="card empty">🔥 Strong themes are built by the evening engine run; they appear after the next run.</div>';
+  const G = T.groups || [], F = { imp: g => g.verdict === 'Improving', top: g => g.rank <= 10, all: () => true, weak: g => g.verdict === 'Weakening' };
+  const L = { imp: '🔥 Improving', top: '🏁 Top 10 now', all: 'All groups', weak: '❄️ Weakening' };
+  let R = G.filter(F[thFilt] || F.imp); if (thFilt === 'top') R = R.slice().sort((a, b) => a.rank - b.rank);
+  return `<div class="card"><h3>🔥 Strong themes <span class="r mute">${G.length} groups · ${T.stocks_n} stocks · ${T.date}</span></h3>
+    <div class="chips">${Object.keys(F).map(k => `<button data-thf="${k}" class="${thFilt === k ? 'on' : ''}">${L[k]} ${G.filter(F[k]).length}</button>`).join('')}</div>
+    ${R.map((g, i) => themeRow(g, i < 3)).join('') || '<div class="mute">No group here today.</div>'}
+    <p class="hint">Industry groups (NSE's own classification${T.level && T.level.includes('partly') ? ', partly sector level while the lookup fills in' : ''}) ranked by <b>score</b> = 40% median RS rating + 30% share of stocks above their 50-day average + 30% share within 10% of their 52-week high. <b>Rank 8→1</b> = 5 sessions ago → today (▲ climbed). Small numbers next to each figure = change in 5 sessions. <b>Improving</b> = up 3+ places or score +4 in 5 sessions; <b>Weakening</b> = the reverse. <b>Holding / Fading</b> = steam check: Fading when the group's median stock fell more than 1% in the last 2 sessions or its share above the 50-day average dropped 5+ points. Under each group: its strongest stocks by RS (₹1 Cr+/day), with the RS change in 5 sessions and tags: MID 10 / GROWTH 10 (your real-money lists), 💎 strong, 🏛 leader, 💤 strong but lagging, 🏆 excellent business, 🌱 fast grower. Sector leadership was tested on MID 10 and did not improve it, so this is a map of where strength is moving, not a buy signal. Info only.</p></div>`;
+}
+function themesMini() {   // Heatmap: the top improving groups at a glance
+  const T = THEMES && THEMES.d; if (!T) return '';
+  const R = (T.groups || []).filter(g => g.verdict === 'Improving').slice(0, 5); if (!R.length) return '';
+  return `<div class="card"><h3>🔥 Improving themes <span class="r"><button class="btn" data-gothemes="1" style="padding:3px 10px;font-size:12px">All themes ›</button></span></h3>
+    ${R.map(g => `<div style="padding:7px 0;border-top:1px solid var(--line)"><b>${esc(g.g)}</b> <span class="mute">#${g.rank5 ?? '–'}→#${g.rank}</span> <span class="up">▲${g.chg ?? 0}</span> <span class="pill ${g.steam === 'Holding' ? 'p-hold' : 'p-below'}" style="font-size:9.5px">${g.steam}</span>
+      <div style="font-size:12px;margin-top:3px">${g.stocks.slice(0, 5).map(x => `<span class="symb" data-s="${esc(x.s)}" style="cursor:pointer">${esc(x.s)}</span><small class="mute"> ${x.rs}</small>`).join(' · ')}</div></div>`).join('')}</div>`;
+}
+async function loadLists(force) { loadRisk(force); loadSmart(force); loadThemes(force); await Promise.all(['fund_app.csv', 'universe_board.csv', 'quality_app.csv', 'quality_list.csv', 'watch150.csv', 'ipo_tracker.csv', 'patterns.csv', 'crash_auto.csv', 'alerts_log.csv', 'stock_checks.csv', 'bse_only_top.csv', 'growth_list.csv', 'guidance.csv', 'strong_list.csv'].map(n => loadCsv(n, force)).concat(
   [loadCsv('market_monitor.csv', force, 'state/', 70)], ['paper_nav_mid10.csv', 'paper_nav_mid10b.csv', 'paper_nav.csv', 'paper_nav_mid.csv', 'paper_nav_midsmall.csv', 'paper_nav_q10.csv'].map(n => loadCsv(n, force, '', 400)))); resolveKeys(); }
 const listRows = n => (LISTS[n] || {}).rows || null;
 let keysTried = false;
@@ -1139,13 +1178,14 @@ function sortRows(id, rows, cols, def) {
 const sth = (id, so, k, l, c = '') => `<th data-ls="${id}|${k}" class="${c} ${so.k === k ? 's' + (so.asc ? ' asc' : '') : ''}">${l}</th>`;
 const live = s => { const x = price(s, universe().get(s)); return { ...x, c: chg(x.ltp, x.cp) }; };
 function renderLists() {
-  const seg = [['stocks', '🧭 Stocks'], ['strong', '💎 Strong'], ['growth', '🌱 Growth'], ['rate', '📊 Ratings'], ['setups', '📐 Setups'], ['all', '🌐 All ~900'], ['watch', '★ Watch'], ['smart', '🧠 Superstars'], ['qual', '⭐ Quality', 'x'], ['top', '🎯 Top 150', 'x'], ['ipo', '🆕 IPOs', 'x']].map(([k, l, c]) => `<button data-lsel="${k}" class="${listSel === k ? 'on' : ''} ${c || ''}">${l}</button>`).join('');
+  const seg = [['stocks', '🧭 Stocks'], ['themes', '🔥 Themes'], ['strong', '💎 Strong'], ['growth', '🌱 Growth'], ['rate', '📊 Ratings'], ['setups', '📐 Setups'], ['all', '🌐 All ~900'], ['watch', '★ Watch'], ['smart', '🧠 Superstars'], ['qual', '⭐ Quality', 'x'], ['top', '🎯 Top 150', 'x'], ['ipo', '🆕 IPOs', 'x']].map(([k, l, c]) => `<button data-lsel="${k}" class="${listSel === k ? 'on' : ''} ${c || ''}">${l}</button>`).join('');
   let body = '';
   if (listSel === 'watch') { $('v-lists').innerHTML = `<div class="seg" style="margin-bottom:12px">${seg}</div><div id="v-watch"></div>`; renderWatch(); bindLists(); return; }
   if (listSel === 'setups') { $('v-lists').innerHTML = `<div class="seg" style="margin-bottom:12px">${seg}</div><div id="v-setups2"></div>`; renderSetups(); bindLists(); return; }
   if (listSel === 'stocks') body = stocksHtml();
   else if (listSel === 'growth') body = growthHtml();
   else if (listSel === 'strong') body = strongHtml();
+  else if (listSel === 'themes') body = themesHtml();
   else if (listSel === 'all') body = boardHtml();
   else if (listSel === 'rate') body = ratingsHtml();
   else if (listSel === 'smart') body = smartHtml();
@@ -1200,6 +1240,7 @@ function bindLists() {
   const el = $('v-lists');
   el.querySelectorAll('[data-lsel]').forEach(b => b.onclick = () => { listSel = b.dataset.lsel; LS.set('listSel2', listSel); render(); });
   el.querySelectorAll('[data-stf]').forEach(b => b.onclick = () => { stFilt = b.dataset.stf; LS.set('stFilt', stFilt); render(); });
+  el.querySelectorAll('[data-thf]').forEach(b => b.onclick = () => { thFilt = b.dataset.thf; LS.set('thFilt', thFilt); render(); });
   el.querySelectorAll('[data-gf]').forEach(b => b.onclick = () => { gFilt = b.dataset.gf; LS.set('gFilt', gFilt); render(); });
   el.querySelectorAll('[data-smf]').forEach(b => b.onclick = () => { smFilt = b.dataset.smf; LS.set('smFilt', smFilt); render(); });
   const smw = el.querySelector('#smwho'); if (smw) smw.onchange = () => { smWho = smw.value; LS.set('smWho', smWho); render(); };
@@ -1596,7 +1637,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v11.16 · 7 Dec';
+const APPV = 'v11.17 · 7 Dec';
 function freshHtml() {
   const t = ist(), hm = ms => new Date(ms + 5.5 * 3600e3).toISOString().slice(11, 16);
   let pr;
@@ -1759,6 +1800,7 @@ function dirty() { if (!pending) { pending = true; setTimeout(() => { pending = 
 // clicks on any stock → drawer; portfolio cards → tab
 document.addEventListener('click', e => {
   const s = e.target.closest('[data-s]'); if (s && !e.target.closest('th') && !e.target.closest('a')) { openDrawer(s.dataset.s); return; }
+  const gt = e.target.closest('[data-gothemes]'); if (gt) { listSel = 'themes'; LS.set('listSel2', listSel); view = 'lists'; LS.set('view3', view); render(); window.scrollTo(0, 0); return; }
   const gv = e.target.closest('[data-gov]'); if (gv) { view = gv.dataset.gov; LS.set('view3', view); render(); window.scrollTo(0, 0); return; }
   const g = e.target.closest('[data-go]'); if (g) { view = 'paper'; paperSel = g.dataset.go; LS.set('paperSel', paperSel); LS.set('view3', view); render(); window.scrollTo(0, 0); }
 });
