@@ -1223,6 +1223,8 @@ function stockRows() {
   for (const r of listRows('fund_app.csv') || []) for (const k in SCREENS) if (SCREENS[k][2](r)) add(r.symbol, 's' + k, SCR_SHORT[k] || k, 'screen');
   for (const r of listRows('patterns.csv') || []) add(r.symbol, 'p' + r.pattern, r.pattern, 'setup');
   (listRows('strong_list.csv') || []).filter(r => r.status === 'STRONG').forEach(r => add(r.symbol, 'strong', '💎 Strong', 'screen'));
+  // 🏆 Excellent business (PARESH 7 Dec, RPEL-like): ROCE 25%+, debt/equity ≤ 0.3, profit +20%/yr over 3 and 5 yrs, TTM EPS +25%. Info only.
+  [...(listRows('fund_app.csv') || []), ...(listRows('growth_list.csv') || [])].filter(r => r.excel === '1').forEach(r => add(r.symbol, 'excel', '🏆 Excellent', 'screen'));
   (listRows('growth_list.csv') || []).forEach(r => add(r.symbol, 'grow', '🌱 Growth', 'screen'));
   (listRows('watch150.csv') || []).forEach(r => add(r.symbol, 'top', 'Top 150', 'list'));
   (listRows('quality_app.csv') || (listRows('quality_list.csv') || []).filter(r => r.list === 'STRICT' || r.list === 'BROAD')).forEach(r => add(r.symbol, 'q', 'Quality', 'list'));
@@ -1242,8 +1244,8 @@ function stockRows() {
 function stocksHtml() {
   const A = stockRows();
   if (!A.length) return '<div class="card empty">Lists arrive with the evening run.</div>';
-  const F = { all: () => true, held: o => o.held, next: o => o.next, multi: o => o.n >= 3, scr: o => o.scr, set: o => o.set, mine: o => o.mine };
-  const L = { all: 'All', held: 'Held (paper)', next: 'Next for MID 10', multi: 'On 3+ lists', scr: 'In a screen', set: 'Chart setup', mine: '★ Mine' };
+  const F = { all: () => true, held: o => o.held, next: o => o.next, exc: o => o.tags.some(t => t[0] === 'excel'), multi: o => o.n >= 3, scr: o => o.scr, set: o => o.set, mine: o => o.mine };
+  const L = { all: 'All', held: 'Held (paper)', next: 'Next for MID 10', exc: '🏆 Excellent business', multi: 'On 3+ lists', scr: 'In a screen', set: 'Chart setup', mine: '★ Mine' };
   const R0 = A.filter(F[sFilt] || F.all);
   const cols = { sc: o => o.score, sym: o => o.sym, ltp: o => live(o.sym).lv, c: o => live(o.sym).c, r5: o => o.r5, r30: o => o.r30, rt: o => o.rating, rs: o => o.rs, n: o => o.n };
   const { so, rows } = sortRows('st', R0, cols, { k: 'sc', asc: false });
@@ -1255,7 +1257,7 @@ function stocksHtml() {
     <div class="wrap"><table><thead><tr>${sth('st', so, 'sym', 'Stock · where it appears')}${sth('st', so, 'ltp', 'Price')}${sth('st', so, 'r5', '5D')}${sth('st', so, 'r30', '30D', 'hide-s')}${sth('st', so, 'rt', 'Rating', 'hide-s')}${sth('st', so, 'rs', 'RS', 'hide-s')}</tr></thead><tbody>
     ${rows.slice(0, 400).map(o => { const x = live(o.sym); return `<tr data-s="${o.sym}"><td style="text-align:left;min-width:150px;max-width:210px;white-space:normal"><span class="symb">${o.sym}</span>${lk(o.sym)}${o.rating == null ? '' : `<span class="show-s" style="margin-left:4px">${ring(o.rating)}</span>`}<div style="white-space:normal;line-height:1.2">${o.tags.slice(0, 6).map(pill).join('')}${o.tags.length > 6 ? `<span class="mute" style="font-size:10.5px">+${o.tags.length - 6}</span>` : ''}</div></td>
       <td>${f2(x.lv)}<small>${pc(x.c)}</small></td>${heatTd(o.r5, 6)}${heatTd(o.r30, 20, 'hide-s')}<td class="hide-s">${ring(o.rating)}</td><td class="hide-s">${o.rs == null ? '–' : o.rs.toFixed(0)}</td></tr>`; }).join('') || '<tr><td colspan="6" class="mute">No stocks here.</td></tr>'}</tbody></table></div>
-    <p class="hint">Info only. MID 10 buys only its own list on its own dates. Rating = 📊 Ratings (fundamentals + technicals); RS 1–99 = strength vs all stocks.</p></div>`;
+    <p class="hint">Info only. MID 10 buys only its own list on its own dates. <b>🏆 Excellent business</b> (RPEL type) = ROCE 25%+ (3-yr average 20%+), debt/equity ≤ 0.3, profit growth 20%+/yr over both 3 and 5 years, and TTM EPS up 25%+. Our 7 Dec test: these stocks did better one by one, but a portfolio of only them did not beat GROWTH 10, so it is a tag to study, not a buy signal. Rating = 📊 Ratings (fundamentals + technicals); RS 1–99 = strength vs all stocks.</p></div>`;
 }
 
 // ───── 💎 Strong shares: pass all 8 strict business + trend tests (strong_list.py → state/strong_list.csv), Gemini why/risk notes for the top 15 ─────
@@ -1299,7 +1301,7 @@ function growthHtml() {
     <div class="chips">${Object.keys(F).map(k => `<button data-gf="${k}" class="${gFilt === k ? 'on' : ''}">${L[k]} ${G0.filter(F[k]).length}</button>`).join('')}</div>
     <div class="wrap"><table><thead><tr>${sth('g', so, 'sym', 'Stock · what it does')}${sth('g', so, 'ltp', 'Price', 'hide-s')}${sth('g', so, 'eps', 'EPS growth')}${sth('g', so, 'qs', 'Qtr sales', 'hide-s')}${sth('g', so, 'sg', 'Sales 3y', 'hide-s')}${sth('g', so, 'roce', 'ROCE', 'hide-s')}${sth('g', so, 'pe', 'P/E')}${sth('g', so, 'rs', 'RS', 'hide-s')}${sth('g', so, 'mc', 'M.cap ₹Cr', 'hide-s x')}</tr></thead><tbody>
     ${rows.slice(0, 300).map(r => { const x = live(r.symbol), h = held.get(r.symbol);
-      return `<tr data-s="${r.symbol}"><td style="text-align:left;min-width:190px;max-width:340px;white-space:normal"><span class="symb">${r.symbol}</span>${lk(r.symbol)}${h ? h.map(t => ` <span class="pill p-hold" style="font-size:9.5px">${esc(t)}</span>`).join('') : ''}${r.good_biz === '1' ? ' <span class="pill p-hold" style="font-size:9.5px" title="ROCE 15%+, debt/equity ≤ 0.5, cash flow ≥ half of profit">good business</span>' : ''}${r.bullish === '1' ? '' : ' <span class="mute" style="font-size:11px">below 200-day</span>'}
+      return `<tr data-s="${r.symbol}"><td style="text-align:left;min-width:190px;max-width:340px;white-space:normal"><span class="symb">${r.symbol}</span>${lk(r.symbol)}${h ? h.map(t => ` <span class="pill p-hold" style="font-size:9.5px">${esc(t)}</span>`).join('') : ''}${r.excel === '1' ? ' <span class="pill p-hold" style="font-size:9.5px" title="ROCE 25%+, debt/equity ≤ 0.3, profit +20%/yr over 3 and 5 years, TTM EPS +25%">🏆 excellent</span>' : r.good_biz === '1' ? ' <span class="pill p-hold" style="font-size:9.5px" title="ROCE 15%+, debt/equity ≤ 0.5, cash flow ≥ half of profit">good business</span>' : ''}${r.bullish === '1' ? '' : ' <span class="mute" style="font-size:11px">below 200-day</span>'}
         <div class="mute" style="font-size:11.5px;line-height:1.35;margin-top:2px">${esc(r.about || '')}</div>${GU.get(r.symbol) ? `<div style="font-size:11.5px;line-height:1.35;margin-top:3px">🎙 <b class="${tone(r) === 'positive' ? 'up' : tone(r) === 'cautious' ? 'dn' : 'warn'}">${esc(tone(r))}</b> · ${esc((GU.get(r.symbol).outlook || '').slice(0, 160))}</div>` : ''}</td>
         <td class="hide-s">${f2(x.lv || V(r, 'price'))}<small>${pc(x.c)}</small></td><td>${pc0(V(r, 'eps_g'))}${V(r, 'qp_g') == null ? '' : `<small>qtr profit ${pc0(V(r, 'qp_g'))}</small>`}</td><td class="hide-s">${pc0(V(r, 'qs_g'))}</td><td class="hide-s">${pc0(V(r, 'sg3'))}</td>
         <td class="hide-s">${V(r, 'roce') == null ? '–' : V(r, 'roce').toFixed(0) + '%'}</td><td>${V(r, 'pe') == null ? '–' : V(r, 'pe').toFixed(0)}</td><td class="hide-s">${V(r, 'rs') == null ? '–' : V(r, 'rs').toFixed(0)}</td><td class="hide-s x">${f0(V(r, 'mcap'))}</td></tr>`; }).join('') || '<tr><td colspan="9" class="mute">No stocks here.</td></tr>'}</tbody></table></div>
@@ -1384,7 +1386,7 @@ function ratingsHtml() {
       ${sth('r', so, 'roce', 'ROCE')}${sth('r', so, 'eps', 'EPS growth', 'sx')}${sth('r', so, 'pe', 'P/E')}${sth('r', so, 'peg', 'PEG', 'sx')}${sth('r', so, 'de', 'Debt/Eq', 'hide-s')}
       ${sth('r', so, 'ltp', 'Price', 'hide-s x')}${sth('r', so, 'iv', 'Value / price', 'hide-s x')}${sth('r', so, 'w1', '1 week', 'hide-s x')}${sth('r', so, 'pg3', 'Profit 3y', 'hide-s x')}${sth('r', so, 'mcap', 'M.cap ₹Cr', 'hide-s x')}${sth('r', so, 'prom', 'Promoter', 'hide-s x')}${sth('r', so, 'fii', 'FII (chg)', 'hide-s x')}${sth('r', so, 'dii', 'DII (chg)', 'hide-s x')}${sth('r', so, 'ps', 'Price/Sales', 'hide-s x')}</tr></thead><tbody>
     ${rows.map(r => { const [col, word] = verdict(r), lv = r.x.lv || V(r, 'price');
-      return `<tr data-s="${r.symbol}"><td class="mute hide-s">${r.rank}</td><td style="text-align:left"><span class="symb" style="color:${col}" title="${word}">${r.symbol}</span>${lk(r.symbol)}${S.has(r.symbol) ? ' ★' : ''}<small>${word}${r.why === 'holding' ? ' · paper holding' : ''}</small></td>
+      return `<tr data-s="${r.symbol}"><td class="mute hide-s">${r.rank}</td><td style="text-align:left"><span class="symb" style="color:${col}" title="${word}">${r.symbol}</span>${lk(r.symbol)}${S.has(r.symbol) ? ' ★' : ''}${r.excel === '1' ? ' <span title="Excellent business: ROCE 25%+, debt/equity ≤ 0.3, profit +20%/yr over 3 and 5 years, TTM EPS +25%">🏆</span>' : ''}<small>${word}${r.why === 'holding' ? ' · paper holding' : ''}</small></td>
         <td>${ring(V(r, 'rating') || 0)}</td>${td(r, 'fund', v => v.toFixed(0), 'sx')}${td(r, 'tech', v => v.toFixed(0), 'sx')}${td(r, 'roce', pct0)}${td(r, 'eps_g', pct1, 'sx')}${td(r, 'pe', x1)}${td(r, 'peg', x2, 'sx')}${td(r, 'de', x2, 'hide-s')}
         <td class="hide-s x">${f2(lv)}</td>${td(r, 'val_iv', v => `${f0(V(r, 'iv'))}<small>${(100 * v).toFixed(0)}% of price</small>`, 'hide-s x')}${td(r, 'r5', pct1, 'hide-s x')}${td(r, 'pg3', pct0, 'hide-s x')}<td class="hide-s x">${V(r, 'mcap') == null ? '–' : f0(V(r, 'mcap'))}</td>${td(r, 'prom', pct0, 'hide-s x')}${hold(r, 'fii')}${hold(r, 'dii')}${td(r, 'ps', x1, 'hide-s x')}</tr>`; }).join('') || '<tr><td colspan="19" class="mute">No stocks match.</td></tr>'}</tbody></table></div>
     <p class="hint">Rating 0–100 = half fundamentals, half technicals, each ranked within this list. Fundamentals: ROCE, 3-year profit growth, EPS growth (last 4 quarters vs the 4 before), PEG and P/E (lower is better), debt/equity, promoter holding, FII + DII buying last quarter, Graham value vs price. Technicals = the 🌐 All score. Data from the public Screener pages, refreshed every 2 weeks. <span class="show-s">Tap ⋯ for more columns.</span> Info only: MID 10 buys only its own tested picks.</p></div>`;
@@ -1592,7 +1594,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v11.13 · 7 Dec';
+const APPV = 'v11.14 · 7 Dec';
 function freshHtml() {
   const t = ist(), hm = ms => new Date(ms + 5.5 * 3600e3).toISOString().slice(11, 16);
   let pr;
