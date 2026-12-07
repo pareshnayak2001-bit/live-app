@@ -658,7 +658,9 @@ function renderHeat() {
   $('v-heat').querySelectorAll('[data-hm]').forEach(b2 => b2.onclick = () => { heatMetric = b2.dataset.hm; render(); });
 }
 // Paper tab segment: every rule portfolio + PARESH's own paper list (6 Dec 2026)
-const paperSeg = cur => `<div class="seg" style="margin-bottom:12px">${ports().map(q => `<button data-psel="${q.id}" class="${q.id === cur ? 'on' : ''}">${q.title}</button>`).join('')}<button data-psel="mylist" class="${cur === 'mylist' ? 'on' : ''}">⭐ My list</button></div>`;
+// 7 Dec 2026 (PARESH: "tag the list as final"): the decided real-money system = MID 10 (both halves) + GROWTH 10; engine sends final: true
+const isFinal = q => q.final != null ? !!q.final : ['mid10', 'mid10b', 'growth10'].includes(q.id);
+const paperSeg = cur => `<div class="seg" style="margin-bottom:12px">${ports().slice().sort((a, b) => isFinal(b) - isFinal(a)).map(q => `<button data-psel="${q.id}" class="${q.id === cur ? 'on' : ''}">${isFinal(q) ? '✅ ' : ''}${q.title}</button>`).join('')}<button data-psel="mylist" class="${cur === 'mylist' ? 'on' : ''}">⭐ My list</button></div>`;
 const COLS = { status: r => RANK[r.st.k] * 1000 + (r.gap ?? 999), sym: r => r.sym, ltp: r => r.lv, today: r => r.today ?? -1e9, pnl: r => r.pnl ?? -1e12, pnlp: r => r.pnlp ?? -1e9, val: r => r.val ?? 0, gap: r => r.gap ?? 1e9 };
 function renderPort(p, x) {
   const el = $('v-paper'), so = sortBy[p.id] || { k: 'pnlp', asc: false }, key = so.k, asc = so.asc, f = COLS[key] || COLS.pnlp, isMid = stx(p.id), isG = p.id.startsWith('growth');
@@ -669,7 +671,7 @@ function renderPort(p, x) {
   const pal = ['#2f6bff', '#12b76a', '#f79009', '#ee46bc', '#7a5af8', '#06aed4', '#f04438', '#84cc16', '#a3a3a3', '#eab308', '#14b8a6', '#fb7185'];
   const win = x.rows.filter(r => (r.pnl || 0) > 0).length;
   el.innerHTML = `${paperSeg(p.id)}<div class="grid">
-    <div class="card c12"><h3>${p.title} · ${/^(mid10|growth10)/.test(p.id) ? 'real-money rule' : 'paper portfolio'} <span class="r mute hide-s">${esc(p.rule || '')}</span></h3>
+    <div class="card c12"><h3>${p.title} · ${isFinal(p) ? '<span class="pill p-hold">✅ FINAL · real money (50% MID 10 + 50% GROWTH 10)</span>' : '<span class="mute">📄 paper only · not part of the final system</span>'} <span class="r mute hide-s">${esc(p.rule || '')}</span></h3>
       <div class="kv"><div><div class="k">Value now</div><div class="hero">₹${f0(x.value)}</div><div class="s mute">from ₹${f0(p.capital)} on ${p.start || '–'}</div></div>
         <div><div class="k">Total P&amp;L</div><div class="v">${rs(x.totalRs)}</div><div class="s">${pc(x.total)} <span class="mute">· NIFTY 500 ${x.bench == null ? '–' : (x.bench >= 0 ? '+' : '') + x.bench.toFixed(2) + '%'}</span></div></div>
         <div><div class="k">Today</div><div class="v">${rs(x.dayRs)}</div><div class="s">${pc(x.day)}</div></div>
@@ -1594,7 +1596,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v11.14 · 7 Dec';
+const APPV = 'v11.15 · 7 Dec';
 function freshHtml() {
   const t = ist(), hm = ms => new Date(ms + 5.5 * 3600e3).toISOString().slice(11, 16);
   let pr;
