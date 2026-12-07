@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-title" content="Live market">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#0f1216">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src https://api.upstox.com https://assets.upstox.com wss://*.upstox.com https://api.github.com; manifest-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src https://api.upstox.com https://assets.upstox.com wss://*.upstox.com https://api.github.com https://raw.githubusercontent.com; manifest-src 'self'">
 <style>
   :root { --bg:#f4f5f7; --card:#fff; --card2:#fafbfc; --ink:#0f1419; --mute:#667085; --line:#e5e7eb; --up:#0a8f4f; --dn:#d92d20; --warn:#c4700a; --chip:#eef0f3; --acc:#2f6bff; --nav:#ffffffe8; --shadow:0 1px 2px #1018280d, 0 1px 3px #1018281a; }
   @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --bg:#0a0d11; --card:#12161c; --card2:#161b22; --ink:#e6e9ee; --mute:#8b95a3; --line:#222933; --up:#2fbf71; --dn:#ff5c5c; --warn:#f5a524; --chip:#1a2029; --acc:#5b8cff; --nav:#12161ce8; --shadow:0 0 0 1px #ffffff08; } }
@@ -951,19 +951,52 @@ function drawDrawer() {
 // ───── any NSE stock (Upstox instrument list, loaded on demand and kept a week) ─────
 let MASTER = null, masterLoading = null;
 async function loadMaster() {
-  if (MASTER) return MASTER; const c = LS.get('master', null); if (c && Date.now() - c.at < 7 * 864e5) return (MASTER = c.m);
+  if (MASTER) return MASTER; const c = LS.get('master', null); if (c && c.m && Object.keys(c.m).length > 500 && Date.now() - c.at < 7 * 864e5) return (MASTER = c.m);
   if (masterLoading) return masterLoading;
   masterLoading = (async () => {
+    // 1) state/nse_symbols.json, written by the evening engine run (every NSE stock: symbol -> [Upstox key, name]).
+    //    Upstox's own instrument file can't be read from a browser (no CORS), so this is the main source.
+    const srcs = [() => fetch(`https://raw.githubusercontent.com/${REPO}/main/state/nse_symbols.json`, { cache: 'no-store' }),
+      () => gh() ? fetch(`https://api.github.com/repos/${REPO}/contents/state/nse_symbols.json`, { headers: { Authorization: 'Bearer ' + gh(), Accept: 'application/vnd.github.raw+json' }, cache: 'no-store' }) : null];
+    for (const f of srcs) { try { const r = await f(); if (r && r.ok) { const m = await r.json(); if (Object.keys(m).length > 500) { MASTER = m; LS.set('master', { at: Date.now(), m }); masterLoading = null; return m; } } } catch (e) {} }
+    // 2) Upstox's file (works only where the browser allows it)
     try {
       const r = await fetch('https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz'); const buf = new Uint8Array(await r.arrayBuffer());
       const txt = buf[0] === 0x1f && buf[1] === 0x8b ? await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).text() : TD.decode(buf);
       const m = {}; for (const x of JSON.parse(txt)) if (x.segment === 'NSE_EQ' && ['EQ', 'BE', 'BZ', 'SM', 'ST'].includes(x.instrument_type) && !m[x.trading_symbol]) m[x.trading_symbol] = [x.instrument_key, x.name || ''];
       MASTER = m; LS.set('master', { at: Date.now(), m }); return m;
-    } catch (e) { errMsg = 'Could not load the NSE stock list: ' + (e.message || e); return {}; } finally { masterLoading = null; }
+    } catch (e) { return {}; } finally { masterLoading = null; }      // 3) else upstoxFind() asks Upstox's search, one name at a time
   })();
   return masterLoading;
 }
-async function masterKey(sym) { const m = await loadMaster(); const k = m[sym] && m[sym][0]; if (k) { const x = LS.get('keyx', {}); x[sym] = k; LS.set('keyx', x); } return k; }
+// Upstox instrument search (needs the Upstox token): used when the full NSE list isn't loaded yet. Results are kept in SEEN.
+const SEEN = {}, ASKED = new Set();   // ASKED: queries already looked up (stops repeat lookups)
+async function upstoxFind(q) {
+  if (!up() || !q || q.length < 2) return [];
+  try { const r = await fetch('https://api.upstox.com/v2/instruments/search?exchanges=NSE,BSE&segments=EQ&records=20&query=' + encodeURIComponent(q.slice(0, 50)), { headers: { Authorization: 'Bearer ' + up(), Accept: 'application/json' } });
+    if (!r.ok) return []; const j = await r.json();
+    const d = (j.data || []).filter(x => /^(NSE|BSE)_EQ$/.test(x.segment) && x.trading_symbol && x.instrument_key), nseIsin = new Set(d.filter(x => x.segment === 'NSE_EQ').map(x => x.isin)), out = [];
+    for (const x of d.sort((a, b) => (a.segment === 'NSE_EQ' ? 0 : 1) - (b.segment === 'NSE_EQ' ? 0 : 1))) { if (x.segment === 'BSE_EQ' && nseIsin.has(x.isin)) continue;
+      let s = x.trading_symbol; if (x.segment === 'BSE_EQ' && (SEEN[s] || (MASTER && MASTER[s])) && (SEEN[s] || MASTER[s])[0] !== x.instrument_key) s += '-BSE';
+      if (!SEEN[s]) SEEN[s] = x.segment === 'BSE_EQ' ? [x.instrument_key, x.name || '', 'BSE'] : [x.instrument_key, x.name || '']; out.push(s); }
+    return out;
+  } catch (e) { return []; }
+}
+const nrm = t => String(t || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), nrmN = t => nrm(t).replace(/(LIMITED|LTD)$/, '');
+// best matches for what was typed, across every stock the app knows plus all NSE + BSE-only: [{s, name, all}] (all = outside the app's lists)
+function symMatches(qv, n = 10) {
+  const q = String(qv || '').trim().toUpperCase(), qn = nrm(q); if (!qn) return [];
+  const u = universe(), out = new Map(), ent = s => (MASTER && MASTER[s]) || SEEN[s] || [], nm = s => ent(s)[1] || '';
+  const add = (s, rank) => { const o = out.get(s); if (!o || rank < o.rank) out.set(s, { s, rank, name: nm(s), all: !u.has(s), ex: ent(s)[2] === 'BSE' ? 'BSE' : 'NSE' }); };
+  const look = (s, bonus) => { const sn = nrm(s), name = nrmN(nm(s));
+    if (s === q || sn === qn) add(s, 0 + bonus); else if (sn.startsWith(qn)) add(s, 1 + bonus); else if (name.startsWith(qn)) add(s, 2 + bonus);
+    else if (sn.includes(qn)) add(s, 3 + bonus); else if (qn.length >= 3 && name.includes(qn)) add(s, 4 + bonus); };
+  for (const s of u.keys()) look(s, 0);
+  for (const s of Object.keys(MASTER || {})) if (!u.has(s)) look(s, 0.5);
+  for (const s of Object.keys(SEEN)) if (!u.has(s)) look(s, 0.5);
+  return [...out.values()].sort((a, b) => a.rank - b.rank || a.s.length - b.s.length || a.s.localeCompare(b.s)).slice(0, n);
+}
+async function masterKey(sym) { const m = await loadMaster(); let k = (m[sym] && m[sym][0]) || (SEEN[sym] && SEEN[sym][0]); if (!k && (await upstoxFind(sym)).includes(sym)) k = SEEN[sym][0]; if (k) { const x = LS.get('keyx', {}); x[sym] = k; LS.set('keyx', x); } return k; }
 function subFull(list) { try { if (ws && ws.readyState === 1) ws.send(new TextEncoder().encode(JSON.stringify({ guid: Math.random().toString(36).slice(2, 14), method: 'sub', data: { mode: 'full', instrumentKeys: list } }))); } catch (e) {} }
 async function snapshotKeys(list) {
   if (!up() || !list.length) return;
@@ -1041,7 +1074,7 @@ function renderMy(PF, bk = book, el = 'v-my') {
   $('tadd').onclick = async () => {
     const sym = $('tsym').value.trim().toUpperCase(), msg = $('tmsg'), amt = pap ? parseFloat($('tamt').value) : NaN; let qty = parseFloat($('tqty').value); if (!sym || !(qty > 0 || amt > 0)) { msg.textContent = 'Enter a symbol and a quantity' + (pap ? ' or ₹ amount.' : '.'); return; }
     let key = u.get(sym); if (!key) { msg.textContent = 'Looking up ' + sym + '…'; key = await masterKey(sym); }
-    if (!key) { msg.textContent = sym + ' is not an NSE stock symbol.'; return; }
+    if (!key) { msg.textContent = sym + ' is not an NSE or BSE stock symbol.'; return; }
     const pv = parseFloat($('tprice').value), lp = (P[key] || {}).ltp || (P[key] || {}).cp || (refOf[sym] || [])[2];
     const price0 = pv > 0 ? pv : lp; if (!price0) { msg.textContent = 'Enter the price.'; return; }
     if (!(qty > 0)) qty = Math.floor(amt / price0); if (!(qty > 0)) { msg.textContent = 'Amount is less than one share.'; return; }
@@ -1079,7 +1112,7 @@ function renderWatch() {
   $('v-watch').innerHTML = `<div class="grid">${newsCard()}
     <div class="card c7"><h3>Watchlist <span class="r mute">${w.length} stocks · tap ☆ in any stock panel to add</span></h3>
       <div class="row" style="justify-content:space-between;padding:0 0 10px;border:0"><span class="mute" style="font-size:12.5px">All ~900 index stocks + IPOs, ranked best to worst, are in 🌐 All.</span><button class="btn" data-lsel="all" style="padding:4px 10px;font-size:12px">Open 🌐 All →</button></div>
-      <div class="aform" style="margin-bottom:10px"><input class="f" id="wsym" list="symlist2" placeholder="Add any NSE stock, e.g. ZAGGLE" autocapitalize="characters" style="margin:0"><datalist id="symlist2">${[...u.keys()].sort().map(s => `<option value="${s}">`).join('')}</datalist><button class="btn pri" id="wadd">Add</button></div>
+      <div class="aform" style="margin-bottom:10px"><input class="f" id="wsym" list="symlist2" placeholder="Add any NSE or BSE stock, e.g. ZAGGLE" autocapitalize="characters" style="margin:0"><datalist id="symlist2">${[...u.keys()].sort().map(s => `<option value="${s}">`).join('')}</datalist><button class="btn pri" id="wadd">Add</button></div>
       ${w.length ? `<div class="wrap"><table><thead><tr><th style="text-align:left">Stock</th><th>Price</th><th>Today</th><th class="sx">5D</th><th>30D</th><th class="hide-s">vs 200D</th><th>Score</th><th class="hide-s x">Day range</th><th></th></tr></thead><tbody>
       ${w.map(s => { const x = price(s, u.get(s)), r = refOf[s] || [], d50 = r[4] && x.lv ? 100 * (x.lv / (r[4] / 49) - 1) : null, d200 = r[3] && x.lv ? 100 * (x.lv / (r[3] / 199) - 1) : null;
         const rng = x.h && x.l && x.h > x.l && x.lv ? 100 * (x.lv - x.l) / (x.h - x.l) : null;
@@ -1090,7 +1123,7 @@ function renderWatch() {
       <div class="list" style="margin-top:10px">${A.slice().reverse().map(a => `<div class="row" data-s="${a.sym}"><span class="grow" style="font-size:13px">${alertText(a)}</span>${a.done ? `<span class="pill p-hold">hit ${a.at || ''}</span><button class="iconbtn" data-rearm="${a.id}" title="Arm again" style="width:28px;height:28px">↻</button>` : '<span class="pill p-watch">waiting</span>'}<button class="iconbtn" data-delal="${a.id}" style="width:28px;height:28px">✕</button></div>`).join('') || '<div class="mute">No price alerts. Alerts ring on this device while the app is open.</div>'}</div>
       <p class="hint">Alerts check every live tick while the app is open (keep it open on the Mac during market hours). Rule alerts for MID 10 run on their own.</p></div>
   </div>`;
-  const add = async (inp, fn) => { const s = $(inp).value.trim().toUpperCase(); if (!s) return; if (!u.get(s) && !(await masterKey(s))) { toast(s + ' is not an NSE stock symbol.'); return; } fn(s); render(); };
+  const add = async (inp, fn) => { const s = $(inp).value.trim().toUpperCase(); if (!s) return; if (!u.get(s) && !(await masterKey(s))) { toast(s + ' is not an NSE or BSE stock symbol.'); return; } fn(s); render(); };
   $('wadd').onclick = () => add('wsym', s => { if (!LS.get('watch', []).includes(s)) toggleWatch(s); });
   $('aadd').onclick = () => { const v = parseFloat($('aval').value); if (isNaN(v)) return; add('asym', s => { addAlert(s, $('akind').value, v); const k = keyOf(s); if (k) { subFull([k]); snapshotKeys([k]); } }); };
   $('v-watch').querySelectorAll('[data-unw]').forEach(b => b.onclick = e => { e.stopPropagation(); toggleWatch(b.dataset.unw); render(); });
@@ -1844,17 +1877,38 @@ document.addEventListener('click', e => {
 });
 $('scrim').onclick = closeDrawer;
 $('fresh').onclick = async () => { toast('Refreshing…'); await loadData(true); await loadLists(true); await loadNews(true); await snapshot(); if (!ws) connect(); render(); toast('Up to date: ' + ist().txt.slice(0, 5)); };
+// stock-symbol boxes (trade / paper trade, watchlist, alerts): suggestions from all NSE + BSE stocks, by symbol or company name
+const PICK = new Set(['tsym', 'wsym', 'asym']); let pickQ = '';
+function pickBox() { let b = $('spick'); if (!b) { b = document.createElement('div'); b.id = 'spick'; b.className = 'sres'; b.style.position = 'fixed'; b.style.zIndex = 60; document.body.appendChild(b);
+  b.addEventListener('mousedown', e => e.preventDefault());
+  b.addEventListener('click', e => { const d = e.target.closest('[data-pk]'); if (!d) return; const inp = $(b.dataset.for); if (inp) { inp.value = d.dataset.pk; masterKey(d.dataset.pk); } b.style.display = 'none'; }); } return b; }
+function showPick(inp) {
+  const b = pickBox(), qv = inp.value.trim(); pickQ = qv; b.dataset.for = inp.id; if (!qv) { b.style.display = 'none'; return; }
+  const u = universe(), res = symMatches(qv, 12), r = inp.getBoundingClientRect();
+  b.style.left = r.left + 'px'; b.style.top = (r.bottom + 2) + 'px'; b.style.right = 'auto'; b.style.width = Math.max(r.width, 240) + 'px'; b.style.maxHeight = Math.max(160, Math.min(320, window.innerHeight - r.bottom - 12)) + 'px';
+  b.innerHTML = res.map(m => { const x = m.all ? {} : price(m.s, u.get(m.s)); return `<div data-pk="${m.s}"><span><span class="symb">${m.s}</span>${m.name ? `<small class="mute" style="display:block;font-size:11px">${esc(m.name.slice(0, 34))}</small>` : ''}</span><span class="${m.all ? 'mute' : 'num'}" style="font-size:11px">${m.all ? (m.ex === 'BSE' ? 'BSE only' : 'all NSE') : x.lv ? f2(x.lv) : ''}</span></div>`; }).join('')
+    + (!MASTER && qv.length >= 2 && !ASKED.has(qv) ? '<div class="mute" style="font-size:12px">Searching all NSE + BSE stocks…</div>' : '') || '<div class="mute" style="font-size:12px">No NSE or BSE stock matches</div>';
+  b.style.display = 'block';
+  if (!MASTER && qv.length >= 2 && !ASKED.has(qv) && ASKED.add(qv)) loadMaster().then(m => Object.keys(m).length ? 0 : upstoxFind(qv)).then(() => { if (pickQ === qv && document.activeElement === inp) showPick(inp); });
+}
+document.addEventListener('focusin', e => { const t = e.target; if (t && PICK.has(t.id)) { t.removeAttribute('list'); loadMaster(); if (t.value) showPick(t); } });
+document.addEventListener('input', e => { if (e.target && PICK.has(e.target.id)) showPick(e.target); });
+document.addEventListener('keydown', e => { const t = e.target; if (!t || !PICK.has(t.id)) return; const b = $('spick'); if (!b || b.style.display !== 'block') return;
+  if (e.key === 'Escape') b.style.display = 'none';
+  if (e.key === 'Enter') { const f = b.querySelector('[data-pk]'); if (f && nrm(f.dataset.pk) !== nrm(t.value)) { e.preventDefault(); t.value = f.dataset.pk; masterKey(f.dataset.pk); } b.style.display = 'none'; } }, true);
+document.addEventListener('focusout', e => { const t = e.target; if (!t || !PICK.has(t.id)) return; setTimeout(() => { const b = $('spick'); if (b && document.activeElement !== t) b.style.display = 'none'; }, 150);
+  // typed a company name (e.g. "ajax engineering")? use its NSE symbol when one stock clearly fits (runs before the Add button's click)
+  const v = t.value.trim(), V = v.toUpperCase(); if (v && !universe().has(V) && !(MASTER && MASTER[V]) && !SEEN[V]) { const m = symMatches(v, 2); if (m[0] && (m[0].rank <= 0.5 || (m.length === 1 && m[0].rank >= 2))) { t.value = m[0].s; masterKey(m[0].s); } } });
+window.addEventListener('scroll', () => { const b = $('spick'); if (b) b.style.display = 'none'; }, { passive: true });
+
 // search
 let sq = '';
 function doSearch(qv) {
   const box = $('sres'); sq = qv; if (!D || !qv) { box.style.display = 'none'; return; }
-  const q = qv.toUpperCase(), u = universe(), res = [...u.keys()].filter(s => s.includes(q)).sort((a, b) => (a.startsWith(q) ? 0 : 1) - (b.startsWith(q) ? 0 : 1) || a.localeCompare(b)).slice(0, 10);
-  const row = (s, i, name) => { const x = price(s, u.get(s)); return `<div data-s="${s}" class="${i ? '' : 'on'}"><span><span class="symb">${s}</span>${name ? `<small class="mute" style="display:block;font-size:11px">${esc(name.slice(0, 34))}</small>` : ''}</span><span class="num">${x.lv ? f2(x.lv) + ' ' + pc(chg(x.ltp, x.cp)) : ''}</span></div>`; };
-  let html = res.map((s, i) => row(s, i)).join('');
-  if (MASTER && res.length < 10) { const more = Object.keys(MASTER).filter(s => !u.has(s) && (s.includes(q) || MASTER[s][1].toUpperCase().includes(q))).sort((a, b) => (a.startsWith(q) ? 0 : 1) - (b.startsWith(q) ? 0 : 1) || a.localeCompare(b)).slice(0, 10 - res.length);
-    html += more.map((s, i) => `<div data-s="${s}" data-m="1" class="${res.length || i ? '' : 'on'}"><span><span class="symb">${s}</span><small class="mute" style="display:block;font-size:11px">${esc(MASTER[s][1].slice(0, 34))}</small></span><span class="mute" style="font-size:11px">all NSE</span></div>`).join(''); }
-  else if (!MASTER && q.length >= 2) { html += `<div class="mute" style="font-size:12px">Searching all NSE stocks…</div>`; loadMaster().then(() => { if (sq === qv) doSearch(qv); }); }
-  box.innerHTML = html || '<div class="mute">No NSE stock matches</div>'; box.style.display = 'block';
+  const u = universe(), res = symMatches(qv, 10);
+  let html = res.map((m, i) => { const x = m.all ? {} : price(m.s, u.get(m.s)); return `<div data-s="${m.s}"${m.all ? ' data-m="1"' : ''} class="${i ? '' : 'on'}"><span><span class="symb">${m.s}</span>${m.name ? `<small class="mute" style="display:block;font-size:11px">${esc(m.name.slice(0, 34))}</small>` : ''}</span>${m.all ? `<span class="mute" style="font-size:11px">${m.ex === 'BSE' ? 'BSE only' : 'all NSE'}</span>` : `<span class="num">${x.lv ? f2(x.lv) + ' ' + pc(chg(x.ltp, x.cp)) : ''}</span>`}</div>`; }).join('');
+  if (!MASTER && qv.length >= 2 && !ASKED.has('s:' + qv) && ASKED.add('s:' + qv)) { html += `<div class="mute" style="font-size:12px">Searching all NSE + BSE stocks…</div>`; loadMaster().then(m => Object.keys(m).length ? 0 : upstoxFind(qv)).then(() => { if (sq === qv) doSearch(qv); }); }
+  box.innerHTML = html || '<div class="mute">No NSE or BSE stock matches</div>'; box.style.display = 'block';
 }
 $('q').oninput = e => doSearch(e.target.value.trim());
 $('q').onkeydown = e => { if (e.key === 'Enter') { const f = $('sres').querySelector('[data-s]'); if (f) { openDrawer(f.dataset.s); $('q').value = ''; doSearch(''); $('q').blur(); } } if (e.key === 'Escape') { $('q').value = ''; doSearch(''); $('q').blur(); } };
