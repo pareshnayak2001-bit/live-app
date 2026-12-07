@@ -203,7 +203,7 @@ let ws = null, wsState = 'idle', lastTick = null, segStatus = '', errMsg = '', r
 let view = LS.get('view3', 'today'), sortBy = LS.get('sort3', { mid10: { k: 'status', asc: true }, main: { k: 'pnlp', asc: false } });
 let heatFilter = 'all', heatMetric = 'today', idxChartKey = null, drawerSym = null;
 const TABS = [['today', 'Today', '◉'], ['heat', 'Heatmap', '▦'], ['paper', 'Paper', '◆'], ['lists', 'Lists', '⭐'], ['risk', 'Risk', '🚨'], ['my', 'My portfolio', '₹'], ['more', 'More', '☰']], MTABS = ['today', 'paper', 'lists', 'my', 'more'];
-let paperSel = LS.get('paperSel', 'mid10');
+let paperSel = LS.get('paperSel2', 'real');
 const applyTheme = () => { const t = LS.get('theme', 'auto'); if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t; };
 applyTheme();
 const applyDetail = () => { document.body.classList.toggle('full', !!LS.get('full', false)); const b = document.getElementById('detail'); if (b) { b.style.color = LS.get('full', false) ? 'var(--acc)' : ''; b.title = LS.get('full', false) ? 'Show less' : 'Show more detail'; } };
@@ -664,7 +664,44 @@ function renderHeat() {
 // Paper tab segment: every rule portfolio + PARESH's own paper list (6 Dec 2026)
 // 7 Dec 2026 (PARESH: "tag the list as final"): the decided real-money system = MID 10 (both halves) + GROWTH 10; engine sends final: true
 const isFinal = q => q.final != null ? !!q.final : ['mid10', 'mid10b', 'growth10'].includes(q.id);
-const paperSeg = cur => `<div class="seg" style="margin-bottom:12px">${ports().slice().sort((a, b) => isFinal(b) - isFinal(a)).map(q => `<button data-psel="${q.id}" class="${q.id === cur ? 'on' : ''}">${isFinal(q) ? '✅ ' : ''}${q.title}</button>`).join('')}<button data-psel="mylist" class="${cur === 'mylist' ? 'on' : ''}">⭐ My list</button></div>`;
+const paperSeg = cur => `<div class="seg" style="margin-bottom:12px">${ports().slice().sort((a, b) => isFinal(b) - isFinal(a)).map(q => `<button data-psel="${q.id}" class="${q.id === cur ? 'on' : ''}">${isFinal(q) ? '✅ ' : ''}${q.title}</button>`).join('')}<button data-psel="mylist" class="${cur === 'mylist' ? 'on' : ''}">⭐ My list</button></div>`.replace('<div class="seg" style="margin-bottom:12px">', `<div class="seg" style="margin-bottom:12px"><button data-psel="real" class="${cur === 'real' ? 'on' : ''}">✅ My real portfolio</button>`);
+// ───── ✅ My real portfolio (PARESH 7 Dec: "where is mid 10 + growth 10. Give me a single list. flagging") ─────
+// One list of the final system: 50% MID 10 (half A; 25% + 25% once half B holds or has a list) + 50% GROWTH 10. Inside a portfolio:
+// held stocks by current value; a portfolio still waiting for its first buy uses its target list, equal weight.
+function realRows(PF) {
+  const P_ = ports(), byId = id => { const i = P_.findIndex(p => p.id === id); return i < 0 ? null : { p: P_[i], x: PF[i] }; };
+  const A = byId('mid10'), Bh = byId('mid10b'), G = byId('growth10');
+  const bLive = Bh && (Bh.p.rows.length || (Bh.p.targets || []).length);
+  const parts = [[A, bLive ? 25 : 50, 'MID 10'], [bLive ? Bh : null, 25, 'MID 10'], [G, 50, 'GROWTH 10']].filter(z => z[0]);
+  const M = new Map(), get = s => { if (!M.has(s)) M.set(s, { sym: s, mid: 0, gr: 0, act: [] }); return M.get(s); };
+  for (const [z, share, tag] of parts) {
+    const { p, x } = z, tg = p.targets || [], held = x.rows.filter(r => r.val), tv = held.reduce((a, r) => a + r.val, 0);
+    const add = (s, w) => { const o = get(s); if (tag === 'MID 10') o.mid += w; else o.gr += w; };
+    if (held.length && tv) for (const r of held) { add(r.sym, share * r.val / x.value); if (p.pending && tg.length && !tg.includes(r.sym)) get(r.sym).act.push(`➖ sell (${tag} new list)`); }
+    if (tg.length && (!held.length || p.pending)) {
+      if (!held.length) for (const s of tg) { add(s, share / tg.length); get(s).act.push(`➕ buy at next close (${tag})`); }
+      else for (const s of tg) if (!held.some(r => r.sym === s)) { add(s, 0); get(s).act.push(`➕ buy (${tag} new list)`); }
+    }
+  }
+  return [...M.values()].map(o => ({ ...o, tot: o.mid + o.gr, flag: o.mid && o.gr ? 'BOTH' : o.mid ? 'MID 10' : 'GROWTH 10', ...price(o.sym, (D.ref.find(r => r[0] === o.sym) || [])[1] || (P_.flatMap(p => p.rows).find(r => r.sym === o.sym) || {}).key) }));
+}
+function renderReal(PF) {
+  const el = $('v-paper'), R0 = realRows(PF), cap = num(LS.get('realCap', '')) || 0;
+  const cols = { sym: r => r.sym, flag: r => r.flag, mid: r => r.mid, gr: r => r.gr, tot: r => r.tot, ltp: r => r.lv, today: r => chg(r.ltp, r.cp) ?? -1e9 };
+  const { so, rows } = sortRows('real', R0, cols, { k: 'tot', asc: false });
+  const FC = { 'BOTH': 'var(--acc)', 'MID 10': 'var(--up)', 'GROWTH 10': '#8a6cff' };
+  const w = v => v ? v.toFixed(1) + '%' : '<span class="mute">–</span>';
+  el.innerHTML = `${paperSeg('real')}<div class="card"><h3>✅ My real portfolio · MID 10 + GROWTH 10 <span class="r mute">${R0.length} stocks · ${R0.filter(r => r.flag === 'BOTH').length} in both</span></h3>
+    <div class="chips" style="align-items:center">Stock money ₹ <input id="realcap" inputmode="numeric" value="${cap || ''}" placeholder="e.g. 1000000" style="width:130px;margin-left:6px"> <span class="mute" style="margin-left:8px;font-size:12px">to see ₹ and shares per stock</span></div>
+    <div class="wrap"><table><thead><tr>${sth('real', so, 'sym', 'Stock')}${sth('real', so, 'flag', 'Flag')}${sth('real', so, 'mid', 'MID 10', 'hide-s')}${sth('real', so, 'gr', 'GROWTH 10', 'hide-s')}${sth('real', so, 'tot', 'Weight')}${cap ? '<th>₹</th><th class="hide-s">Shares</th>' : ''}${sth('real', so, 'ltp', 'Price', 'hide-s')}${sth('real', so, 'today', 'Today')}</tr></thead><tbody>
+    ${rows.map(r => `<tr data-s="${r.sym}"><td style="text-align:left"><span class="symb">${r.sym}</span>${lk(r.sym)}${r.act.length ? `<div style="font-size:11.5px">${r.act.map(esc).join(' · ')}</div>` : ''}</td>
+      <td><span style="display:inline-block;padding:0 7px;border-radius:7px;font-size:11px;line-height:18px;border:1px solid ${FC[r.flag]};color:${FC[r.flag]}">${r.flag}</span></td><td class="hide-s">${w(r.mid)}</td><td class="hide-s">${w(r.gr)}</td><td><b>${w(r.tot)}</b></td>
+      ${cap ? `<td>${f0(cap * r.tot / 100)}</td><td class="hide-s">${r.lv ? Math.floor(cap * r.tot / 100 / r.lv) : '–'}</td>` : ''}<td class="hide-s">${f2(r.lv)}</td><td>${pc(chg(r.ltp, r.cp))}</td></tr>`).join('') || '<tr><td colspan="9" class="mute">Loading…</td></tr>'}</tbody></table></div>
+    <p class="hint">The final system, one list: 50% of stock money in MID 10 and 50% in GROWTH 10. MID 10 is held as two halves (A rebalanced on trading day 1, B on day 11; 25% each once half B starts, until then half A carries the MID 10 share). Weights follow the paper portfolios' current values; a portfolio waiting for its first buy shows its list at equal weight. <b>BOTH</b> = in both portfolios, weights added. Sell rules stay per portfolio (weekly SuperTrend; GROWTH also a 5%+ fall within 3 days of results). Stock money ₹ is kept on this device only.</p></div>`;
+  const ci = el.querySelector('#realcap'); if (ci) ci.onchange = () => { LS.set('realCap', ci.value.replace(/[^0-9.]/g, '')); renderReal(PF); };
+  el.querySelectorAll('[data-psel]').forEach(b => b.onclick = () => { paperSel = b.dataset.psel; LS.set('paperSel2', paperSel); render(); });
+  el.querySelectorAll('th[data-ls]').forEach(h => h.onclick = e => { e.stopPropagation(); const [id, k] = h.dataset.ls.split('|'), cur = lSort[id]; lSort[id] = cur && cur.k === k ? { k, asc: !cur.asc } : { k, asc: ['sym', 'flag'].includes(k) }; LS.set('lSort', lSort); renderReal(PF); });
+}
 const COLS = { status: r => RANK[r.st.k] * 1000 + (r.gap ?? 999), sym: r => r.sym, ltp: r => r.lv, today: r => r.today ?? -1e9, pnl: r => r.pnl ?? -1e12, pnlp: r => r.pnlp ?? -1e9, val: r => r.val ?? 0, gap: r => r.gap ?? 1e9 };
 function renderPort(p, x) {
   const el = $('v-paper'), so = sortBy[p.id] || { k: 'pnlp', asc: false }, key = so.k, asc = so.asc, f = COLS[key] || COLS.pnlp, isMid = stx(p.id), isG = p.id.startsWith('growth');
@@ -698,7 +735,7 @@ function renderPort(p, x) {
       ${secs.map(([n, v], i) => `<div style="display:flex;gap:8px;align-items:center;padding:3px 0;font-size:13px"><i style="width:9px;height:9px;border-radius:2px;background:${pal[i % pal.length]}"></i><span class="grow">${esc(n)}</span><span class="num mute">${(100 * v / tot).toFixed(1)}%</span></div>`).join('')}</div>
     ${(ANAH[p.id] = x.rows.filter(r => r.val).map(r => ({ sym: r.sym, w: r.w })), anaHtml(p.id, null, x.value))}
   </div>`;
-  el.querySelectorAll('[data-psel]').forEach(b => b.onclick = () => { paperSel = b.dataset.psel; LS.set('paperSel', paperSel); render(); });
+  el.querySelectorAll('[data-psel]').forEach(b => b.onclick = () => { paperSel = b.dataset.psel; LS.set('paperSel2', paperSel); render(); });
   el.querySelectorAll('th[data-s]').forEach(h => h.onclick = e => { e.stopPropagation(); const k = h.dataset.s; sortBy[p.id] = k === key ? { k, asc: !asc } : { k, asc: ['status', 'sym', 'gap'].includes(k) }; LS.set('sort3', sortBy); render(); });
 }
 // sections of the evening email that fit the app: MID 10 alerts + checks, paper scoreboard, BSE-only top 10
@@ -1637,7 +1674,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v11.17 · 7 Dec';
+const APPV = 'v11.18 · 7 Dec';
 function freshHtml() {
   const t = ist(), hm = ms => new Date(ms + 5.5 * 3600e3).toISOString().slice(11, 16);
   let pr;
@@ -1782,7 +1819,8 @@ function render() {
   else if (view === 'lists') { if (!document.activeElement.closest('#v-lists input, #v-lists select')) renderLists(); }
   else if (view === 'setups') { view = 'lists'; listSel = 'setups'; render(); }
   else if (view === 'risk') renderRisk();
-  else if (view === 'paper' && paperSel === 'mylist') { if (!document.activeElement.closest('#v-paper input, #v-paper select')) { renderMy(PF, 'paper', 'v-paper'); $('v-paper').querySelectorAll('[data-psel]').forEach(b => b.onclick = () => { paperSel = b.dataset.psel; LS.set('paperSel', paperSel); render(); }); } }
+  else if (view === 'paper' && paperSel === 'real') { if (!document.activeElement.closest('#v-paper input')) renderReal(PF); }
+  else if (view === 'paper' && paperSel === 'mylist') { if (!document.activeElement.closest('#v-paper input, #v-paper select')) { renderMy(PF, 'paper', 'v-paper'); $('v-paper').querySelectorAll('[data-psel]').forEach(b => b.onclick = () => { paperSel = b.dataset.psel; LS.set('paperSel2', paperSel); render(); }); } }
   else if (view === 'paper') { const i = Math.max(0, ports().findIndex(p => p.id === paperSel)); if (ports()[i]) renderPort(ports()[i], PF[i]); }
   if (drawerSym && !document.activeElement.closest('#drawer input, #drawer select')) drawDrawer();
   savePrices();
@@ -1802,7 +1840,7 @@ document.addEventListener('click', e => {
   const s = e.target.closest('[data-s]'); if (s && !e.target.closest('th') && !e.target.closest('a')) { openDrawer(s.dataset.s); return; }
   const gt = e.target.closest('[data-gothemes]'); if (gt) { listSel = 'themes'; LS.set('listSel2', listSel); view = 'lists'; LS.set('view3', view); render(); window.scrollTo(0, 0); return; }
   const gv = e.target.closest('[data-gov]'); if (gv) { view = gv.dataset.gov; LS.set('view3', view); render(); window.scrollTo(0, 0); return; }
-  const g = e.target.closest('[data-go]'); if (g) { view = 'paper'; paperSel = g.dataset.go; LS.set('paperSel', paperSel); LS.set('view3', view); render(); window.scrollTo(0, 0); }
+  const g = e.target.closest('[data-go]'); if (g) { view = 'paper'; paperSel = g.dataset.go; LS.set('paperSel2', paperSel); LS.set('view3', view); render(); window.scrollTo(0, 0); }
 });
 $('scrim').onclick = closeDrawer;
 $('fresh').onclick = async () => { toast('Refreshing…'); await loadData(true); await loadLists(true); await loadNews(true); await snapshot(); if (!ws) connect(); render(); toast('Up to date: ' + ist().txt.slice(0, 5)); };
