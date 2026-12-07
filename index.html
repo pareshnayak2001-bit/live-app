@@ -1267,8 +1267,8 @@ let stFilt = LS.get('stFilt', 'best');
 function strongHtml() {
   const S0 = listRows('strong_list.csv');
   if (!S0) return '<div class="card empty">The 💎 Strong list is built by the evening engine run; it appears after the next run.</div>';
-  const V = (r, k) => num(r[k]), F = { strong: r => r.status === 'STRONG', leader: r => r.status === 'LEADER', best: r => r.status !== 'NEAR', near: r => r.status === 'NEAR' };
-  const L = { strong: '💎 Pass all 8', leader: '🏛 Big leaders (L&T type)', best: 'Both, best first', near: 'Near miss (7 of 8)' };
+  const V = (r, k) => num(r[k]), F = { strong: r => r.status === 'STRONG', leader: r => r.status === 'LEADER', best: r => r.status === 'STRONG' || r.status === 'LEADER', near: r => r.status === 'NEAR', under: r => r.status === 'UNDER' };
+  const L = { strong: '💎 Pass all 8', leader: '🏛 Big leaders (L&T type)', best: 'Both, best first', near: 'Near miss (7 of 8)', under: '💤 Strong but underperformer' };
   const held = new Map(); for (const p of ports()) for (const r of p.rows) held.set(r.sym, [...(held.get(r.sym) || []), p.title]);
   const R = S0.filter(F[stFilt] || F.strong).map((r, i) => ({ ...r, n: i + 1 }));
   const cols = { n: r => r.n, sc: r => V(r, 'score'), m1: r => V(r, 'r30'), d100: r => V(r, 'r100'), sym: r => r.symbol, ltp: r => live(r.symbol).lv, roce: r => V(r, 'roce') ?? V(r, 'roe'), pg: r => V(r, 'pg3'), eps: r => V(r, 'eps_g'), de: r => V(r, 'de'), pe: r => V(r, 'pe'), rs: r => V(r, 'rs'), mc: r => V(r, 'mcap') };
@@ -1281,10 +1281,10 @@ function strongHtml() {
       return `<tr data-s="${r.symbol}"><td><b>${V(r, 'score') == null ? '–' : V(r, 'score').toFixed(0)}</b></td><td style="text-align:left;min-width:200px;max-width:360px;white-space:normal">${stFilt === 'best' ? (r.status === 'STRONG' ? '💎 ' : '🏛 ') : ''}<span class="symb">${r.symbol}</span>${lk(r.symbol)}${h ? [...new Set(h)].map(t => ` <span class="pill p-hold" style="font-size:9.5px">${esc(t)}</span>`).join('') : ''} <span class="mute" style="font-size:11px">${esc(r.sector || '')}</span>
         ${r.why ? `<div style="font-size:12px;line-height:1.35;margin-top:3px">✅ ${esc(r.why)}</div>` : `<div class="mute" style="font-size:11.5px;line-height:1.35;margin-top:2px">${esc((r.about || '').slice(0, 150))}</div>`}
         ${r.risk ? `<div style="font-size:12px;line-height:1.35;margin-top:2px">⚠️ ${esc(r.risk)}</div>` : ''}
-        ${r.status === 'NEAR' ? `<div class="dn" style="font-size:11.5px;margin-top:2px">✗ ${esc(r.failed || '')}</div>` : ''}</td>
+        ${r.status === 'NEAR' ? `<div class="dn" style="font-size:11.5px;margin-top:2px">✗ ${esc(r.failed || '')}</div>` : r.status === 'UNDER' ? `<div class="dn" style="font-size:11.5px;margin-top:2px">💤 lagging: ${esc(r.failed || '')}</div>` : ''}</td>
         <td class="hide-s">${f2(x.lv || V(r, 'price'))}<small>${pc(x.c)}</small></td><td>${pc0(V(r, 'r30'))}</td><td class="hide-s">${pc0(V(r, 'r100'))}</td><td>${V(r, 'roce') == null ? '–' : V(r, 'roce').toFixed(0) + '%'}</td><td class="hide-s">${pc0(V(r, 'pg3'))}</td><td>${pc0(V(r, 'eps_g'))}</td>
         <td class="hide-s">${V(r, 'de') == null ? '–' : V(r, 'de').toFixed(2)}</td><td>${V(r, 'pe') == null ? '–' : V(r, 'pe').toFixed(0)}</td><td class="hide-s">${V(r, 'rs') == null ? '–' : V(r, 'rs').toFixed(0)}</td><td class="hide-s x">${f0(V(r, 'mcap'))}</td></tr>`; }).join('') || '<tr><td colspan="12" class="mute">No stocks here.</td></tr>'}</tbody></table></div>
-    <p class="hint"><b>Score</b> (best first) = half business quality (ROCE, profit growth, EPS growth, cash flow, low debt, ranked against ~900 stocks) + half performance (RS = price strength). Tap 1M / 100D / RS to sort by recent performance. <b>💎 All 8 must pass</b>: 1 ROCE 20%+ (3-yr average 18%+; banks/finance ROE 15%+) · 2 debt/equity ≤ 0.5 · 3 profit growth 20%+/yr over 3 and 5 years · 4 TTM EPS +20% and latest quarter's profit not below a year ago · 5 operating cash flow ≥ 70% of profit (3 yrs) · 6 promoter holding not cut by 1+ pt last quarter · 7 price above the 200-day average · 8 P/E ≤ 2× its own 5-yr median (else PEG ≤ 2.5). Missing data counts as a fail. <b>🏛 Big leaders</b> (L&T, HAL, Trent type): market cap ₹50,000 Cr+, ROCE or ROE 15%+, profit growth 10%+/yr over 3 years, EPS not falling, cash flow ≥ 60% of profit, debt/equity ≤ 1.5, above the 200-day average. ✅/⚠️ notes are written by Gemini from these numbers for the top 15 💎 and top 10 🏛 (refreshed weekly). Data from Screener pages (~900 stocks, refreshed every 2 weeks). Strict filters alone did not beat MID 10 in our tests, so this is a list to study, not a buy signal. Info only.</p></div>`;
+    <p class="hint"><b>Score</b> (best first) = half business quality (ROCE, profit growth, EPS growth, cash flow, low debt, ranked against ~900 stocks) + half performance (RS = price strength). Tap 1M / 100D / RS to sort by recent performance. <b>💎 All 8 must pass</b>: 1 ROCE 20%+ (3-yr average 18%+; banks/finance ROE 15%+) · 2 debt/equity ≤ 0.5 · 3 profit growth 20%+/yr over 3 and 5 years · 4 TTM EPS +20% and latest quarter's profit not below a year ago · 5 operating cash flow ≥ 70% of profit (3 yrs) · 6 promoter holding not cut by 1+ pt last quarter · 7 price above the 200-day average · 8 P/E ≤ 2× its own 5-yr median (else PEG ≤ 2.5). Missing data counts as a fail. <b>💤 Strong but underperformer</b>: the business passes (ROCE 20%+, debt/equity ≤ 0.5, cash flow ≥ 70% of profit, promoter steady) but growth, EPS, trend or RS (below 70) lags; a watch list for when they turn up. <b>🏛 Big leaders</b> (L&T, HAL, Trent type): market cap ₹50,000 Cr+, ROCE or ROE 15%+, profit growth 10%+/yr over 3 years, EPS not falling, cash flow ≥ 60% of profit, debt/equity ≤ 1.5, above the 200-day average. ✅/⚠️ notes are written by Gemini from these numbers for the top 15 💎 and top 10 🏛 (refreshed weekly). Data from Screener pages (~900 stocks, refreshed every 2 weeks). Strict filters alone did not beat MID 10 in our tests, so this is a list to study, not a buy signal. Info only.</p></div>`;
 }
 // ───── 🌱 Growth: all NSE stocks >= Rs 1 Cr/day with TTM EPS +30% and fast sales growth, with what each company does (state/growth_list.csv) ─────
 let gFilt = LS.get('gFilt', 'best');
@@ -1596,7 +1596,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v11.15 · 7 Dec';
+const APPV = 'v11.16 · 7 Dec';
 function freshHtml() {
   const t = ist(), hm = ms => new Date(ms + 5.5 * 3600e3).toISOString().slice(11, 16);
   let pr;
