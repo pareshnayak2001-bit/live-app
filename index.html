@@ -929,6 +929,7 @@ function drawDrawer() {
       return `<div class="card" style="margin-top:14px"><h3>${pp.title} paper position <span class="r"><span class="pill p-${s2.k}">${s2.t}</span></span></h3><div class="kv">
         ${st('Units @ entry', f0(q.units) + ' @ ' + f2(q.entry), '<span class="mute">since ' + (q.since || '–') + '</span>')}${st('P&amp;L', rs(pv), q.entry && x.lv ? pc(100 * (x.lv / q.entry - 1)) : '')}
         ${q.exit ? st('Exit line', f2(q.exit), x.lv ? (100 * (x.lv / q.exit - 1)).toFixed(1) + '% away' : '') : ''}</div>${s2.why ? `<p class="hint">${esc(s2.why)}</p>` : ''}</div>`; }).join('')}
+    ${verdictCard(sym)}
     ${guidanceHtml(sym)}
     ${smartCard(sym)}
     ${newsOf(sym, 60).length ? `<div class="card" style="margin-top:14px"><h3>Recent filings &amp; news <span class="r mute">60 days · 🤖 = AI summary</span></h3>${newsOf(sym, 60).slice(0, 6).map(newsRow).join('')}</div>` : ''}
@@ -1225,7 +1226,7 @@ function themesMini() {   // Heatmap: the top improving groups at a glance
     ${R.map(g => `<div style="padding:7px 0;border-top:1px solid var(--line)"><b>${esc(g.g)}</b> <span class="mute">#${g.rank5 ?? '–'}→#${g.rank}</span> <span class="up">▲${g.chg ?? 0}</span> <span class="pill ${g.steam === 'Holding' ? 'p-hold' : 'p-below'}" style="font-size:9.5px">${g.steam}</span>
       <div style="font-size:12px;margin-top:3px">${g.stocks.slice(0, 5).map(x => `<span class="symb" data-s="${esc(x.s)}" style="cursor:pointer">${esc(x.s)}</span><small class="mute"> ${x.rs}</small>`).join(' · ')}</div></div>`).join('')}</div>`;
 }
-async function loadLists(force) { loadRisk(force); loadSmart(force); loadThemes(force); await Promise.all(['fund_app.csv', 'universe_board.csv', 'quality_app.csv', 'quality_list.csv', 'watch150.csv', 'ipo_tracker.csv', 'patterns.csv', 'crash_auto.csv', 'alerts_log.csv', 'stock_checks.csv', 'bse_only_top.csv', 'growth_list.csv', 'guidance.csv', 'strong_list.csv'].map(n => loadCsv(n, force)).concat(
+async function loadLists(force) { loadRisk(force); loadSmart(force); loadThemes(force); await Promise.all(['fund_app.csv', 'universe_board.csv', 'quality_app.csv', 'quality_list.csv', 'watch150.csv', 'ipo_tracker.csv', 'patterns.csv', 'crash_auto.csv', 'alerts_log.csv', 'stock_checks.csv', 'bse_only_top.csv', 'growth_list.csv', 'guidance.csv', 'strong_list.csv', 'verdicts.csv', 'tight_setups.csv', 'eps_pe.csv', 'stock_groups.csv'].map(n => loadCsv(n, force)).concat([loadNew(force)],
   [loadCsv('market_monitor.csv', force, 'state/', 70)], ['paper_nav_mid10.csv', 'paper_nav_mid10b.csv', 'paper_nav.csv', 'paper_nav_mid.csv', 'paper_nav_midsmall.csv', 'paper_nav_q10.csv'].map(n => loadCsv(n, force, '', 400)))); resolveKeys(); }
 const listRows = n => (LISTS[n] || {}).rows || null;
 let keysTried = false;
@@ -1248,7 +1249,7 @@ function sortRows(id, rows, cols, def) {
 const sth = (id, so, k, l, c = '') => `<th data-ls="${id}|${k}" class="${c} ${so.k === k ? 's' + (so.asc ? ' asc' : '') : ''}">${l}</th>`;
 const live = s => { const x = price(s, universe().get(s)); return { ...x, c: chg(x.ltp, x.cp) }; };
 function renderLists() {
-  const seg = [['stocks', '🧭 Stocks'], ['themes', '🔥 Themes'], ['strong', '💎 Strong'], ['growth', '🌱 Growth'], ['rate', '📊 Ratings'], ['setups', '📐 Setups'], ['all', '🌐 All ~900'], ['watch', '★ Watch'], ['smart', '🧠 Superstars'], ['qual', '⭐ Quality', 'x'], ['top', '🎯 Top 150', 'x'], ['ipo', '🆕 IPOs', 'x']].map(([k, l, c]) => `<button data-lsel="${k}" class="${listSel === k ? 'on' : ''} ${c || ''}">${l}</button>`).join('');
+  const seg = [['stocks', '🧭 Stocks'], ['themes', '🔥 Themes'], ['strong', '💎 Strong'], ['growth', '🌱 Growth'], ['rate', '📊 Ratings'], ['tight', '🎯 Tight'], ['verdict', '⚖️ Verdicts'], ['epspe', '📈 EPS↑ P/E↓'], ['setups', '📐 Setups'], ['all', '🌐 All ~900'], ['watch', '★ Watch'], ['smart', '🧠 Superstars'], ['qual', '⭐ Quality', 'x'], ['top', '🎯 Top 150', 'x'], ['ipo', '🆕 IPOs', 'x']].map(([k, l, c]) => `<button data-lsel="${k}" class="${listSel === k ? 'on' : ''} ${c || ''}">${l}</button>`).join('');
   let body = '';
   if (listSel === 'watch') { $('v-lists').innerHTML = `<div class="seg" style="margin-bottom:12px">${seg}</div><div id="v-watch"></div>`; renderWatch(); bindLists(); return; }
   if (listSel === 'setups') { $('v-lists').innerHTML = `<div class="seg" style="margin-bottom:12px">${seg}</div><div id="v-setups2"></div>`; renderSetups(); bindLists(); return; }
@@ -1259,6 +1260,9 @@ function renderLists() {
   else if (listSel === 'all') body = boardHtml();
   else if (listSel === 'rate') body = ratingsHtml();
   else if (listSel === 'smart') body = smartHtml();
+  else if (listSel === 'tight') body = tightHtml();
+  else if (listSel === 'verdict') body = verdictsHtml();
+  else if (listSel === 'epspe') body = epsPeHtml();
   else if (listSel === 'qual') {
     const qa = listRows('quality_app.csv'), ql = listRows('quality_list.csv'), rich = !!qa;
     let R = (qa || (ql || []).filter(r => r.list === 'STRICT' || r.list === 'BROAD')).map((r, i) => {
@@ -1308,6 +1312,7 @@ function renderLists() {
 }
 function bindLists() {
   const el = $('v-lists');
+  bindNew(el);
   el.querySelectorAll('[data-lsel]').forEach(b => b.onclick = () => { listSel = b.dataset.lsel; LS.set('listSel2', listSel); render(); });
   el.querySelectorAll('[data-stf]').forEach(b => b.onclick = () => { stFilt = b.dataset.stf; LS.set('stFilt', stFilt); render(); });
   el.querySelectorAll('[data-thf]').forEach(b => b.onclick = () => { thFilt = b.dataset.thf; LS.set('thFilt', thFilt); render(); });
@@ -1539,6 +1544,169 @@ function renderSetups() {
   SE().querySelectorAll('th[data-ls]').forEach(h => h.onclick = e => { e.stopPropagation(); const [id, k] = h.dataset.ls.split('|'), cur = lSort[id]; lSort[id] = cur && cur.k === k ? { k, asc: !cur.asc } : { k, asc: ['sym', 'pat', 'piv', 'tight'].includes(k) }; LS.set('lSort', lSort); render(); });
 }
 
+// ───── 🎯 Tight setups (Manas style), ⚖️ Verdicts, 📈 EPS↑ P/E↓, 📒 Breadth Ledger (8 Dec 2026; engine: tight_setups.py, verdict.py, market_monitor.ledger) ─────
+const JX = LS.get('jx', {});
+async function loadJson(path, force) { const c = JX[path]; if (!gh() || (!force && c && Date.now() - c.at < 3 * 3600e3)) return c && c.d;
+  try { const r = await fetch(`https://api.github.com/repos/${REPO}/contents/${path}`, { headers: { Authorization: 'Bearer ' + gh(), Accept: 'application/vnd.github.raw+json' }, cache: 'no-store' });
+    JX[path] = { at: Date.now(), d: r.ok ? await r.json() : null }; try { LS.set('jx', JX); } catch (e) {} render(); return JX[path].d; } catch (e) { return c && c.d; } }
+const jx = p => (JX[p] || {}).d || null;
+const loadNew = force => Promise.all(['state/breadth_ledger.json', 'state/tight_paper.json', 'backtest/results/tight_bt.json'].map(p => loadJson(p, force)));
+const byS = (() => { const m = new Map(); return n => { const R = listRows(n); if (!R) return null; let x = m.get(n); if (!x || x.R !== R) { x = { R, M: new Map(R.map(r => [r.symbol, r])) }; m.set(n, x); } return x.M; }; })();
+const vOf = s => (byS('verdicts.csv') || new Map()).get(s), tOf = s => (byS('tight_setups.csv') || new Map()).get(s), eOf = s => (byS('eps_pe.csv') || new Map()).get(s);
+const vcls = v => v === 'BUY' ? 'p-hold' : v === 'AVOID' ? 'p-below' : 'p-watch';
+const vPill = (v, sm) => v ? `<span class="pill ${vcls(v)}" style="${sm ? 'font-size:9.5px;padding:1px 6px' : ''}">${v}</span>` : '';
+const pp1 = x => x == null || isNaN(x) ? '–' : (x > 0 ? '+' : '') + (+x).toFixed(1) + '%';
+const btRow = (J, g) => ((J && J[g === 'eps' ? 'eps_pe' : 'verdict']) || []);
+
+function verdictCard(sym) {
+  const v = vOf(sym), t = tOf(sym), e = eOf(sym); if (!v && !t && !e) return '';
+  const good = v ? (v.verdict === 'AVOID' ? [] : String(v.why || '').split(' · ').filter(Boolean)) : [], red = v && v.verdict === 'AVOID' ? String(v.why || '').split(' · ').filter(Boolean) : [];
+  const miss = v ? String(v.missing || '').split(' · ').filter(Boolean) : [];
+  const cap = num(LS.get('realCap', '')), qty = t && cap ? Math.floor(cap * 0.01 / (t.pivot - t.stop)) : null;
+  return `<div class="card" style="margin-top:14px"><h3>⚖️ Verdict <span class="r">${v ? vPill(v.verdict) : ''}</span></h3>
+    ${v && v.timing ? `<div style="font-weight:650;margin-bottom:6px">${esc(v.timing)}</div>` : ''}
+    <div style="font-size:13px;line-height:1.55">${red.map(x => `<div class="dn">⛔ ${esc(x)}</div>`).join('')}${good.map(x => `<div>✓ ${esc(x)}</div>`).join('')}${miss.map(x => `<div class="mute">✗ ${esc(x)}</div>`).join('')}</div>
+    ${t ? `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-size:13px">🎯 <b>Tight setup ${esc(t.status.toLowerCase())}</b>${t.status === 'FORMING' ? ' (not tight yet)' : ''}: buy-stop ₹${f2(+t.pivot)}, stop ₹${f2(+t.stop)} (risk ${(+t.risk).toFixed(1)}%)${qty ? ` · ${f0(qty)} shares = 1% risk of your ₹${f0(cap)}` : ''}. Base ${t.base_days} days, ${(+t.depth).toFixed(0)}% deep, last 5 days within ${(+t.tight).toFixed(1)}%.</div>` : ''}
+    ${e ? `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-size:13px">📈 <b>EPS up, P/E down${e.status === 'NEAR' ? ' (near)' : ''}</b>: TTM EPS ₹${e.eps_1y} → ₹${e.eps_2q} → ₹${e.eps_1q} → ₹${e.eps_ttm} (${pp1(num(e.eps_yoy))} on a year), P/E ${e.pe} from ${e.pe_1y || '–'} a year ago.</div>` : ''}
+    <p class="hint">Info only. BUY = strong chart + growing business today; it is not a tested buy signal on its own (see Lists → 🎯 Tight → Backtest). Real money follows MID 10 / GROWTH 10.</p></div>`;
+}
+
+let vFilt = LS.get('vFilt', 'buybp');
+function verdictsHtml() {
+  const V = listRows('verdicts.csv');
+  if (!V) return '<div class="card empty">Verdicts arrive with the evening engine run (verdicts.csv).</div>';
+  const F = { buybp: ['BUY at a buy point', r => r.verdict === 'BUY' && /buy point/.test(r.timing)], buy: ['All BUY', r => r.verdict === 'BUY'], watch: ['WATCH', r => r.verdict === 'WATCH'],
+    avoid: ['AVOID', r => r.verdict === 'AVOID'], held: ['My lists', r => !!r.held] };
+  if (!F[vFilt]) vFilt = 'buybp';
+  const R0 = V.filter(F[vFilt][1]);
+  const cols = { sym: r => r.symbol, v: r => r.verdict, ltp: r => live(r.symbol).lv, c: r => live(r.symbol).c, rsr: r => num(r.rs), sc: r => num(r.score) };
+  const { so, rows } = sortRows('vd', R0, cols, { k: 'sc', asc: false });
+  const J = jx('backtest/results/tight_bt.json'), vb = btRow(J, 'v'), g = n => vb.find(x => x.group === n);
+  const bt = g('BUY (tech)') && g('AVOID (tech)') ? `Backtest 2015–now, monthly: BUY-type charts made ${pp1(100 * g('BUY (tech)').avg63)} on average over the next 3 months (beat NIFTY 500 ${(100 * g('BUY (tech)').beat63).toFixed(0)}% of the time), WATCH ${pp1(100 * (g('WATCH') || {}).avg63)}, AVOID ${pp1(100 * g('AVOID (tech)').avg63)}. ` : '';
+  return `<div class="card"><h3>⚖️ Verdicts <span class="r mute">${V.length} stocks · ${esc((V[0] || {}).date || '')}</span></h3>
+    <div class="chips">${Object.entries(F).map(([k, [l, f]]) => `<button data-vf="${k}" class="${vFilt === k ? 'on' : ''}">${l} ${V.filter(f).length}</button>`).join('')}</div>
+    <div class="wrap"><table><thead><tr>${sth('vd', so, 'sym', 'Stock')}${sth('vd', so, 'v', 'Verdict')}${sth('vd', so, 'ltp', 'Price')}${sth('vd', so, 'c', 'Today', 'hide-s x')}${sth('vd', so, 'rsr', 'RS', 'hide-s')}${sth('vd', so, 'sc', 'Score', 'hide-s x')}<th class="hide-s" style="text-align:left">Why</th></tr></thead><tbody>
+    ${rows.slice(0, 200).map(r => { const x = live(r.symbol); return `<tr data-s="${r.symbol}"><td style="text-align:left"><span class="symb">${r.symbol}</span>${lk(r.symbol)}<small>${r.held ? `<span class="pill p-hold" style="font-size:9.5px;padding:1px 6px">${esc(r.held)}</span> ` : ''}${r.tight ? '🎯 ' : ''}<span class="show-s">${esc(r.timing || '')}</span></small></td>
+      <td>${vPill(r.verdict)}<small class="hide-s">${esc(r.timing || '')}</small></td><td>${f2(x.lv)}<small>${pc(x.c)}</small></td><td class="hide-s x">${pc(x.c)}</td><td class="hide-s">${num(r.rs) == null ? '–' : (+r.rs).toFixed(0)}</td><td class="hide-s x">${r.score}</td>
+      <td class="hide-s" style="text-align:left;font-size:12px;white-space:normal;min-width:300px">${esc(r.why || '')}${r.missing ? `<div class="mute">✗ ${esc(r.missing)}</div>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="7" class="mute">None today.</td></tr>'}</tbody></table></div>
+    ${rows.length > 200 ? `<p class="hint">Showing the first 200 of ${rows.length}.</p>` : ''}
+    <p class="hint"><b>BUY</b> = uptrend (price above rising 50/150/200-day averages), RS 80+, within 15% of the 52-week high, not stretched (under 25% above the 50-day), earnings not shrinking, promoters not cutting, no red flag; "at a buy point" when a 🎯 tight setup or a base pivot is within reach. <b>AVOID</b> = below a falling 200-day average, RS under 30, a serious bad filing in 30 days, or EPS down 25%+ while below the 50-day average. <b>WATCH</b> = the rest (✗ shows what is missing). Tap a stock for the full reasons. ${bt}Info only: real money follows MID 10 / GROWTH 10.</p></div>`;
+}
+
+let tFilt = LS.get('tFilt', 'now');
+function tightHtml() {
+  const T = listRows('tight_setups.csv'), Pp = jx('state/tight_paper.json'), J = jx('backtest/results/tight_bt.json');
+  const F = { now: ['Ready + triggered', r => r.status !== 'FORMING'], forming: ['Forming', r => r.status === 'FORMING'], paper: ['📄 Paper book'], bt: ['📊 Backtest'] };
+  if (!F[tFilt]) tFilt = 'now';
+  const chips = `<div class="chips">${Object.entries(F).map(([k, [l, f]]) => `<button data-tf="${k}" class="${tFilt === k ? 'on' : ''}">${l}${f && T ? ' ' + T.filter(f).length : ''}</button>`).join('')}</div>`;
+  const head = `<h3>🎯 Tight setups <span class="r mute">Manas Arora style · ${esc(((T || [])[0] || {}).date || '')}</span></h3>`;
+  let body = '';
+  if (tFilt === 'paper') {
+    if (!Pp) body = '<div class="mute">The paper book starts with the first evening run after this update (₹10 lakh, 1% risk per trade, max 10 open).</div>';
+    else { const C = Pp.closed || [], w = C.filter(t => t.pnl > 0).length, ret = 100 * (Pp.equity / 1e6 - 1);
+      body = `<div class="kv">${[['Paper equity', '₹' + f0(Pp.equity), pp1(ret) + ' since ' + esc(Pp.start)], ['Open', (Pp.open_view || []).length, 'max 10'], ['Closed trades', C.length, C.length ? `${w} wins (${(100 * w / C.length).toFixed(0)}%)` : ''], ['Exit rule', esc(Pp.exit || ''), 'from the backtest']].map(([k, v, s]) => `<div><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join('')}</div>
+      <div class="wrap" style="margin-top:10px"><table><thead><tr><th style="text-align:left">Open</th><th>Bought</th><th>Entry</th><th>Stop</th><th>Now</th><th>P&amp;L</th></tr></thead><tbody>
+      ${(Pp.open_view || []).map(o => { const x = live(o.symbol), lv = x.lv || o.last; return `<tr data-s="${o.symbol}"><td style="text-align:left"><span class="symb">${o.symbol}</span>${lk(o.symbol)}</td><td class="mute">${esc(o.in)}</td><td>${f2(o.entry)}</td><td>${f2(o.stop)}</td><td>${f2(lv)}</td><td>${pc(100 * (lv / o.entry - 1))}</td></tr>`; }).join('') || '<tr><td colspan="6" class="mute">No open trades.</td></tr>'}</tbody></table></div>
+      ${C.length ? `<div class="wrap" style="margin-top:10px"><table style="font-size:12.5px"><thead><tr><th style="text-align:left">Closed</th><th>In → out</th><th>Entry → exit</th><th>R</th><th>₹</th><th class="hide-s" style="text-align:left">Why</th></tr></thead><tbody>
+      ${C.slice(-25).reverse().map(t => `<tr data-s="${t.symbol}"><td style="text-align:left"><span class="symb">${t.symbol}</span></td><td class="mute">${esc(t.in)} → ${esc(t.out)}</td><td>${f2(t.entry)} → ${f2(t.exit)}</td><td class="${t.r > 0 ? 'up' : 'dn'}">${(+t.r).toFixed(1)}</td><td>${rs(t.pnl)}</td><td class="hide-s mute" style="text-align:left">${esc(t.why)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      <p class="hint">Rules as in the backtest: buy when the price crosses the pivot the day after a READY setup, stop at the 5-day low, size so a stop-out costs 1% of equity (max 20% in one stock, max 10 open, best RS first). Updated each evening from NSE closing data; paper only.</p>`; }
+  } else if (tFilt === 'bt') {
+    if (!J) body = '<div class="mute">The backtest is running on GitHub; results appear here when it finishes.</div>';
+    else { const R = J.runs || [];
+      body = `<div class="wrap"><table style="font-size:12.5px"><thead><tr><th style="text-align:left">Version (exit · market filter · risk)</th><th>%/yr</th><th>2015–20</th><th>2021–now</th><th>Worst fall</th><th>Win rate</th><th>Trades/yr</th><th class="hide-s">Avg win / loss (R)</th></tr></thead><tbody>
+        ${R.map(r => `<tr style="${r.name === J.best ? 'font-weight:700' : ''}"><td style="text-align:left">${esc(r.name)}${r.name === J.best ? ' ⭐' : ''}</td><td>${pp1(100 * r.cagr)}</td><td>${pp1(100 * r.a)}</td><td>${pp1(100 * r.b)}</td><td class="dn">${pp1(100 * r.maxdd)}</td><td>${r.win == null ? '–' : (100 * r.win).toFixed(0) + '%'}</td><td>${r.per_year == null ? '–' : (+r.per_year).toFixed(0)}</td><td class="hide-s">${r.avg_win_r == null ? '–' : (+r.avg_win_r).toFixed(1) + ' / ' + (+r.avg_loss_r).toFixed(1)}</td></tr>`).join('')}</tbody></table></div>
+        <p class="hint">Jan 2015 to ${esc(J.date)}, NSE data incl. delisted stocks, after 0.2% costs per side and short-term capital-gains tax. For comparison, the live MID 10 tested 26.6%/yr and GROWTH 10 32.4%/yr. Exits: ma20 = close below the 20-day average; e10 = breakeven at +2R then close below the 10-day EMA; half3r = sell half at +3R, rest on the 20-day average; ma50 = close below the 50-day average; time20 = sell after 20 sessions. Filters: healthy = Breadth Ledger Healthy or better; notweak = not Soft / Broad weakness.</p>`; }
+  } else if (!T) body = '<div class="mute">The scanner runs with the evening engine; the first list arrives after tonight\'s run.</div>';
+  else {
+    const R0 = T.filter(F[tFilt][1]), cap = num(LS.get('realCap', ''));
+    const cols = { sym: r => r.symbol, st: r => r.status, ltp: r => live(r.symbol).lv, piv: r => { const x = live(r.symbol); return x.lv ? 100 * (r.pivot / x.lv - 1) : null; }, risk: r => num(r.risk), rsr: r => num(r.rs), base: r => num(r.base_days), tight: r => num(r.tight) };
+    const { so, rows } = sortRows('tg', R0, cols, { k: 'st', asc: false });
+    body = `<div class="wrap"><table><thead><tr>${sth('tg', so, 'sym', 'Stock')}${sth('tg', so, 'st', 'Status', 'hide-s')}${sth('tg', so, 'ltp', 'Price')}${sth('tg', so, 'piv', 'To pivot')}<th>Stop</th>${sth('tg', so, 'risk', 'Risk')}${sth('tg', so, 'rsr', 'RS', 'hide-s')}${sth('tg', so, 'base', 'Base', 'hide-s x')}${sth('tg', so, 'tight', '5-day range', 'hide-s x')}<th class="hide-s">Verdict</th></tr></thead><tbody>
+      ${rows.map(r => { const x = live(r.symbol), tp = x.lv ? 100 * (r.pivot / x.lv - 1) : null, v = vOf(r.symbol), q = cap ? Math.floor(cap * 0.01 / (r.pivot - r.stop)) : null;
+        const stc = r.status === 'TRIGGERED' ? 'p-hold' : r.status === 'READY' ? 'p-blue' : 'p-watch';
+        return `<tr data-s="${r.symbol}"><td style="text-align:left"><span class="symb">${r.symbol}</span>${lk(r.symbol)}<small><span class="show-s"><span class="pill ${stc}" style="font-size:9.5px;padding:1px 6px">${r.status}</span></span>${q ? ` ${f0(q)} sh = 1% risk` : ''}</small></td>
+        <td class="hide-s"><span class="pill ${stc}">${r.status}</span></td><td>${f2(x.lv)}<small>${pc(x.c)}</small></td>
+        <td>${tp == null ? '–' : tp <= 0 ? '<span class="pill p-hold">above</span>' : `<span class="${tp <= 1.5 ? 'up' : ''}">${tp.toFixed(1)}%</span>`}<small>${f2(+r.pivot)}</small></td><td>${f2(+r.stop)}</td><td>${(+r.risk).toFixed(1)}%</td>
+        <td class="hide-s">${r.rs}</td><td class="hide-s x">${r.base_days}d · ${(+r.depth).toFixed(0)}%</td><td class="hide-s x">${(+r.tight).toFixed(1)}%</td><td class="hide-s">${v ? vPill(v.verdict, 1) : ''}</td></tr>`; }).join('') || '<tr><td colspan="10" class="mute">None today. Tight setups are rare in weak markets.</td></tr>'}</tbody></table></div>
+      <p class="hint"><b>What it looks for</b> (like Manas Arora's MARINE buy at 450–457, stop 438): a leader (RS 80+, price above rising 50/200-day averages, within 15% of its 52-week high) resting 8+ sessions after its 60-day high in a 6–30% pullback, then going quiet: last 5 days within 7%, daily ranges shrinking, volume below normal. <b>READY</b> = buy-stop at the pivot (5-day high) tomorrow, stop at the 5-day low (risk 1.5–7%). <b>TRIGGERED</b> = crossed the pivot today. <b>FORMING</b> = leader in a base, not tight yet. ${cap ? 'Share counts use 1% risk of your ₹' + f0(cap) + ' (set in Paper → My real portfolio).' : ''} Info + paper only; earlier VCP-style breakout tests lost to MID 10, so check 📊 Backtest before using real money.</p>`;
+  }
+  return `<div class="card">${head}${chips}${body}</div>`;
+}
+
+let eFilt = LS.get('eFilt', 'up');
+function epsPeHtml() {
+  const E = listRows('eps_pe.csv');
+  if (!E) return '<div class="card empty">This list fills after the evening run reads quarterly EPS from the ratings pages (eps_pe.csv).</div>';
+  const F = { pass: ['EPS ↑ P/E ↓', r => r.status === 'PASS'], up: ['… and above 200-day avg', r => r.status === 'PASS' && num(r.vs200) > 0], buy: ['… and verdict BUY', r => r.status === 'PASS' && r.verdict === 'BUY'], near: ['Near (2 of 3)', r => r.status === 'NEAR'] };
+  if (!F[eFilt]) eFilt = 'up';
+  const R0 = E.filter(F[eFilt][1]);
+  const cols = { sym: r => r.symbol, ltp: r => live(r.symbol).lv, ey: r => num(r.eps_yoy), st: r => num(r.streak), pe: r => num(r.pe), pc_: r => num(r.pe_chg), r12: r => num(r.r12), rsr: r => num(r.rs), roce: r => num(r.roce) };
+  const { so, rows } = sortRows('ep', R0, cols, { k: 'rsr', asc: false });
+  const J = jx('backtest/results/tight_bt.json'), eb = btRow(J, 'eps'), g = n => eb.find(x => x.group === n);
+  const bt = g('EPS rising + P/E falling') && g('All with EPS data') ? `Backtest (${J.eps_n} stocks, monthly, 2015–now): EPS ↑ P/E ↓ stocks made ${pp1(100 * g('EPS rising + P/E falling').avg63)} on average over the next 3 months (beat NIFTY 500 ${(100 * g('EPS rising + P/E falling').beat63).toFixed(0)}% of the time) vs ${pp1(100 * g('All with EPS data').avg63)} for all stocks${g('EPS rising + P/E falling + above 200-day avg') ? `; with price above the 200-day average ${pp1(100 * g('EPS rising + P/E falling + above 200-day avg').avg63)}` : ''}. ` : '';
+  return `<div class="card"><h3>📈 EPS rising, P/E falling <span class="r mute">${E.filter(r => r.status === 'PASS').length} stocks</span></h3>
+    <div class="chips">${Object.entries(F).map(([k, [l, f]]) => `<button data-ef="${k}" class="${eFilt === k ? 'on' : ''}">${l} ${E.filter(f).length}</button>`).join('')}</div>
+    <div class="wrap"><table><thead><tr>${sth('ep', so, 'sym', 'Stock')}${sth('ep', so, 'ltp', 'Price')}${sth('ep', so, 'ey', 'EPS 1Y')}${sth('ep', so, 'st', 'Qtrs up', 'hide-s')}${sth('ep', so, 'pe', 'P/E')}${sth('ep', so, 'pc_', 'P/E change')}${sth('ep', so, 'r12', 'Price 1Y', 'hide-s x')}${sth('ep', so, 'rsr', 'RS', 'hide-s')}${sth('ep', so, 'roce', 'ROCE', 'hide-s x')}<th class="hide-s">Verdict</th></tr></thead><tbody>
+    ${rows.map(r => { const x = live(r.symbol); return `<tr data-s="${r.symbol}"><td style="text-align:left"><span class="symb">${r.symbol}</span>${lk(r.symbol)}<small class="mute">TTM EPS ${r.eps_1y} → ${r.eps_ttm}${num(r.eps_yoy) > 150 ? ' <span class="warn" title="Very large jump: often a one-off gain, a merger or a low base. Check the results on Screener.">⚠ check</span>' : ''}</small></td><td>${f2(x.lv)}<small>${pc(x.c)}</small></td>
+      <td class="up">${pp1(num(r.eps_yoy))}</td><td class="hide-s">${r.streak}</td><td>${r.pe}<small class="mute">from ${r.pe_1y || '–'}</small></td><td class="${num(r.pe_chg) < 0 ? 'up' : 'dn'}">${pp1(num(r.pe_chg))}</td>
+      <td class="hide-s x">${pp1(num(r.r12))}</td><td class="hide-s">${r.rs === '' ? '–' : (+r.rs).toFixed(0)}</td><td class="hide-s x">${num(r.roce) == null ? '–' : (+r.roce).toFixed(0) + '%'}</td><td class="hide-s">${vPill(r.verdict, 1)}</td></tr>`; }).join('') || '<tr><td colspan="10" class="mute">None.</td></tr>'}</tbody></table></div>
+    <p class="hint">Profit per share (TTM, from Screener's quarterly results) rose in each of the last 2 quarters and is up 15%+ on a year, while the P/E (price ÷ TTM EPS) is 10%+ lower than a year ago: the business grew faster than the price, so the stock got cheaper on its own earnings. "Near" = 2 of the 3 tests. ⚠ check = EPS jumped 150%+ (often a one-off gain, a merger or a low base: open Screener). Stocks below a falling 200-day average are usually cheap for a reason, so the default view keeps only those above their 200-day average. ${bt}Earlier tests found cheap-P/E filters hurt the momentum system, so this is a research list, not a buy rule.</p></div>`;
+}
+
+// 📒 Breadth Ledger (Manas Arora's page, rebuilt from our NSE data): five-step label, net new highs, thrust, industries, lists
+const LED_COL = { 'Broad strength': 'var(--up)', 'Healthy': 'color-mix(in srgb, var(--up) 55%, var(--chip))', 'Mixed': 'color-mix(in srgb, var(--warn) 45%, var(--chip))', 'Soft': 'color-mix(in srgb, var(--dn) 50%, var(--chip))', 'Broad weakness': 'var(--dn)' };
+let LED = LS.get('led', { span: 125, ind: '', gain: 30, days: 90, within: 0, ind2: '' });
+function ledgerHtml() {
+  const J = jx('state/breadth_ledger.json'); if (!J || !J.log || !J.log.length) return '';
+  const B = listRows('universe_board.csv') || [], G = byS('stock_groups.csv') || new Map(), grp = s => (G.get(s) || {}).grp || '';
+  const L = J.log[J.log.length - 1], col = LED_COL[J.label] || 'var(--ink)', impr = J.score5 != null && J.score > J.score5 ? ', improving' : J.score5 != null && J.score < J.score5 ? ', slipping' : '';
+  const strip = J.strip.slice(-LED.span), cnt = l => strip.filter(x => x[1] === l).length;
+  const ser = (k, color) => ({ pts: J.log.map(r => [tms(r.date + 'T15:30:00+05:30'), r[k]]).filter(x => x[1] != null), color });
+  const n1 = x => x == null ? '–' : (x > 0 ? '+' : '') + x.toFixed(0);
+  const tbl = [['1 month', 'nl1m', 'net1m', 'nh1m'], ['3 months', 'nl3m', 'net3m', 'nh3m'], ['6 months', 'nl6m', 'net6m', 'nh6m'], ['52 weeks', 'nl52w', 'net52w', 'nh52w']];
+  // industries: share at a 3-month high
+  const groups = new Map(); for (const r of B) { const g = grp(r.symbol); if (!g) continue; const x = groups.get(g) || { n: 0, h3: [], h1: 0 }; x.n++; if (r.h3m === '1') x.h3.push(r.symbol); if (r.h1m === '1') x.h1++; groups.set(g, x); }
+  const inds = [...groups.entries()].filter(([, x]) => x.n >= 3).sort((a, b) => b[1].h3.length / b[1].n - a[1].h3.length / a[1].n || b[1].h1 - a[1].h1);
+  const gl = [...groups.keys()].sort();
+  const rk = { 5: 'r5', 10: 'r10', 20: 'r20', 30: 'r30', 60: 'r60', 90: 'r90', 100: 'r100' }[LED.days] || 'r90';
+  const mom = B.filter(r => (!LED.ind || grp(r.symbol) === LED.ind) && num(r[rk]) != null && num(r[rk]) >= LED.gain);
+  const momBase = B.filter(r => (!LED.ind || grp(r.symbol) === LED.ind) && num(r[rk]) != null).length;
+  const momInd = [...groups.entries()].filter(([, x]) => x.n >= 3).map(([g, x]) => [g, B.filter(r => grp(r.symbol) === g && num(r[rk]) >= LED.gain).length, x.n]).sort((a, b) => b[1] / b[2] - a[1] / a[2]).slice(0, 10);
+  const hiList = B.filter(r => (!LED.ind2 || grp(r.symbol) === LED.ind2) && (LED.within ? num(r.off_high) != null && num(r.off_high) >= -LED.within : r.h52 === '1'));
+  const names = a => a.map(s => `<span class="symb" data-s="${esc(s)}" style="cursor:pointer">${esc(s)}</span>`).join(' · ');
+  const sel = (id, opts, v) => `<select data-led="${id}" style="padding:3px 6px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink)">${opts.map(([k, l]) => `<option value="${esc(k)}" ${String(v) === String(k) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  return `<div class="card c12"><h3>📒 Breadth Ledger <span class="r mute">${esc(J.date)} · ${L.n == null ? '' : L.n.toFixed(0) + ' liquid stocks'}</span></h3>
+    <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center"><div style="min-width:150px"><div style="font-size:26px;font-weight:800;color:${col}">${esc(J.label)}${impr}</div><div class="mute" style="font-size:11.5px">score ${J.score} (−7 to +7)</div></div>
+      <div style="flex:1;min-width:240px;font-size:13.5px">${L['above50_%'] == null ? '' : L['above50_%'].toFixed(0)}% of stocks sit above their 50-day average. ${L.nh1m} stocks hit a one-month high against ${L.nl1m} one-month lows, and ${L.nh6m} reached six-month highs against ${L.nl6m} lows. Monthly thrust ${n1(L.thrust)}. NIFTY is ${Math.abs(J.nifty_vs50)}% ${J.nifty_vs50 >= 0 ? 'above' : 'below'} its 50-day average and ${Math.abs(J.nifty_off_high)}% under its one-year high.</div></div>
+    <div style="margin-top:12px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span class="mute" style="font-size:12px">Last ${strip.length} sessions, oldest left</span>${sel('span', [[63, '3 months'], [125, '6 months'], [250, '1 year'], [375, '1½ years']], LED.span)}</div>
+      <div style="display:flex;gap:1px;margin-top:4px">${strip.map(x => `<i title="${esc(x[0])}: ${esc(x[1])}" style="flex:1;height:20px;border-radius:2px;background:${LED_COL[x[1]] || 'var(--chip)'}"></i>`).join('')}</div>
+      <div class="chips" style="margin-top:6px">${Object.keys(LED_COL).map(l => `<span class="pill" style="background:${LED_COL[l]};color:#fff;font-size:11px">${l} ${cnt(l)}</span>`).join('')}</div></div>
+    <div class="wrap" style="margin-top:10px"><table style="font-size:13px"><thead><tr><th style="text-align:left">Fresh highs vs lows</th><th>New lows</th><th>Net</th><th>New highs</th></tr></thead><tbody>
+      ${tbl.map(([l, a, b, c]) => `<tr><td style="text-align:left">${l}</td><td class="dn">${L[a] ?? '–'}</td><td class="${L[b] > 0 ? 'up' : L[b] < 0 ? 'dn' : ''}"><b>${n1(L[b])}</b></td><td class="up">${L[c] ?? '–'}</td></tr>`).join('')}</tbody></table></div>
+    ${lineChart([ser('net1m', '#4aa3df'), ser('net3m', '#8bc34a'), ser('net6m', '#f0a020'), ser('thrust', '#e05a8a')], { h: 130, refs: [{ y: 0, label: '0', color: 'var(--mute)' }], xfmt: dmy, yfmt: v => v.toFixed(0) })}
+    <div class="mute" style="font-size:11.5px;margin:2px 0 8px">Net new highs: <b style="color:#4aa3df">1 month</b> · <b style="color:#8bc34a">3 months</b> · <b style="color:#f0a020">6 months</b> · <b style="color:#e05a8a">monthly thrust</b> (up 25%+ in 20 sessions minus down 25%+)</div>
+    <div class="wrap"><table style="font-size:12.5px"><thead><tr><th style="text-align:left">Session</th><th>1M net</th><th>3M net</th><th>6M net</th><th>Thrust</th><th>&gt;50D</th><th class="hide-s" style="text-align:left">Read</th></tr></thead><tbody>
+      ${J.log.slice(-10).reverse().map(r => { const lab = (J.strip.find(x => x[0] === r.date) || [])[1] || ''; return `<tr><td style="text-align:left" class="mute">${dmy(tms(r.date + 'T15:30:00+05:30'))}</td>${['net1m', 'net3m', 'net6m', 'thrust'].map(k => `<td class="${r[k] > 0 ? 'up' : r[k] < 0 ? 'dn' : ''}">${n1(r[k])}</td>`).join('')}<td>${r['above50_%'] == null ? '–' : r['above50_%'].toFixed(0) + '%'}</td><td class="hide-s" style="text-align:left"><span class="pill" style="background:${LED_COL[lab] || 'var(--chip)'};color:#fff;font-size:10.5px">${esc(lab)}</span></td></tr>`; }).join('')}</tbody></table></div>
+    ${inds.length ? `<h3 style="margin-top:14px">Where fresh highs cluster <span class="r mute">share of each industry at a 3-month high</span></h3>
+      ${inds.slice(0, 12).map(([g, x]) => `<div style="padding:6px 0;border-top:1px solid var(--line);font-size:13px"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(g)}</b><span class="mute">${x.h3.length} of ${x.n} at 3M · ${x.h1} at 1M</span></div>
+        <div style="height:6px;background:var(--chip);border-radius:3px;overflow:hidden;margin:3px 0;position:relative"><i style="position:absolute;inset:0 auto 0 0;width:${100 * x.h1 / x.n}%;background:color-mix(in srgb, var(--up) 35%, transparent)"></i><i style="position:absolute;inset:0 auto 0 0;width:${100 * x.h3.length / x.n}%;background:var(--up)"></i></div>
+        <div style="font-size:12px">${x.h3.length ? names(x.h3) : '<span class="mute">none at 3M yet</span>'}</div></div>`).join('')}` : ''}
+    <h3 style="margin-top:14px">Broad momentum</h3>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:13px">${sel('ind', [['', 'All tracked stocks'], ...gl.map(g => [g, g])], LED.ind)} gained at least ${sel('gain', [[10, '10%'], [20, '20%'], [30, '30%'], [50, '50%'], [100, '100%']], LED.gain)} over the last ${sel('days', [[5, '5'], [10, '10'], [20, '20'], [30, '30'], [60, '60'], [90, '90'], [100, '100']], LED.days)} trading days</div>
+    <div style="margin:6px 0;font-size:13px"><b>${mom.length}</b> of ${momBase} (${momBase ? (100 * mom.length / momBase).toFixed(0) : 0}%): ${names(mom.sort((a, b) => num(b[rk]) - num(a[rk])).map(r => r.symbol))}</div>
+    ${!LED.ind && momInd.length ? `<div class="mute" style="font-size:12px">By industry: ${momInd.map(([g, k, n]) => `${esc(g)} ${k}/${n}`).join(' · ')}</div>` : ''}
+    <h3 style="margin-top:14px">52-week highs</h3>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:13px">${sel('within', [[0, 'New 52-week high today'], [2, 'Within 2%'], [5, 'Within 5%'], [10, 'Within 10%']], LED.within)}${sel('ind2', [['', 'All industries'], ...gl.map(g => [g, g])], LED.ind2)}</div>
+    <div style="margin:6px 0;font-size:13px"><b>${hiList.length}</b> stocks: ${names(hiList.map(r => r.symbol))}</div>
+    <p class="hint">Rebuilt from NSE closing prices for liquid stocks (₹1 Cr+/day), like Manas Arora's Breadth Ledger (which uses intraday highs, so its counts differ a little). Label points: % above 50-day avg (60%+ = +2, 50%+ = +1, under 40% = −1, under 25% = −2), net 1-month and 6-month highs as a share of stocks (5%+ = +2, above 0 = +1, below 0 = −1, −5% or worse = −2), thrust above/below 0 = ±1. Total 5+ Broad strength, 2–4 Healthy, −1 to 1 Mixed, −4 to −2 Soft, −5 or less Broad weakness. Breadth helps judge risk, not direction. MID 10 keeps its own tested 200-day rule.</p></div>`;
+}
+function bindNew(root) {
+  root.querySelectorAll('[data-vf]').forEach(b => b.onclick = () => { vFilt = b.dataset.vf; LS.set('vFilt', vFilt); render(); });
+  root.querySelectorAll('[data-tf]').forEach(b => b.onclick = () => { tFilt = b.dataset.tf; LS.set('tFilt', tFilt); render(); });
+  root.querySelectorAll('[data-ef]').forEach(b => b.onclick = () => { eFilt = b.dataset.ef; LS.set('eFilt', eFilt); render(); });
+  root.querySelectorAll('select[data-led]').forEach(s => s.onchange = () => { const k = s.dataset.led; LED[k] = ['ind', 'ind2'].includes(k) ? s.value : +s.value; LS.set('led', LED); render(); });
+}
+
 // ───── 🚨 Risk (CRASH ENGINE: state/crash_auto.csv) ─────
 function riskState(X) {
   const n = v => num(v), last = X[X.length - 1], fear = String(last['GSR risk'] || ''), dd = n(last['TREND (dist. days 25d)']), sigs = X.filter(r => r.SIGNAL).slice(-12).reverse();
@@ -1609,7 +1777,7 @@ function renderRisk() {
         ${card('Short-term signal', sigs[0] ? `<span class="${sigs[0].SIGNAL === 'BUY' ? 'up' : 'dn'}">${sigs[0].SIGNAL}</span>` : '–', sigs[0] ? 'since ' + dmy(ts(sigs[0])) : '')}
         ${card('India VIX', (n(last.VIX) ?? 0).toFixed(2), pc(n(last['VIX change %'])))}${card('Distribution days (25d)', dd == null ? '–' : dd.toFixed(0), dd >= 5 ? '<span class="dn">heavy selling</span>' : dd >= 3 ? '<span class="warn">watch</span>' : '<span class="up">calm</span>', dd >= 5 ? 'var(--dn)' : '')}
         ${(card('Gold / silver ratio', (n(last.GSR) ?? 0).toFixed(0), esc(fear)))}${card('Gold vs 50D', fp(n(last.Gold)), '', tone(n(last.Gold), 8, -1))}${card('Silver vs 50D', fp(n(last.Silver)), '', tone(n(last.Silver), 10, 1))}${card('Dollar index vs 50D', fp(n(last['Dollar index'])), '', tone(n(last['Dollar index']), 3, -1))}${card('Dollar / INR vs 50D', fp(n(last['Dollar/INR'])), '', tone(n(last['Dollar/INR']), 2, -1))}${card('US 10y yield vs 50D', fp(n(last['Bond yield'])), '', tone(n(last['Bond yield']), 5, -1))}${card('Crude vs 50D', fp(n(last.Crude)), '', tone(n(last.Crude), 10, -1))}</div></div>
-    ${breadthHtml()}${monitorHtml()}
+    ${ledgerHtml()}${breadthHtml()}${monitorHtml()}
     ${ch('500 DMA', 'NIFTY 500: % above 500-day average', [{ y: 0, label: '' }], v => v.toFixed(0) + '%')}${ch('VIX', 'India VIX', [{ y: 20, label: '20', color: 'var(--dn)' }])}
     <div class="c12 x grid" style="display:contents">${ch('TREND (dist. days 25d)', 'Distribution days (25 sessions)', [{ y: 5, label: 'heavy', color: 'var(--dn)' }], v => v.toFixed(0))}${ch('GSR', 'Gold / silver ratio', [], v => v.toFixed(0))}${ch('Gold', 'Gold: % from its 50-day average', [{ y: 0, label: '' }], v => v.toFixed(0) + '%')}${ch('Silver', 'Silver: % from its 50-day average', [{ y: 0, label: '' }], v => v.toFixed(0) + '%')}${ch('Crude', 'Brent crude: % from its 50-day average', [{ y: 0, label: '' }], v => v.toFixed(0) + '%')}${ch('Dollar index', 'Dollar index: % from its 50-day average', [{ y: 0, label: '' }], v => v.toFixed(1) + '%')}</div>
     <div class="card c5"><h3>Crash engine's short-term signal</h3>${(() => { const g = sigs[0]; if (!g) return '<div class="mute">No signal yet.</div>';
@@ -1623,6 +1791,7 @@ function renderRisk() {
       ${X.slice(-20).reverse().map(r => `<tr><td style="text-align:left">${r.date.slice(5)}${r.SIGNAL ? ` <b class="${r.SIGNAL === 'BUY' ? 'up' : 'dn'}">${r.SIGNAL}</b>` : ''}</td>${cell(r['500 DMA'], -20, 20)}${cc(r['DMA chg 4d'], 0, 3, 1, 2, 'hide-s')}${cc(r.VIX, 16, 6, -1)}${cc(r['TREND (dist. days 25d)'], 3, 3, -1, 0, 'hide-s')}${cc(r.Gold, 0, 8, -1)}${cc(r.Silver, 0, 10, 1)}${cc(r.GSR, 80, 15, -1, 0, 'hide-s')}${cc(r.Crude, 0, 10, -1, 1, 'hide-s')}${cc(r['Dollar index'], 0, 3, -1, 1, 'hide-s')}${cc(r['Dollar/INR'], 0, 2, -1, 1, 'hide-s')}${cc(r['Bond yield'], 0, 5, -1, 1, 'hide-s')}</tr>`).join('')}</tbody></table></div></div>
     <div class="card c12"><p class="hint" style="margin:0">Info only. Runs by itself every weekday evening from free market data (NSE, Yahoo, FRED); it no longer needs your sheet. MID 10's own market rule is the breadth gauge on the Today tab (stocks above their 200-day average); that is the tested one. <a href="https://docs.google.com/spreadsheets/d/1NXK31x8q3ARKWlzmGXljYPsQCxQr9mMts3IxyU33Dzc/edit" target="_blank" rel="noopener">Old sheet ↗</a></p></div>
   </div>`;
+  bindNew($('v-risk'));
 }
 
 
@@ -1707,7 +1876,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v11.18 · 7 Dec';
+const APPV = 'v12.0 · 8 Dec';
 function freshHtml() {
   const t = ist(), hm = ms => new Date(ms + 5.5 * 3600e3).toISOString().slice(11, 16);
   let pr;
