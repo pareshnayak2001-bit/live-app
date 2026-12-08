@@ -298,7 +298,7 @@ async function snapshot() {
       if (!r.ok) { errMsg = 'Upstox said ' + r.status + (r.status === 401 ? ' (token wrong or expired: make a new Analytics Token)' : ''); return; }
       for (const v of Object.values(j.data || {})) {
         const key = v.instrument_token; if (!key) continue; const p = P[key] || (P[key] = {});
-        if (v.last_price != null) p.ltp = v.last_price; if (v.cp != null && p.cp == null) p.cp = v.cp;
+        if (v.last_price != null) p.ltp = v.last_price; if (v.cp != null) p.cp = v.cp;   // 8 Dec 2026: always take the fresh previous close (it used to stick from the first load, so an app left open over a weekend compared today with Friday)
       }
     } catch (e) { errMsg = 'Upstox not reachable: ' + (e.message || e); }
   }
@@ -337,7 +337,8 @@ function disconnect() { if (ws) { const w = ws; ws = null; w.onclose = null; w.c
 // ───── numbers ─────
 const chg = (l, c) => l && c ? 100 * (l / c - 1) : null;
 let refOf = {};
-function price(sym, key) { const p = P[key] || {}, r = refOf[sym]; const c = p.cp || (r ? r[2] : null); return { ltp: p.ltp, cp: c, lv: p.ltp || c, h: p.h, l: p.l }; }
+// Previous close: once tonight's evening run is in, NSE's own previous close (ref[8]) is exact; otherwise Upstox cp, else last evening's close
+function price(sym, key) { const p = P[key] || {}, r = refOf[sym]; const c = (r && r[8] && D && D.date === ist().date) ? r[8] : p.cp || (r ? r[2] : null); return { ltp: p.ltp, cp: c, lv: p.ltp || c, h: p.h, l: p.l }; }
 // 6 Dec 2026: GROWTH 10/20 (real money) use the same weekly SuperTrend exit as MID 10
 const stx = id => /^(mid10|growth)/.test(id);
 const PEND = {};   // pending buy list per portfolio, read from state/holdings_<id>.json before the first fill
@@ -1931,7 +1932,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.1 · 8 Dec';
+const APPV = 'v12.2 · 8 Dec';
 function freshHtml() {
   const t = ist(), hm = ms => new Date(ms + 5.5 * 3600e3).toISOString().slice(11, 16);
   let pr;
@@ -2347,7 +2348,8 @@ function navHtml(m) { const log = LS.get('alertlog', []).filter(a => a.d === ist
   return TABS.filter(t => !m || MTABS.includes(t[0])).map(([k, l, ic]) => `<button data-v="${k}" class="${view === k ? 'on' : ''}">${m ? `<i>${ic}</i>` : ''}${m && k === 'my' ? 'Mine' : m && k === 'heat' ? 'Heat' : l}${k === 'more' && log ? `<span class="badge">${log}</span>` : ''}</button>`).join(''); }
 let pSaved = 0;
 function savePrices() { if (Date.now() - pSaved < 20e3) return; pSaved = Date.now(); const o = {}; for (const [k, v] of Object.entries(P)) if (v.ltp || v.cp) o[k] = { ltp: v.ltp, cp: v.cp, h: v.h, l: v.l }; LS.set('lastP', { at: Date.now(), d: ist().date, P: o }); }
-(() => { const c = LS.get('lastP', null); if (c && Date.now() - c.at < 4 * 864e5) for (const [k, v] of Object.entries(c.P)) P[k] = v; })();
+// 8 Dec 2026: a saved previous close is only reused on the same day; before, Friday's close was saved again and again, so Today % on Tuesday was measured from Friday
+(() => { const c = LS.get('lastP', null); if (c && Date.now() - c.at < 4 * 864e5) for (const [k, v] of Object.entries(c.P)) P[k] = c.d === ist().date ? v : { ...v, cp: undefined }; })();
 function render() {
   const t = ist(), live = wsState === 'live';
   $('dot').className = 'dot ' + (live ? 'on' : inWindow() ? 'off' : '');
