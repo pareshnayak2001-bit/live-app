@@ -134,6 +134,9 @@
   .dhead h2 { margin:0; font-size:22px; letter-spacing:-.02em; }
   /* search results */
   .sres { position:absolute; top:40px; right:0; width:300px; max-height:360px; overflow-y:auto; background:var(--card); border:1px solid var(--line); border-radius:10px; box-shadow:0 8px 30px #0003; z-index:30; display:none; }
+  .aform .spick { flex:1 1 100%; order:9; margin:6px 0 0; } .aform { flex-wrap:wrap; }
+  .spick { display:none; margin:-8px 0 12px; max-height:300px; overflow-y:auto; background:var(--card); border:1px solid var(--line); border-radius:10px; }
+  .spick div { padding:9px 11px; cursor:pointer; display:flex; justify-content:space-between; gap:8px; border-bottom:1px solid var(--line); } .spick div:last-child { border-bottom:0; } .spick div:active, .spick div:hover { background:var(--chip); } .spick .ok { cursor:default; color:var(--ink); font-size:13px; display:block; }
   .sres div { padding:8px 11px; cursor:pointer; display:flex; justify-content:space-between; } .sres div:hover, .sres div.on { background:var(--chip); }
   /* mobile */
   .mnav { display:none; }
@@ -196,7 +199,10 @@ const REPO = 'pareshnayak2001-bit/nse-engine';
 const CRASH_1D = 12, NEAR_EXIT = 2, NIFTY_MOVE = 2, VIX_JUMP = 15, LINES = [40, 25];
 const $ = id => document.getElementById(id);
 const LS = { get: (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
-             set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+             set: (k, v) => { const j = JSON.stringify(v); try { localStorage.setItem(k, j); return true; } catch (e) {}
+               // storage full: drop the caches that reload from GitHub (never your trades, watchlist or tokens) and try once more
+               for (const c of ['lists', 'master', 'lastP', 'themes', 'smart', 'crisk', 'adl']) if (c !== k) try { localStorage.removeItem(c); } catch (e) {}
+               try { localStorage.setItem(k, j); return true; } catch (e) { return false; } } };
 let D = LS.get('appdata', null), SECT = LS.get('sectors', null);
 const P = {};
 let ws = null, wsState = 'idle', lastTick = null, segStatus = '', errMsg = '', reconnectDelay = 3000;
@@ -1021,7 +1027,7 @@ function myHoldings(raw, b = 'real') {
     return { ...h, ...x, avg, val, pnl: h.qty && x.lv ? val - h.cost : 0, pnlp: avg && x.lv ? 100 * (x.lv / avg - 1) : null,
              today: chg(x.ltp, x.cp), todayRs: h.qty && x.ltp && x.cp ? h.qty * (x.ltp - x.cp) : 0 }; });
 }
-function addTrade(t, b = 'real') { const a = TR(b); a.push({ id: Date.now(), ...t }); LS.set(BK(b), a); }
+function addTrade(t, b = 'real') { const a = TR(b); a.push({ id: Date.now(), ...t }); if (!LS.set(BK(b), a)) alert('This device has no room left to save the trade. Use "Back up to a file", then clear some browser data.'); }
 const n5now = () => { const k = (D.indices.find(i => i.name === 'NIFTY 500') || {}).key, p = P[k] || {}; return p.ltp || p.cp; };
 let mySel = LS.get('mysel', 'mid10');
 function renderMy(PF, bk = book, el = 'v-my') {
@@ -1075,8 +1081,9 @@ function renderMy(PF, bk = book, el = 'v-my') {
     const sym = $('tsym').value.trim().toUpperCase(), msg = $('tmsg'), amt = pap ? parseFloat($('tamt').value) : NaN; let qty = parseFloat($('tqty').value); if (!sym || !(qty > 0 || amt > 0)) { msg.textContent = 'Enter a symbol and a quantity' + (pap ? ' or ₹ amount.' : '.'); return; }
     let key = u.get(sym); if (!key) { msg.textContent = 'Looking up ' + sym + '…'; key = await masterKey(sym); }
     if (!key) { msg.textContent = sym + ' is not an NSE or BSE stock symbol.'; return; }
+    if (!((P[key] || {}).ltp || (P[key] || {}).cp || (refOf[sym] || [])[2]) && !(parseFloat($('tprice').value) > 0)) { msg.textContent = 'Getting the price of ' + sym + '…'; await snapshotKeys([key]); }
     const pv = parseFloat($('tprice').value), lp = (P[key] || {}).ltp || (P[key] || {}).cp || (refOf[sym] || [])[2];
-    const price0 = pv > 0 ? pv : lp; if (!price0) { msg.textContent = 'Enter the price.'; return; }
+    const price0 = pv > 0 ? pv : lp; if (!price0) { msg.innerHTML = '<b class="dn">No price for ' + esc(sym) + ' yet: type the price ₹ and tap Add again.</b>'; return; }
     if (!(qty > 0)) qty = Math.floor(amt / price0); if (!(qty > 0)) { msg.textContent = 'Amount is less than one share.'; return; }
     addTrade({ sym, key, side: $('tside').value, qty, price: price0, date: $('tdate').value || ist().date, n5: n5now() }, bk); snapshotKeys([key]); subFull([key]); render();
   };
@@ -1879,13 +1886,21 @@ $('scrim').onclick = closeDrawer;
 $('fresh').onclick = async () => { toast('Refreshing…'); await loadData(true); await loadLists(true); await loadNews(true); await snapshot(); if (!ws) connect(); render(); toast('Up to date: ' + ist().txt.slice(0, 5)); };
 // stock-symbol boxes (trade / paper trade, watchlist, alerts): suggestions from all NSE + BSE stocks, by symbol or company name
 const PICK = new Set(['tsym', 'wsym', 'asym']); let pickQ = '';
-function pickBox() { let b = $('spick'); if (!b) { b = document.createElement('div'); b.id = 'spick'; b.className = 'sres'; b.style.position = 'fixed'; b.style.zIndex = 60; document.body.appendChild(b);
+// the list sits right under the box, in the page flow (not floating), so it stays put when the phone keyboard opens or the page scrolls
+function pickBox(inp) { let b = $('spick'); if (!b) { b = document.createElement('div'); b.id = 'spick'; b.className = 'spick';
   b.addEventListener('mousedown', e => e.preventDefault());
-  b.addEventListener('click', e => { const d = e.target.closest('[data-pk]'); if (!d) return; const inp = $(b.dataset.for); if (inp) { inp.value = d.dataset.pk; masterKey(d.dataset.pk); } b.style.display = 'none'; }); } return b; }
+  b.addEventListener('click', e => { const d = e.target.closest('[data-pk]'); if (!d) return; const i = $(b.dataset.for); if (i) choosePick(i, d.dataset.pk); }); }
+  if (inp && b.previousElementSibling !== inp) inp.insertAdjacentElement('afterend', b); return b; }
+// a stock was chosen: fill the box, fetch its price, and show "✓ SYMBOL · Company · ₹price" so the right stock is visible before Add
+async function choosePick(inp, sym) {
+  inp.value = sym; const b = pickBox(inp); b.dataset.for = inp.id; pickQ = sym;
+  const show = () => { if (inp.value !== sym || !inp.isConnected) return; const k = keyOf(sym), x = k ? price(sym, k) : {}, e = (MASTER && MASTER[sym]) || SEEN[sym] || [];
+    b.innerHTML = `<div class="ok">✓ <b>${sym}</b>${e[1] ? ' · ' + esc(e[1].slice(0, 40)) : ''}${e[2] === 'BSE' ? ' · BSE' : ''}${x.lv ? ' · ₹' + f2(x.lv) : k ? ' · getting price…' : ''}</div>`; b.style.display = 'block'; };
+  show(); const k = keyOf(sym) || (await masterKey(sym)); show(); if (k && !((P[k] || {}).ltp || (P[k] || {}).cp)) { await snapshotKeys([k]); show(); }
+}
 function showPick(inp) {
-  const b = pickBox(), qv = inp.value.trim(); pickQ = qv; b.dataset.for = inp.id; if (!qv) { b.style.display = 'none'; return; }
-  const u = universe(), res = symMatches(qv, 12), r = inp.getBoundingClientRect();
-  b.style.left = r.left + 'px'; b.style.top = (r.bottom + 2) + 'px'; b.style.right = 'auto'; b.style.width = Math.max(r.width, 240) + 'px'; b.style.maxHeight = Math.max(160, Math.min(320, window.innerHeight - r.bottom - 12)) + 'px';
+  const b = pickBox(inp), qv = inp.value.trim(); pickQ = qv; b.dataset.for = inp.id; if (!qv) { b.style.display = 'none'; return; }
+  const u = universe(), res = symMatches(qv, 8);
   b.innerHTML = res.map(m => { const x = m.all ? {} : price(m.s, u.get(m.s)); return `<div data-pk="${m.s}"><span><span class="symb">${m.s}</span>${m.name ? `<small class="mute" style="display:block;font-size:11px">${esc(m.name.slice(0, 34))}</small>` : ''}</span><span class="${m.all ? 'mute' : 'num'}" style="font-size:11px">${m.all ? (m.ex === 'BSE' ? 'BSE only' : 'all NSE') : x.lv ? f2(x.lv) : ''}</span></div>`; }).join('')
     + (!MASTER && qv.length >= 2 && !ASKED.has(qv) ? '<div class="mute" style="font-size:12px">Searching all NSE + BSE stocks…</div>' : '') || '<div class="mute" style="font-size:12px">No NSE or BSE stock matches</div>';
   b.style.display = 'block';
@@ -1895,11 +1910,13 @@ document.addEventListener('focusin', e => { const t = e.target; if (t && PICK.ha
 document.addEventListener('input', e => { if (e.target && PICK.has(e.target.id)) showPick(e.target); });
 document.addEventListener('keydown', e => { const t = e.target; if (!t || !PICK.has(t.id)) return; const b = $('spick'); if (!b || b.style.display !== 'block') return;
   if (e.key === 'Escape') b.style.display = 'none';
-  if (e.key === 'Enter') { const f = b.querySelector('[data-pk]'); if (f && nrm(f.dataset.pk) !== nrm(t.value)) { e.preventDefault(); t.value = f.dataset.pk; masterKey(f.dataset.pk); } b.style.display = 'none'; } }, true);
-document.addEventListener('focusout', e => { const t = e.target; if (!t || !PICK.has(t.id)) return; setTimeout(() => { const b = $('spick'); if (b && document.activeElement !== t) b.style.display = 'none'; }, 150);
-  // typed a company name (e.g. "ajax engineering")? use its NSE symbol when one stock clearly fits (runs before the Add button's click)
-  const v = t.value.trim(), V = v.toUpperCase(); if (v && !universe().has(V) && !(MASTER && MASTER[V]) && !SEEN[V]) { const m = symMatches(v, 2); if (m[0] && (m[0].rank <= 0.5 || (m.length === 1 && m[0].rank >= 2))) { t.value = m[0].s; masterKey(m[0].s); } } });
-window.addEventListener('scroll', () => { const b = $('spick'); if (b) b.style.display = 'none'; }, { passive: true });
+  if (e.key === 'Enter') { const f = b.querySelector('[data-pk]'); if (f) { e.preventDefault(); choosePick(t, f.dataset.pk); } } }, true);
+document.addEventListener('focusout', e => { const t = e.target; if (!t || !PICK.has(t.id)) return;
+  // typed a full symbol or a company name (e.g. "ajax engineering")? settle on that stock when one clearly fits (runs before the Add button's click)
+  const v = t.value.trim(), V = v.toUpperCase(); if (!v) return;
+  if (universe().has(V) || (MASTER && MASTER[V]) || SEEN[V]) { if (t.value !== V || !($('spick') || {}).innerHTML.includes('✓')) choosePick(t, V); return; }
+  const m = symMatches(v, 2); if (m[0] && (m[0].rank <= 0.5 || (m.length === 1 && m[0].rank >= 2))) choosePick(t, m[0].s);
+  else setTimeout(() => { const b = $('spick'); if (b && document.activeElement !== t && !b.innerHTML.includes('✓')) b.style.display = 'none'; }, 200); });
 
 // search
 let sq = '';
