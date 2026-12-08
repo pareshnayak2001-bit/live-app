@@ -208,6 +208,19 @@ const LS = { get: (k, d) => { try { const v = localStorage.getItem(k); return v 
                // storage full: drop the caches that reload from GitHub (never your trades, watchlist or tokens) and try once more
                for (const c of ['lists', 'master', 'lastP', 'themes', 'smart', 'crisk', 'adl']) if (c !== k) try { localStorage.removeItem(c); } catch (e) {}
                try { localStorage.setItem(k, j); return true; } catch (e) { return false; } } };
+// your own data (trades, paper list, watchlist, alerts, wealth, diary) is ALSO copied into IndexedDB, a second store on the
+// same device that browsers clear far less often; if localStorage ever loses it, it comes back from there on the next open.
+const MINE = ['mytrades', 'mypaper', 'watch', 'palerts', 'keyx', 'wealth', 'wealthHist', 'diary', 'realCap'];
+const IDB = { db: null, open() { return this.db || (this.db = new Promise(res => { try { const r = indexedDB.open('liveapp', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch (e) { res(null); } })); },
+  async put(k, v) { const d = await this.open(); if (!d) return; try { d.transaction('kv', 'readwrite').objectStore('kv').put(v, k); } catch (e) {} },
+  async get(k) { const d = await this.open(); if (!d) return undefined; return new Promise(res => { try { const q = d.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(undefined); } catch (e) { res(undefined); } }); } };
+{ const _set = LS.set; LS.set = (k, v) => { const ok = _set(k, v); if (MINE.includes(k)) IDB.put(k, JSON.stringify(v)); return ok; }; }
+async function restoreMine() {    // bring back anything localStorage lost; returns how many keys came back
+  let n = 0; for (const k of MINE) { const v = await IDB.get(k), have = localStorage.getItem(k);
+    if (v != null && (have == null || have === '[]' || have === '{}') && v !== have && v !== '[]' && v !== '{}') { try { localStorage.setItem(k, v); n++; } catch (e) {} }
+    else if (v == null && have != null) IDB.put(k, have); }      // first run: copy what is already saved
+  return n; }
+const inApp = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
 let D = LS.get('appdata', null), SECT = LS.get('sectors', null);
 const P = {};
 let ws = null, wsState = 'idle', lastTick = null, segStatus = '', errMsg = '', reconnectDelay = 3000;
@@ -1035,7 +1048,8 @@ function myHoldings(raw, b = 'real') {
     return { ...h, ...x, avg, val, pnl: h.qty && x.lv ? val - h.cost : 0, pnlp: avg && x.lv ? 100 * (x.lv / avg - 1) : null,
              today: chg(x.ltp, x.cp), todayRs: h.qty && x.ltp && x.cp ? h.qty * (x.ltp - x.cp) : 0 }; });
 }
-function addTrade(t, b = 'real') { const a = TR(b); a.push({ id: Date.now(), ...t }); if (!LS.set(BK(b), a)) alert('This device has no room left to save the trade. Use "Back up to a file", then clear some browser data.'); }
+function addTrade(t, b = 'real') { const a = TR(b); a.push({ id: Date.now(), ...t }); try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
+  if (LS.set(BK(b), a) && TR(b).some(x => x.id === a[a.length - 1].id)) toast(`Saved: ${t.side === 'S' ? 'SELL' : 'BUY'} ${t.qty} ${t.sym} in ${b === 'paper' ? 'My paper list' : 'your real portfolio'} (${TR(b).length} trades on this ${inApp() ? 'home-screen app' : 'browser'})`); else alert('This device has no room left to save the trade. Use "Back up to a file", then clear some browser data.'); }
 const n5now = () => { const k = (D.indices.find(i => i.name === 'NIFTY 500') || {}).key, p = P[k] || {}; return p.ltp || p.cp; };
 let mySel = LS.get('mysel', 'mid10');
 function renderMy(PF, bk = book, el = 'v-my') {
@@ -1062,7 +1076,7 @@ function renderMy(PF, bk = book, el = 'v-my') {
   const n5 = n5now(), bval = n5 ? H.reduce((a, h) => a + h.bcost * n5, 0) : 0, hasB = H.length && H.every(h => h.bcost > 0);
   if (pap) plan = '';
   $(el).innerHTML = `${el === 'v-my' ? mySeg(bk) : paperSeg('mylist')}<div class="grid">
-    <div class="card c12"><h3>${pap ? 'My own paper portfolio' : 'My real portfolio'} <span class="r mute">kept only on this device</span></h3>
+    <div class="card c12"><h3>${pap ? 'My own paper portfolio' : 'My real portfolio'} <span class="r mute">${TR(bk).length} trades kept on this ${inApp() ? 'home-screen app' : 'browser'} only</span></h3>
       <div class="kv"><div><div class="k">Value now</div><div class="hero">₹${f0(val)}</div><div class="s mute">invested ₹${f0(cost)}</div></div>
         <div><div class="k">Open P&amp;L</div><div class="v">${rs(val - cost)}</div><div class="s">${cost ? pc(100 * (val / cost - 1)) : ''}</div></div>
         <div><div class="k">Today</div><div class="v">${rs(day)}</div><div class="s">${val - day ? pc(100 * day / (val - day)) : ''}</div></div>
@@ -1933,7 +1947,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.3 · 8 Dec';
+const APPV = 'v12.4 · 9 Dec';
 function freshHtml() {
   const t = ist(), hm = ms => new Date(ms + 5.5 * 3600e3).toISOString().slice(11, 16);
   let pr;
@@ -2471,6 +2485,7 @@ document.addEventListener('visibilitychange', async () => {
 (async () => {
   if (!TABS.some(t => t[0] === view)) view = 'today';
   if (view === 'watch') { view = 'lists'; listSel = 'watch'; }
+  if (await restoreMine()) toast('Your saved trades / lists were restored from this device\'s backup store.');
   render(); await loadData(!D || !D.ports); await loadSectors(false); await loadLists(false); await snapshot(); connect(); render(); await loadNews(false); render();
   setInterval(tick, 60000);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
