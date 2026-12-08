@@ -74,6 +74,10 @@
   .p-blue { background:color-mix(in srgb, var(--acc) 16%, transparent); color:var(--acc); }
   .lks { margin-left:6px; white-space:nowrap; } .lks a { font-size:9.5px; font-weight:700; color:var(--mute); border:1px solid var(--line); border-radius:4px; padding:0 4px; margin-right:3px; text-decoration:none; vertical-align:2px; } .lks a:hover { color:var(--acc); border-color:var(--acc); }
   body:not(.full) .x { display:none !important; }
+  details.rk > summary { list-style:none; cursor:pointer; display:flex; gap:8px; align-items:center; } details.rk > summary::-webkit-details-marker, .rkrow > summary::-webkit-details-marker { display:none; }
+  details.rk .rkc { margin-left:auto; color:var(--mute); font-size:18px; transition:transform .15s; } details.rk[open] .rkc { transform:rotate(90deg); }
+  .rkrow { border-top:1px solid var(--line); } .rkrow > summary { list-style:none; cursor:pointer; display:flex; gap:10px; align-items:flex-start; padding:9px 0; }
+  .rkdot { width:12px; height:12px; border-radius:50%; flex:none; margin-top:4px; }
   .fresh { display:flex; gap:14px; align-items:center; justify-content:center; flex-wrap:wrap; font-size:11.5px; padding:3px 10px 5px; color:var(--mute); cursor:pointer; }
   .fresh b { font-weight:700; } .fresh .g { color:var(--up); } .fresh .a { color:var(--warn); } .fresh .r { color:var(--dn); }
   .fresh i { display:inline-block; width:7px; height:7px; border-radius:50%; background:currentColor; margin-right:5px; vertical-align:1px; } .fresh .g i { animation:pulse 1.6s infinite; }
@@ -1761,47 +1765,88 @@ function breadthHtml() {
     <div style="margin-top:10px"><div class="mute" style="font-size:12px;margin-bottom:4px">Last ${last60.length} sessions, oldest left: green = most stocks above their 50-day average, red = most below</div>
       <div style="display:flex;gap:2px">${last60.map(r => `<i title="${esc(r.date)}: ${n(r['above_50dma_%']) ?? '–'}% above 50-day" style="flex:1;height:18px;border-radius:2px;background:${dayCol(r)}"></i>`).join('')}</div></div></div>`;
 }
+// ───── 🚨 Risk: one plain answer first, every number behind a tap (PARESH 7 Dec: "not able to access the crash engine properly") ─────
+// Each check carries how far its backtest lets us trust it, so the reliable ones lead and the old sheet signal is clearly marked as unreliable.
+function crashCheck() {
+  const X = listRows('crash_auto.csv'), M = listRows('market_monitor.csv'), j = CRISK && CRISK.j, n = v => num(v);
+  const lm = M && M.length ? M[M.length - 1] : null;
+  const br = j && j.breadth200 != null ? +j.breadth200 : lm ? n(lm['above_200dma_%']) : null;
+  const C = [];   // [light 'g'|'a'|'r'|'n', name, reading, trust key, explain]
+  if (br != null) C.push([br >= 40 ? 'g' : br >= 25 ? 'a' : 'r', 'Market breadth (MID 10 rule)', `${br.toFixed(0)}% of stocks are above their 200-day average. ${br >= 40 ? 'Healthy: MID 10 stays fully in shares.' : br >= 25 ? 'Weak: on rebalance day MID 10 goes half to gold.' : 'Very weak: on rebalance day MID 10 goes all to gold.'}`, 'act',
+    'The share of NSE stocks trading above their 200-day average. 40% or more = normal. Below 40% MID 10 puts half in GOLDBEES, below 25% all of it. This is the only market check the system acts on.']);
+  if (j && j.score != null) C.push([j.level === 'HIGH' ? 'r' : j.level === 'ELEVATED' ? 'a' : 'g', 'Stress score', `${(+j.score).toFixed(0)} of 100: ${j.level}. ${({ LOW: 'Markets are calm.', NORMAL: 'Usual ups and downs.', ELEVATED: 'More nervous than usual.', HIGH: 'Very nervous. In past years this often came near the bottom, not the top.' })[j.level] || ''}`, 'info',
+    'One number from 5 inputs: NIFTY vs its 200-day average, how much NIFTY swings, US VIX, the rupee, and emerging markets. It describes stress today well, but it cannot tell a fall in advance.']);
+  if (j && j.early_warning != null) C.push([j.early_warning ? 'a' : 'g', 'Early warning (narrow rally)', j.early_warning ? 'ON: NIFTY is near its high but fewer than half the stocks are in an uptrend.' : 'Off: the rally is broad.', 'weak',
+    'Turns on when NIFTY is within 5% of its 52-week high while under half of stocks are above their 200-day average. It came about 3 months before 4 of 10 falls since 2014, but 3 out of 4 times it was a false alarm.']);
+  if (j && j.vix_rule && j.vix_rule.state) { const o = j.vix_rule.state === 'OUT'; C.push([o ? 'r' : 'g', 'India VIX jump', o ? `Jumped: fear spiked${j.vix_rule.since ? ' on ' + dmy(tms(j.vix_rule.since + 'T15:30:00+05:30')) : ''}. VIX ${j.vix_rule.vix ?? ''}.` : `No sudden jump. VIX ${j.vix_rule.vix != null ? (+j.vix_rule.vix).toFixed(1) : ''}.`, 'info',
+    'Fires when India VIX rises 5+ points in 2 days, and clears once VIX falls 10 points from its peak. It helped in 2008 and 2020 only, so it sends an alert and nothing more.']); }
+  if (j && j.risk_off_flow && j.risk_off_flow.on != null) { const f = j.risk_off_flow; C.push([f.on ? 'a' : 'g', 'Money running to safety', f.on ? `Yes: ${(f.which || []).join(', ') || f.count + ' signals'} jumped this week.` : 'No: gold, dollar and bond yields are quiet.', 'info',
+    'ON when 2 or more of gold, the gold/silver ratio, the dollar index, US 10-year yield and junk bonds make an unusual jump in a week. Raised the chance of a fall a little in past years; not a sell signal.']); }
+  let old = null;
+  if (X && X.length) { const sigs = X.filter(r => r.SIGNAL), g = sigs[sigs.length - 1];
+    if (g) { const flips = X.slice(-42).filter(r => r.SIGNAL).length, since = 100 * (n(X[X.length - 1]['NIFTY 500']) / n(g['NIFTY 500']) - 1);
+      old = { sig: g.SIGNAL, date: g.date, flips, since };
+      C.push(['n', 'Old crash sheet BUY/SELL', `${g.SIGNAL} since ${dmy(tms(g.date + 'T15:30:00+05:30'))} (flipped ${flips} times in 2 months).`, 'bad',
+        'The BUY/SELL from your old CRASH ENGINE sheet. Tested 2017-2026 it was wrong more often than a coin toss: 83% of its signals were false alarms. Shown only for reference. Ignore it.']); } }
+  const red = C.filter(c => c[0] === 'r' && c[3] !== 'bad'), amb = C.filter(c => c[0] === 'a' && c[3] !== 'bad');
+  let tone, head, todo;
+  if (br != null && br < 40) { tone = br < 25 ? 'r' : 'a'; head = br < 25 ? 'Market very weak' : 'Market weak';
+    todo = `MID 10's rule moves ${br < 25 ? 'all' : 'half'} of it into gold (GOLDBEES) on the next rebalance day (${nextRebalance()}) if breadth is still below ${br < 25 ? 25 : 40}%. Nothing to do before that day.`; }
+  else if (red.length || amb.length) { tone = 'a'; head = 'Some nerves, no crash signal';
+    todo = `Nothing to sell. MID 10 and GROWTH 10 follow their own rules. Go a little slower with extra buys outside the system. Watching: ${[...red, ...amb].map(c => c[1].toLowerCase()).join(', ')}.`; }
+  else { tone = 'g'; head = 'Calm. No crash warning'; todo = 'Nothing to do. Hold MID 10 and GROWTH 10 as usual. New buys are fine.'; }
+  return { C, tone, head, todo, old, br, date: (j && j.date) || (X && X.length && X[X.length - 1].date) || '' };
+}
+const RK_COL = { g: 'var(--up)', a: 'var(--warn)', r: 'var(--dn)', n: 'var(--mute)' };
+const RK_TRUST = { act: ['p-hold', '✅ System acts on this'], info: ['p-watch', 'ℹ️ Info only'], weak: ['p-watch', 'ℹ️ Early, often wrong'], bad: ['p-below', '❌ Unreliable: ignore'] };
+let rkOpen = new Set(LS.get('rkOpen', []));
 function renderRisk() {
   const X = listRows('crash_auto.csv');
-  if (!X) { $('v-risk').innerHTML = '<div class="card empty">Loading the crash engine…</div>'; return; }
-  const n = v => num(v), last = X[X.length - 1], yr = X.slice(-250), ts = r => tms(r.date + 'T15:30:00+05:30');
-  const sigs = X.filter(r => r.SIGNAL).slice(-12).reverse(), nlast = n(last['NIFTY 500']);
-  const card = (k, v, s, col) => `<div><div class="k">${k}</div><div class="v" style="${col ? 'color:' + col : ''}">${v}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`;
-  const fear = String(last['GSR risk'] || ''), dd = n(last['TREND (dist. days 25d)']);
-  const fp = x => x == null ? '–' : (x > 0 ? '+' : '') + x.toFixed(2) + '%', tone = (x, sp, way) => x == null ? '' : way * x >= sp / 2 ? 'var(--up)' : way * x <= -sp / 2 ? 'var(--dn)' : '';
-  const ch = (key, label, refs, fmt) => `<div class="card c6"><h3>${label} <span class="r mute">1 year</span></h3>${lineChart([{ pts: yr.filter(r => n(r[key]) != null).map(r => [ts(r), n(r[key])]), color: 'var(--acc)', area: true }], { h: 160, refs: refs || [], xfmt: dmy, yfmt: fmt || (v => v.toFixed(1)) })}</div>`;
-  const cell = (v, lo, hi) => { const x = n(v); if (x == null) return '<td class="mute">–</td>'; const t = Math.max(-1, Math.min(1, x / (x >= 0 ? hi : -lo)));
-    return `<td style="background:${t >= 0 ? `color-mix(in srgb, var(--up) ${Math.round(t * 28)}%, transparent)` : `color-mix(in srgb, var(--dn) ${Math.round(-t * 28)}%, transparent)`}">${x.toFixed(2)}</td>`; };
-  // colour any reading: c = neutral point, sp = how far from it is full colour, way = +1 when higher is better, -1 when higher is worse
-  const cc = (v, c, sp, way, d = 1, cls = '') => { const x = n(v); if (x == null) return `<td class="mute ${cls}">–</td>`; const t = Math.max(-1, Math.min(1, way * (x - c) / sp));
-    return `<td class="${cls}" style="background:color-mix(in srgb, var(${t >= 0 ? '--up' : '--dn'}) ${Math.round(Math.abs(t) * 30)}%, transparent)">${x.toFixed(d)}</td>`; };
-  const { flags, on, sc, lvl } = riskState(X);
-  const hasStress = !!(CRISK && CRISK.j && CRISK.j.score != null);
-  $('v-risk').innerHTML = `<div class="grid">${stressHtml()}
-    <div class="card c4 ${hasStress ? 'x' : ''}"><h3>Risk level <span class="r mute">${sc} of ${flags.length} warnings on</span></h3><div style="text-align:center;font-size:34px;font-weight:800;color:${lvl[1]};margin:6px 0">${lvl[0]}</div>
-      <div class="stack" style="height:10px">${flags.map(f => `<i style="width:${100 / flags.length}%;background:${f[0] ? lvl[1] : 'var(--chip)'};margin-right:2px"></i>`).join('')}</div>
-      <div style="margin-top:12px;font-size:13px">${on.length ? on.map(f => `<div class="warn">⚠ ${esc(f[1])}</div>`).join('') : '<div class="up">No warning lights on.</div>'}</div>
-      <p class="hint">A quick read of the crash sheet: each light is one classic warning. More lights = be careful with new buys. MID 10 still follows only its breadth rule.</p></div>
-    <div class="card c8"><h3>🚨 CRASH ENGINE <span class="r mute">automatic, every evening · ${last.date}</span></h3>
-      <div class="kv">${card('NIFTY 500 vs 500-day avg', pc(n(last['500 DMA'])), '4-day change ' + (n(last['DMA chg 4d']) == null ? '–' : (n(last['DMA chg 4d']) > 0 ? '+' : '') + n(last['DMA chg 4d']).toFixed(2)))}
-        ${card('Short-term signal', sigs[0] ? `<span class="${sigs[0].SIGNAL === 'BUY' ? 'up' : 'dn'}">${sigs[0].SIGNAL}</span>` : '–', sigs[0] ? 'since ' + dmy(ts(sigs[0])) : '')}
-        ${card('India VIX', (n(last.VIX) ?? 0).toFixed(2), pc(n(last['VIX change %'])))}${card('Distribution days (25d)', dd == null ? '–' : dd.toFixed(0), dd >= 5 ? '<span class="dn">heavy selling</span>' : dd >= 3 ? '<span class="warn">watch</span>' : '<span class="up">calm</span>', dd >= 5 ? 'var(--dn)' : '')}
-        ${(card('Gold / silver ratio', (n(last.GSR) ?? 0).toFixed(0), esc(fear)))}${card('Gold vs 50D', fp(n(last.Gold)), '', tone(n(last.Gold), 8, -1))}${card('Silver vs 50D', fp(n(last.Silver)), '', tone(n(last.Silver), 10, 1))}${card('Dollar index vs 50D', fp(n(last['Dollar index'])), '', tone(n(last['Dollar index']), 3, -1))}${card('Dollar / INR vs 50D', fp(n(last['Dollar/INR'])), '', tone(n(last['Dollar/INR']), 2, -1))}${card('US 10y yield vs 50D', fp(n(last['Bond yield'])), '', tone(n(last['Bond yield']), 5, -1))}${card('Crude vs 50D', fp(n(last.Crude)), '', tone(n(last.Crude), 10, -1))}</div></div>
-    ${ledgerHtml()}${breadthHtml()}${monitorHtml()}
-    ${ch('500 DMA', 'NIFTY 500: % above 500-day average', [{ y: 0, label: '' }], v => v.toFixed(0) + '%')}${ch('VIX', 'India VIX', [{ y: 20, label: '20', color: 'var(--dn)' }])}
-    <div class="c12 x grid" style="display:contents">${ch('TREND (dist. days 25d)', 'Distribution days (25 sessions)', [{ y: 5, label: 'heavy', color: 'var(--dn)' }], v => v.toFixed(0))}${ch('GSR', 'Gold / silver ratio', [], v => v.toFixed(0))}${ch('Gold', 'Gold: % from its 50-day average', [{ y: 0, label: '' }], v => v.toFixed(0) + '%')}${ch('Silver', 'Silver: % from its 50-day average', [{ y: 0, label: '' }], v => v.toFixed(0) + '%')}${ch('Crude', 'Brent crude: % from its 50-day average', [{ y: 0, label: '' }], v => v.toFixed(0) + '%')}${ch('Dollar index', 'Dollar index: % from its 50-day average', [{ y: 0, label: '' }], v => v.toFixed(1) + '%')}</div>
-    <div class="card c5"><h3>Crash engine's short-term signal</h3>${(() => { const g = sigs[0]; if (!g) return '<div class="mute">No signal yet.</div>';
-        const buy = g.SIGNAL === 'BUY', since = 100 * (nlast / n(g['NIFTY 500']) - 1), d60 = X.slice(-42).filter(r => r.SIGNAL).length;
-        return `<div style="display:flex;align-items:center;gap:12px;margin:4px 0 10px"><div style="font-size:30px;font-weight:800;color:${buy ? 'var(--up)' : 'var(--dn)'}">${buy ? 'BUY' : 'SELL'}</div>
-          <div style="font-size:13px">since <b>${dmy(ts(g))}</b><br>NIFTY 500 ${pc(since)} since then</div></div>
-          <div style="font-size:13px;line-height:1.5">${buy ? '🟢 The market got a sharp push up. Fine for new buys if the Risk level is LOW.' : '🔴 The market got a sharp push down. Be slower with new buys for now.'}<br><span class="mute">It changed ${d60} times in the last 2 months, so it is a mood hint, not an order. MID 10 ignores it and follows its own breadth rule (Today tab).</span></div>
-          <details style="margin-top:8px"><summary class="mute" style="cursor:pointer;font-size:12.5px">Past signals</summary><table><tbody>${sigs.map(r => `<tr><td style="text-align:left">${dmy(ts(r))}</td><td class="${r.SIGNAL === 'BUY' ? 'up' : 'dn'}"><b>${r.SIGNAL}</b></td><td>NIFTY 500 ${f0(n(r['NIFTY 500']))}</td></tr>`).join('')}</tbody></table>
-          <p class="hint">How it works: it tracks how far NIFTY 500 is above its 500-day average. When that gap’s 4-day change jumps up by 1.7 points or more in one day it says BUY; when it drops by 1.7 or more it says SELL.</p></details>`; })()}</div>
-    <div class="card c7"><h3>CRASH ENGINE · last 20 days <span class="r mute">NIFTY 500 vs 500-day; others vs their 50-day · green = calm, red = stress</span></h3><div class="wrap"><table><thead><tr><th style="text-align:left">Date</th><th>500D</th><th class="hide-s">Chg 4d</th><th>VIX</th><th class="hide-s">Dist.</th><th>Gold</th><th>Silver</th><th class="hide-s">GSR</th><th class="hide-s">Crude</th><th class="hide-s">$ index</th><th class="hide-s">$/INR</th><th class="hide-s">US 10y</th></tr></thead><tbody>
-      ${X.slice(-20).reverse().map(r => `<tr><td style="text-align:left">${r.date.slice(5)}${r.SIGNAL ? ` <b class="${r.SIGNAL === 'BUY' ? 'up' : 'dn'}">${r.SIGNAL}</b>` : ''}</td>${cell(r['500 DMA'], -20, 20)}${cc(r['DMA chg 4d'], 0, 3, 1, 2, 'hide-s')}${cc(r.VIX, 16, 6, -1)}${cc(r['TREND (dist. days 25d)'], 3, 3, -1, 0, 'hide-s')}${cc(r.Gold, 0, 8, -1)}${cc(r.Silver, 0, 10, 1)}${cc(r.GSR, 80, 15, -1, 0, 'hide-s')}${cc(r.Crude, 0, 10, -1, 1, 'hide-s')}${cc(r['Dollar index'], 0, 3, -1, 1, 'hide-s')}${cc(r['Dollar/INR'], 0, 2, -1, 1, 'hide-s')}${cc(r['Bond yield'], 0, 5, -1, 1, 'hide-s')}</tr>`).join('')}</tbody></table></div></div>
-    <div class="card c12"><p class="hint" style="margin:0">Info only. Runs by itself every weekday evening from free market data (NSE, Yahoo, FRED); it no longer needs your sheet. MID 10's own market rule is the breadth gauge on the Today tab (stocks above their 200-day average); that is the tested one. <a href="https://docs.google.com/spreadsheets/d/1NXK31x8q3ARKWlzmGXljYPsQCxQr9mMts3IxyU33Dzc/edit" target="_blank" rel="noopener">Old sheet ↗</a></p></div>
-  </div>`;
+  if (!X && !(CRISK && CRISK.j)) { $('v-risk').innerHTML = '<div class="card empty">Loading the crash check…</div>'; return; }
+  const K = crashCheck(), sec = (id, title, sub, body) => `<details class="card c12 rk" data-rk="${id}" ${rkOpen.has(id) ? 'open' : ''}><summary><span style="flex:1;min-width:0"><b>${title}</b><br><span class="mute" style="font-size:12px">${sub}</span></span><span class="rkc">›</span></summary><div style="margin-top:12px">${body}</div></details>`;
+  const top = `<div class="card c12" style="border-left:5px solid ${RK_COL[K.tone]}">
+    <div class="mute" style="font-size:12px">Crash check · ${K.date ? dmy(tms(K.date + 'T15:30:00+05:30')) : ''} · updated every weekday evening</div>
+    <div style="font-size:24px;font-weight:800;color:${RK_COL[K.tone]};margin:4px 0 6px">${K.tone === 'g' ? '🟢' : K.tone === 'a' ? '🟠' : '🔴'} ${K.head}</div>
+    <div style="font-size:14.5px;line-height:1.5"><b>What to do:</b> ${esc(K.todo)}</div>
+    <div style="margin-top:12px">${K.C.map(c => `<details class="rkrow"><summary><span class="rkdot" style="background:${RK_COL[c[0]]}"></span><span style="flex:1;min-width:0"><b style="${c[3] === 'bad' ? 'color:var(--mute)' : ''}">${esc(c[1])}</b><br><span style="font-size:13px;${c[3] === 'bad' ? 'color:var(--mute)' : ''}">${esc(c[2])}</span></span><span class="pill ${RK_TRUST[c[3]][0]}" style="font-size:10px;align-self:flex-start">${RK_TRUST[c[3]][1]}</span></summary><div class="hint" style="margin:6px 0 2px 22px">${esc(c[4])}</div></details>`).join('')}</div>
+    <p class="hint">Tap any line to see what it means. Backtests from 2007: no free data warns of a 10% fall reliably in advance, so only the breadth rule changes what MID 10 holds.</p></div>`;
+  let more = '';
+  if (CRISK && CRISK.j && CRISK.j.score != null) more += sec('stress', '📈 Stress score in detail', 'the 5 inputs and its 1-year line', stressHtml().replace(/^<div class="card c12">/, '<div>'));
+  more += sec('breadth', '📊 Market breadth', 'Breadth Ledger, stocks above averages, new highs and lows, Stockbee monitor', `<div class="grid">${ledgerHtml()}${breadthHtml()}${monitorHtml()}</div>`);
+  if (X && X.length) more += sec('table', '🗂 Old crash sheet: last 20 days', 'gold, silver, crude, dollar, VIX… (reference only)', oldCrashTable(X, K));
+  if (X && X.length) more += sec('charts', '📉 Charts, 1 year', 'NIFTY 500 vs 500-day, VIX, gold, crude…', oldCrashCharts(X));
+  $('v-risk').innerHTML = `<div class="grid">${top}${more}
+    <div class="card c12"><p class="hint" style="margin:0">Info only, built by itself every weekday evening from free data (NSE, Yahoo, FRED). <a href="https://docs.google.com/spreadsheets/d/1NXK31x8q3ARKWlzmGXljYPsQCxQr9mMts3IxyU33Dzc/edit" target="_blank" rel="noopener">Old sheet ↗</a></p></div></div>`;
   bindNew($('v-risk'));
+  $('v-risk').querySelectorAll('details[data-rk]').forEach(d => d.ontoggle = () => { d.open ? rkOpen.add(d.dataset.rk) : rkOpen.delete(d.dataset.rk); LS.set('rkOpen', [...rkOpen]); });
+}
+const RK_COLS = [   // [csv key, short name, long name, what it means, neutral, full-colour distance, +1 higher is calmer / -1 higher is worse, decimals, phone]
+  ['500 DMA', 'NIFTY 500 vs 500-day', 'NIFTY 500: % above its 500-day average', 'Above 0 = long-term uptrend. Falling fast or below 0 = trouble.', 0, 20, 1, 1, 1],
+  ['DMA chg 4d', '4-day change', 'Change in that gap over 4 days', 'Big drop = sharp push down. This is what made the old BUY/SELL.', 0, 3, 1, 2, 0],
+  ['VIX', 'India VIX', 'India VIX (fear gauge)', 'Under 16 = calm. 20+ = fear.', 16, 6, -1, 1, 1],
+  ['TREND (dist. days 25d)', 'Selling days', 'Heavy-selling days in the last 25', '5 or more = big investors are selling.', 3, 3, -1, 0, 0],
+  ['Gold', 'Gold', 'Gold: % vs its 50-day average', 'Gold racing up = money running to safety.', 0, 8, -1, 1, 1],
+  ['Silver', 'Silver', 'Silver: % vs its 50-day average', 'Silver up = risk appetite (opposite of gold).', 0, 10, 1, 1, 0],
+  ['GSR', 'Gold ÷ silver', 'Gold/silver price ratio', 'Above 85 is the old sheet’s "fear" zone; it has been there most of 2026.', 80, 15, -1, 0, 0],
+  ['Crude', 'Crude oil', 'Brent crude: % vs its 50-day average', 'Oil spiking hurts India. Falling oil helps.', 0, 10, -1, 1, 0],
+  ['Dollar index', 'Dollar', 'US dollar index: % vs its 50-day average', 'Strong dollar = money leaving emerging markets.', 0, 3, -1, 1, 0],
+  ['Dollar/INR', '$ vs ₹', 'Dollar vs rupee: % vs its 50-day average', 'Minus = rupee getting stronger (good).', 0, 2, -1, 1, 0],
+  ['Bond yield', 'US 10-yr yield', 'US 10-year bond yield: % vs its 50-day average', 'Yields jumping = tighter money worldwide.', 0, 5, -1, 1, 0]];
+function oldCrashTable(X, K) {
+  const n = v => num(v);
+  const cc = (v, c, sp, way, d, cls) => { const x = n(v); if (x == null) return `<td class="mute ${cls}">–</td>`; const t = Math.max(-1, Math.min(1, way * (x - c) / sp));
+    return `<td class="${cls}" style="background:color-mix(in srgb, var(${t >= 0 ? '--up' : '--dn'}) ${Math.round(Math.abs(t) * 30)}%, transparent)">${x.toFixed(d)}</td>`; };
+  const hs = c => c[8] ? '' : 'hide-s';
+  return `<div class="hint" style="margin:0 0 8px">Each cell is coloured by what it means for shares: <b class="up">green = calm</b>, <b class="dn">red = stress</b>. The BUY/SELL tags are the old sheet's signal, which tested as unreliable.${K.old ? ` NIFTY 500 is ${K.old.since >= 0 ? '+' : ''}${K.old.since.toFixed(1)}% since its last ${K.old.sig}.` : ''}</div>
+    <div class="wrap"><table style="font-size:12.5px"><thead><tr><th style="text-align:left">Date</th>${RK_COLS.map(c => `<th class="${hs(c)}" title="${esc(c[2] + '. ' + c[3])}" style="white-space:normal;min-width:54px;line-height:1.2">${esc(c[1])}</th>`).join('')}</tr></thead><tbody>
+    ${X.slice(-20).reverse().map(r => `<tr><td style="text-align:left;white-space:nowrap">${dmy(tms(r.date + 'T15:30:00+05:30'))}${r.SIGNAL ? ` <small class="mute">${r.SIGNAL}</small>` : ''}</td>${RK_COLS.map(c => cc(r[c[0]], c[4], c[5], c[6], c[7], hs(c))).join('')}</tr>`).join('')}</tbody></table></div>
+    <div class="show-s hint">On a phone the 4 main columns show; a computer shows all 11.</div>
+    <div style="margin-top:10px;font-size:12.5px;line-height:1.45">${RK_COLS.map(c => `<div style="padding:3px 0;border-top:1px dashed var(--line)"><b>${esc(c[1])}</b>: ${esc(c[2])}. <span class="mute">${esc(c[3])}</span></div>`).join('')}</div>`;
+}
+function oldCrashCharts(X) {
+  const n = v => num(v), yr = X.slice(-250), ts = r => tms(r.date + 'T15:30:00+05:30');
+  const ch = (key, label, refs, fmt) => `<div class="c6"><div style="font-weight:600;font-size:13px;margin-bottom:4px">${label}</div>${lineChart([{ pts: yr.filter(r => n(r[key]) != null).map(r => [ts(r), n(r[key])]), color: 'var(--acc)', area: true }], { h: 150, refs: refs || [], xfmt: dmy, yfmt: fmt || (v => v.toFixed(1)) })}</div>`;
+  return `<div class="grid">${ch('500 DMA', 'NIFTY 500: % above its 500-day average', [{ y: 0, label: '' }], v => v.toFixed(0) + '%')}${ch('VIX', 'India VIX (20+ = fear)', [{ y: 20, label: '20', color: 'var(--dn)' }])}${ch('TREND (dist. days 25d)', 'Heavy-selling days (last 25)', [{ y: 5, label: 'heavy', color: 'var(--dn)' }], v => v.toFixed(0))}${ch('GSR', 'Gold ÷ silver ratio', [], v => v.toFixed(0))}${ch('Gold', 'Gold: % vs 50-day average', [{ y: 0, label: '' }], v => v.toFixed(0) + '%')}${ch('Crude', 'Brent crude: % vs 50-day average', [{ y: 0, label: '' }], v => v.toFixed(0) + '%')}</div>`;
 }
 
 
@@ -1814,7 +1859,7 @@ function verdictHtml(M, PF, rule) {
   if (watch.length) L.push(['warn', '🟡', `${watch.map(r => r.sym).join(', ')} within 2% of the exit line.`]);
   if (!sell.length && !below.length) L.push(['up', '🟢', `All ${rows.length} MID 10 stocks are HOLD. No buying or selling until the ${nextRebalance()} rebalance${sell.length ? '' : ' (or a Friday exit)'}.`]);
   if (M.br.above200 != null) L.push([M.br.above200 >= 40 ? 'up' : 'warn', '🌡', `Breadth ${M.br.above200.toFixed(0)}% → MID 10 rule now: <b>${rule}</b>. It is applied only on rebalance day.`]);
-  const X = listRows('crash_auto.csv'); if (X && X.length) { const r = riskState(X); L.push([r.sc >= 5 ? 'dn' : r.sc >= 3 ? 'warn' : 'up', '🚨', `<span data-gov="risk" style="cursor:pointer">Crash engine risk <b>${r.lvl[0]}</b> (${r.sc} of ${r.flags.length} warnings) →</span>`]); }
+  if (listRows('crash_auto.csv') || (CRISK && CRISK.j)) { const k = crashCheck(); L.push([k.tone === 'r' ? 'dn' : k.tone === 'a' ? 'warn' : 'up', '🚨', `<span data-gov="risk" style="cursor:pointer">Crash check: <b>${esc(k.head)}</b> →</span>`]); }
   const fl = flaggedMine(7); if (fl.length) { const r = fl.filter(x => x.lvl === 'red'); L.unshift([r.length ? 'dn' : 'warn', r.length ? '🔴' : '🟠', `<span data-gov="lists" style="cursor:pointer">${r.length ? '<b>Bad news</b>' : 'News to read'} on ${[...new Set(fl.map(x => x.s))].slice(0, 4).join(', ')}: ${esc(fl[0].sub.slice(0, 90))}… →</span>`]); }
   const hit = LS.get('palerts', []).filter(a => a.done && a.at).length; if (hit) L.push(['', '🔔', `${hit} of your price alerts have hit. <span data-gov="lists" style="cursor:pointer;color:var(--acc)">See them →</span>`]);
   return `<div class="card c5"><h3>Today's verdict <span class="r mute">plain English</span></h3>${L.map(([c, ic, t]) => `<div style="display:flex;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:13.5px"><span>${ic}</span><span class="${c === 'dn' ? 'dn' : ''}">${t}</span></div>`).join('')}</div>`;
