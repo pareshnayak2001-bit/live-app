@@ -2234,7 +2234,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.12 · 9 Dec';
+const APPV = 'v12.13 · 9 Dec';
 function freshHtml() {
   const t = ist(), hm = ms => new Date(ms + 5.5 * 3600e3).toISOString().slice(11, 16);
   let pr;
@@ -2572,10 +2572,26 @@ function byAmcHtml() {             // same shape as PARESH's own tracker sheet: 
   return `<div class="wrap"><table><thead><tr><th style="text-align:left">Whose</th><th style="text-align:left">Fund house</th><th>Funds</th><th>Put in</th><th>Value</th><th>Gain</th><th class="hide-s">SIP/month</th></tr></thead><tbody>
     ${ppl.map(o => { const rs = rows.filter(a => a.o === o), t = rs.reduce((x, a) => ({ c: x.c + a.c, v: x.v + a.v, sip: x.sip + a.sip }), { c: 0, v: 0, sip: 0 });
       return rs.map(a => `<tr><td style="text-align:left">${esc(a.o)}</td><td style="text-align:left">${esc(a.amc)}</td><td>${a.n}</td><td>₹${f0(a.c)}</td><td>₹${f0(a.v)}</td><td class="${a.v >= a.c ? 'up' : 'dn'}">${a.c ? pct1(a.v / a.c - 1) : '–'}</td><td class="hide-s">${a.sip ? '₹' + f0(a.sip) : '–'}</td></tr>`).join('')
-        + `<tr style="border-top:2px solid var(--line)"><td style="text-align:left"><b>${esc(o)}</b></td><td style="text-align:left" class="mute">total</td><td></td><td><b>₹${f0(t.c)}</b></td><td><b>₹${f0(t.v)}</b></td><td class="${t.v >= t.c ? 'up' : 'dn'}">${t.c ? pct1(t.v / t.c - 1) : '–'}</td><td class="hide-s">₹${f0(t.sip)}</td></tr>`; }).join('')}</tbody></table></div>
+        + `<tr style="border-top:2px solid var(--line)"><td style="text-align:left"><b>${esc(o)}</b> <a href="#" data-ren="${esc(o)}" title="Change whose these are" style="font-size:12px">✎</a></td><td style="text-align:left" class="mute">total</td><td></td><td><b>₹${f0(t.c)}</b></td><td><b>₹${f0(t.v)}</b></td><td class="${t.v >= t.c ? 'up' : 'dn'}">${t.c ? pct1(t.v / t.c - 1) : '–'}</td><td class="hide-s">₹${f0(t.sip)}</td></tr>`; }).join('')}</tbody></table></div>
     <p class="hint"><b>A fund house or person missing here?</b> A CAMS statement only lists folios registered with the <b>email you asked with</b>. Ask CAMS once for each email used (yours, Maa's, Seema's, any old one), or get one statement per PAN from <b>MF Central</b> (mfcentral.com → CAS, OTP on the PAN's mobile), and import each one here: folios already saved are updated, never doubled.</p>`;
 }
+function normOwner(o, items) {     // one spelling per person: "Paresh" and "PARESH" are the same; "Holder" means unknown
+  o = String(o || '').trim(); if (!o || /^holder$/i.test(o)) return ''; const have = (items || W0().items).map(i => i.owner).filter(Boolean);
+  return have.find(x => x.toLowerCase() === o.toLowerCase() && x === x.toUpperCase()) || have.find(x => x.toLowerCase() === o.toLowerCase()) || o;
+}
+function fixOwners() {             // merge owners that differ only in capitals (prefer the ALL-CAPS / most used spelling)
+  const w = W0(), cnt = {}; for (const i of w.items) if (i.owner) cnt[i.owner] = (cnt[i.owner] || 0) + 1; let ch = 0;
+  for (const i of w.items) { if (!i.owner) continue; if (/^holder$/i.test(i.owner)) { i.owner = null; ch++; continue; }
+    const best = Object.keys(cnt).filter(k => k.toLowerCase() === i.owner.toLowerCase()).sort((a, b) => (b === b.toUpperCase()) - (a === a.toUpperCase()) || cnt[b] - cnt[a])[0];
+    if (best && best !== i.owner) { i.owner = best; ch++; } }
+  if (ch) saveW(w);
+}
+function renameOwner(from) {
+  const to = (prompt(`Whose are the funds now shown as "${from}"? (e.g. PARESH, Maa, Seema)`, from === '–' ? '' : from) || '').trim(); if (!to) return;
+  const w = W0(); for (const i of w.items) if ((i.owner || '–') === from && (i.code || i.folio)) i.owner = normOwner(to, w.items.filter(x => x !== i)) || to; saveW(w); render(); toast(`Moved to ${to}.`);
+}
 function renderFunds() {
+  fixOwners();
   loadNavs(false); applySips(); loadHists();
   const el = $('v-my'), W = wealthNow(), w = W.w, R = fundReport(), has = R.rows.some(r => r.b.value > 0), A = R.all || { v: 0, c: 0 };
   const steps = `<ol style="margin:4px 0 8px 18px;padding:0;font-size:13.5px;line-height:1.55">
@@ -2597,6 +2613,7 @@ function renderFunds() {
     <div class="card c12"><h3>📈 Returns, fund by fund <span class="r mute">from your CAS</span></h3>${reportHtml()}</div>` : ''}
   </div>`;
   bindSeg(el); bindCas(el);
+  el.querySelectorAll('[data-ren]').forEach(a => a.onclick = e => { e.preventDefault(); renameOwner(a.dataset.ren); });
   if ($('fundai')) $('fundai').onclick = () => { FABUSY = 'Starting…'; render(); fundAsk(); };
 }
 let casFile = null;
@@ -2615,7 +2632,9 @@ async function casRead() {
           if (me.isin_growth === s.isin || me.isin_div_reinvestment === s.isin) { s.code = String(c.schemeCode); s.amfiName = me.scheme_name; break; } } } catch (e) {}
     }
     const owners = LS.get('casOwners', {});
-    CASP = { ...cas, holders: [...new Set(cas.schemes.map(s => s.holder || (s.pan4 ? 'PAN …' + s.pan4 : 'Holder')))].map(h => ({ h, owner: owners[h] || h.split(' ')[0] })) };
+    const named = cas.schemes.filter(s => s.holder).map(s => s.holder), main = named.sort((a, b) => named.filter(x => x === b).length - named.filter(x => x === a).length)[0];
+    const defOwn = h => owners[h] || (h === 'Holder' || /^PAN /.test(h) ? (main ? owners[main] || main.split(' ')[0] : '') : h.split(' ')[0]);
+    CASP = { ...cas, holders: [...new Set(cas.schemes.map(s => s.holder || (s.pan4 ? 'PAN …' + s.pan4 : 'Holder')))].map(h => ({ h, owner: normOwner(defOwn(h), w.items) || defOwn(h) })) };
     for (const s of CASP.schemes) s.hkey = s.holder || (s.pan4 ? 'PAN …' + s.pan4 : 'Holder');
     casFile = null; if (book !== 'funds') { book = 'funds'; LS.set('book', book); } render(); setTimeout(() => $('casprev') && $('casprev').scrollIntoView({ behavior: 'smooth' }), 50);
   } catch (e) {
@@ -2635,7 +2654,7 @@ function casMatch(w, s, owner, used) {      // which saved item this statement l
 const nm3 = x => String(x || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean).slice(0, 3).join(' ');
 function casPlan(w) {                // statement line → saved item, in order, never giving one item to two lines
   const own = Object.fromEntries(CASP.holders.map(h => [h.h, h.owner])), used = new Set();
-  return CASP.schemes.map(s => { const owner = own[s.hkey] || '', m = casMatch(w, s, owner, used); if (m) used.add(m.id); return { s, owner, m }; });
+  return CASP.schemes.map(s => { const owner = normOwner(own[s.hkey], w.items), m = casMatch(w, s, owner, used); if (m) used.add(m.id); return { s, owner, m }; });
 }
 function casPreviewHtml() {
   if (!CASP) return ''; const w = W0();
@@ -2655,7 +2674,7 @@ function casPreviewHtml() {
 function casApply() {
   const w = W0(), to = CASP.to || ist().date; let up = 0, add = 0, del = 0;
   const owners = LS.get('casOwners', {}); for (const h of CASP.holders) owners[h.h] = h.owner; LS.set('casOwners', owners);
-  for (const { s, owner, m } of casPlan(w)) {
+  for (const { s, owner: own0, m } of casPlan(w)) { const owner = normOwner(own0, w.items);
     if (!s.units) { if (m) { w.items = w.items.filter(i => i !== m); del++; } continue; }
     const base = m || { id: Date.now() + Math.floor(Math.random() * 1e5), bucket: s.bucket };
     const it = Object.assign(base, { name: (s.amfiName || s.name).replace(/\s+/g, ' ').trim(), code: s.code || base.code || null, isin: s.isin, folio: s.folio, owner,
@@ -2810,7 +2829,7 @@ function harvestPlan(rep) {        // per person: book up to ₹1.25 L of long-t
   for (const P of Object.values(out)) { P.room = Math.max(0, 125000 - P.booked); let room = P.room; P.plan = [];
     for (const s of P.sells.sort((a, b) => b.gain - a.gain)) { if (room <= 100) break; let u = 0, g = 0;
       for (const l of s.lots) { if (!l.d || l.d > lt) break; const gpu = s.nav - l.c / l.u; if (gpu <= 0) { u += l.u; g += l.u * gpu; continue; } const take = Math.min(l.u, (room - g) / gpu); u += take; g += take * gpu; if (take < l.u) break; }
-      if (g > 100) { P.plan.push({ it: s.it, u, g, amt: u * s.nav, exact: s.exact }); room -= g; } }
+      if (g > 500) { P.plan.push({ it: s.it, u, g, amt: u * s.nav, exact: s.exact }); room -= g; } }
     P.avail = P.sells.reduce((a, s) => a + s.gain, 0); }
   return out;
 }
@@ -2850,7 +2869,7 @@ function reportHtml() {
     </tbody></table></div>
     <p class="hint">Your return (XIRR) counts every buy and sell on its own date from the CAS. "Same money in NIFTY 50" puts the exact same amounts on the same days into the UTI Nifty 50 index fund (Direct): green means the fund beat that. Fund 1Y / 3Y are the fund's own yearly returns. Money put in = cost of the units still held (FIFO).</p>
     <h3 style="margin-top:16px">🧾 Book tax-free gains this year <span class="r mute">₹1.25 L long-term gain each, every April–March</span></h3>
-    ${Object.keys(H).length ? Object.entries(H).map(([o, P]) => `<div style="margin:8px 0"><b>${esc(o)}</b>: <span class="mute">booked this year ₹${f0(P.booked)} · room left ₹${f0(P.room)} · long-term gain sitting now ₹${f0(P.avail)}</span>
+    ${Object.keys(H).length ? Object.entries(H).filter(([, P]) => P.plan.length || P.booked > 0 || P.avail > 0).map(([o, P]) => `<div style="margin:8px 0"><b>${esc(o)}</b>: <span class="mute">booked this year ₹${f0(P.booked)} · room left ₹${f0(P.room)} · long-term gain sitting now ₹${f0(P.avail)}</span>
       ${P.plan.length ? `<ul style="margin:4px 0 0 18px;padding:0">${P.plan.map(x => `<li>Sell <b>${x.u.toLocaleString('en-IN', { maximumFractionDigits: 3 })} units</b> of ${esc(x.it.name.replace(/ - (Direct Plan|Direct).*$/i, ''))} (≈₹${f0(x.amt)}) → books ₹${f0(x.g)} gain tax-free${x.exact ? '' : ' <span class="warn">(estimate)</span>'}</li>`).join('')}</ul>` : `<div class="mute" style="font-size:12.5px">${P.room <= 100 ? 'This year\'s ₹1.25 L is used up.' : 'Nothing held over 1 year with a gain yet.'}</div>`}</div>`).join('')
       : '<div class="mute" style="font-size:12.5px">No equity fund units older than 1 year with a gain yet.</div>'}
     <p class="hint">Only equity funds count. Only units held over 1 year (the oldest go out first: FIFO). Sell, then buy the same fund back the same or next day: the gain is booked tax-free, and the cost goes up, so future tax is lower. Best done in Feb–March. Check exit load first. A guide, not tax advice.</p>`;
