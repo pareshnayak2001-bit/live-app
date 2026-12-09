@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-title" content="Live market">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#0f1216">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src https://api.upstox.com https://assets.upstox.com wss://*.upstox.com https://api.github.com https://raw.githubusercontent.com; manifest-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src https://api.upstox.com https://assets.upstox.com wss://*.upstox.com https://api.github.com https://raw.githubusercontent.com https://api.mfapi.in; worker-src 'self'; manifest-src 'self'">
 <style>
   :root { --bg:#f4f5f7; --card:#fff; --card2:#fafbfc; --ink:#0f1419; --mute:#667085; --line:#e5e7eb; --up:#0a8f4f; --dn:#d92d20; --warn:#c4700a; --chip:#eef0f3; --acc:#2f6bff; --nav:#ffffffe8; --shadow:0 1px 2px #1018280d, 0 1px 3px #1018281a; }
   @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --bg:#0a0d11; --card:#12161c; --card2:#161b22; --ink:#e6e9ee; --mute:#8b95a3; --line:#222933; --up:#2fbf71; --dn:#ff5c5c; --warn:#f5a524; --chip:#1a2029; --acc:#5b8cff; --nav:#12161ce8; --shadow:0 0 0 1px #ffffff08; } }
@@ -2002,7 +2002,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.4 · 9 Dec';
+const APPV = 'v12.5 · 9 Dec';
 function freshHtml() {
   const t = ist(), hm = ms => new Date(ms + 5.5 * 3600e3).toISOString().slice(11, 16);
   let pr;
@@ -2123,7 +2123,8 @@ function newsCard() {
 
 // ───── 💰 Wealth · 🔁 Rebalance · 📓 Diary (PARESH 7 Dec 2026: "All 3 in one") ─────
 // Everything here is personal: kept only in this device's storage (wealth, diary, ticks) and in the backup file.
-// Nothing is sent anywhere except fund NAV look-ups to api.mfapi.in (free, public) and prices from Upstox.
+// Nothing is sent anywhere: fund NAVs come from AMFI's public list (copied nightly to state/mf_nav.json) and api.mfapi.in,
+// prices from Upstox. A CAS statement PDF is read on this device by pdf.js (vendor/); its password is never saved.
 const WB = { stocks: ['Stocks', 40, '#2f6bff'], funds: ['Indian funds', 35, '#12b76a'], us: ['US', 10, '#7a5af8'], gold: ['Gold', 15, '#eab308'] };
 const BAND = 5, STOCK_CAP = 45;
 const GOLD_ETF = /^(GOLDBEES|GOLDIETF|SETFGOLD|HDFCGOLD|AXISGOLD|GOLD1|BSLGOLDETF|GOLDCASE|LICMFGOLD|QGOLDHALF|TATAGOLD|GOLDETF|IVZINGOLD|EGOLD|GOLDSHARE|UTIGOLD|KOTAKGOLD|GOLDETFADD)$/;
@@ -2138,14 +2139,201 @@ const addDays = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x
 const dShort = d => d ? new Date(d + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit', timeZone: 'UTC' }) : '–';
 const ghRaw = async path => { const r = await fetch(`https://api.github.com/repos/${REPO}/contents/${path}`, { headers: { Authorization: 'Bearer ' + gh(), Accept: 'application/vnd.github.raw+json' }, cache: 'no-store' }); if (!r.ok) throw new Error(r.status); return r.json(); };
 
-// fund NAVs from api.mfapi.in (free, CORS open), cached per day
-let NAV = LS.get('navs', {}), navBusy = false;
+// ── fund NAVs: AMFI's full list (the evening engine copies it to state/mf_nav.json every few hours; one free file, no key)
+//    with api.mfapi.in (free, CORS open) as a backup and for past NAVs on SIP dates. Cached per day.
+let NAV = LS.get('navs', {}), navBusy = false, MFL = null, mfBusy = null;
+const isoOf = s => /^\d{2}-\d{2}-\d{4}$/.test(s || '') ? s.split('-').reverse().join('-') : s;   // mfapi dd-mm-yyyy → ISO
+async function loadMfList() {      // {byIsin, byCode, asof}: every scheme AMFI publishes (public data)
+  if (MFL) return MFL; if (mfBusy) return mfBusy;
+  return mfBusy = (async () => { try {
+    const r = await fetch(`https://raw.githubusercontent.com/${REPO}/main/state/mf_nav.json`, { cache: 'no-store' }); if (!r.ok) throw 0;
+    const j = await r.json(), byIsin = {}, byCode = {};
+    for (const [c, nav, d, i1, i2, name, ci] of j.f) { const o = { code: String(c), nav, d, name, cat: j.cats[ci] || '' }; byCode[o.code] = o; if (i1) byIsin[i1] = o; if (i2) byIsin[i2] = o; }
+    MFL = { byIsin, byCode, asof: j.asof };
+  } catch (e) { MFL = { byIsin: {}, byCode: {}, asof: null, err: 1 }; } mfBusy = null; return MFL; })();
+}
+function keepNavHist(c, d, nav) { const h = LS.get('navHist', {}); (h[c] = h[c] || {})[d] = nav; const ks = Object.keys(h[c]).sort(); while (ks.length > 450) delete h[c][ks.shift()]; LS.set('navHist', h); }
 async function loadNavs(force) {
-  if (navBusy) return; const w = W0(), codes = [...new Set(w.items.filter(i => i.code).map(i => i.code))], today = ist().date;
+  if (navBusy) return; const w = W0(), codes = [...new Set(w.items.filter(i => i.code).map(i => String(i.code)))], today = ist().date;
   const need = codes.filter(c => force || !NAV[c] || NAV[c].at !== today); if (!need.length) return; navBusy = true;
-  await Promise.all(need.map(async c => { try { const j = await (await fetch(`https://api.mfapi.in/mf/${c}/latest`)).json(); const d = (j.data || [])[0];
-    if (d) NAV[c] = { nav: +d.nav, d: d.date, at: today, name: (j.meta || {}).scheme_name }; } catch (e) {} }));
+  const L = await loadMfList();
+  await Promise.all(need.map(async c => {
+    const a = L.byCode[c]; let got = a ? { nav: a.nav, d: a.d, at: today, name: a.name, src: 'AMFI' } : null;
+    if (!got || force) try { const j = await (await fetch(`https://api.mfapi.in/mf/${c}/latest`)).json(), d = (j.data || [])[0];
+      if (d && (!got || isoOf(d.date) > got.d)) got = { nav: +d.nav, d: isoOf(d.date), at: today, name: (j.meta || {}).scheme_name, src: 'mfapi' }; } catch (e) {}
+    if (got) { NAV[c] = got; keepNavHist(c, got.d, got.nav); } }));
   LS.set('navs', NAV); navBusy = false; render();
+}
+const navHistMem = {};
+async function navOn(code, date) {   // the NAV units were bought at: first NAV on or after `date` (holidays roll forward), within 7 days
+  const lim = addDays(date, 7), pick = pts => { let best = null; for (const [d, v] of pts) if (d >= date && d <= lim && (!best || d < best[0])) best = [d, v]; return best; };
+  const loc = Object.entries((LS.get('navHist', {})[code]) || {}), ex = loc.find(([d]) => d === date); if (ex) return ex;
+  if (!navHistMem[code]) try { const j = await (await fetch(`https://api.mfapi.in/mf/${code}`)).json(); navHistMem[code] = (j.data || []).slice(0, 800).map(x => [isoOf(x.date), +x.nav]); } catch (e) { navHistMem[code] = []; }
+  return pick(navHistMem[code]) || (navHistMem[code].length ? null : pick(loc));   // offline: nearest NAV this app saw
+}
+// ── SIP auto-add: each SIP date adds amount ÷ that day's NAV in units (0.005% stamp duty taken off), until the next CAS corrects it
+let sipDone = '';
+function sipDue(it, today) {
+  const out = [], from = it.sipLast || today; let y = +from.slice(0, 4), m = +from.slice(5, 7) - 1;
+  for (let k = 0; k < 24; k++) { const dim = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(), d = `${y}-${String(m + 1).padStart(2, '0')}-${String(Math.min(+it.sipDay, dim)).padStart(2, '0')}`;
+    if (d > today) break; if (d > from) out.push(d); if (++m > 11) { m = 0; y++; } }
+  return out;
+}
+async function applySips() {
+  const today = ist().date; if (sipDone === today) return; sipDone = today; let n = 0;
+  for (const it of W0().items.filter(i => i.code && +i.sip > 0 && +i.sipDay >= 1)) {
+    for (const d of sipDue(it, today)) {
+      const nv = await navOn(String(it.code), d); if (!nv) break;           // NAV for that day not out yet: try again tomorrow
+      const w = W0(), x = w.items.find(i => i.id === it.id); if (!x || (x.sipLast || today) >= d) break;
+      const u = +x.sip * (1 - 0.00005) / nv[1];
+      x.units = +((+x.units || 0) + u).toFixed(4); x.cost = (+x.cost || 0) + +x.sip; x.sipLast = d;
+      (x.sipLog = x.sipLog || []).push({ d, nd: nv[0], amt: +x.sip, nav: nv[1], u: +u.toFixed(4) }); if (x.sipLog.length > 36) x.sipLog.shift();
+      saveW(w); n++;
+    }
+  }
+  if (n) { toast(`Added ${n} SIP instalment${n > 1 ? 's' : ''} at that day's NAV.`); render(); }
+}
+// ── CAS import: CAMS + KFintech consolidated statement PDF, read on this device with pdf.js (nothing uploaded).
+//    The password is used once to open the file and is never saved.
+let CASP = null;
+const casNum = s => { s = String(s).trim(); const neg = /^\(.*\)$/.test(s) || s.startsWith('-'); const v = +s.replace(/[(),\s-]/g, ''); return neg ? -v : v; };
+const MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+const casDate = s => { const m = /(\d{2})-([A-Za-z]{3})-(\d{4})/.exec(s || ''); return m ? `${m[3]}-${String(MON[m[2].toLowerCase()]).padStart(2, '0')}-${m[1]}` : null; };
+async function pdfLines(buf, password) {
+  const pdfjs = await import('./vendor/pdf.min.mjs'); pdfjs.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.mjs';
+  const doc = await pdfjs.getDocument({ data: buf, password, isEvalSupported: false, disableFontFace: true, useSystemFonts: false, verbosity: 0 }).promise, lines = [];
+  for (let p = 1; p <= doc.numPages; p++) {
+    const tc = await (await doc.getPage(p)).getTextContent(), rows = [];
+    for (const it of tc.items) { if (!it.str || !it.str.trim()) continue; const x = it.transform[4], y = it.transform[5];
+      let r = rows.find(r => Math.abs(r.y - y) < 2.2); if (!r) rows.push(r = { y, its: [] }); r.its.push({ x, w: it.width, s: it.str }); }
+    rows.sort((a, b) => b.y - a.y);
+    for (const r of rows) { r.its.sort((a, b) => a.x - b.x); let s = '', end = null;
+      for (const i of r.its) { s += end == null ? '' : i.x - end > 8 ? '\t\t' : i.x - end > 0.8 ? ' ' : ''; s += i.s; end = i.x + i.w; }
+      lines.push(s.replace(/[  ]+/g, ' ').trim()); }
+  }
+  doc.destroy(); return lines;
+}
+function parseCas(lines) {
+  const txt = lines.join('\n'), per = /(\d{2}-[A-Za-z]{3}-\d{4})\s+(?:to|To|TO)\s+(\d{2}-[A-Za-z]{3}-\d{4})/.exec(txt), asOn = /as\s+on\s+(\d{2}-[A-Za-z]{3}-\d{4})/i.exec(txt);
+  const out = { to: casDate(per ? per[2] : asOn ? asOn[1] : null), schemes: [], kind: 'detailed' };
+  const NUM = /\(?-?\d[\d,]*\.\d+\)?/g, nameLike = s => /^[A-Za-z][A-Za-z .']{3,60}$/.test(s) && s.trim().split(/\s+/).length >= 2 && !/fund|mutual|nominee|registrar|statement|folio|account|page|plan|growth|transaction|balance|total|cams|kfin|kfintech|summary/i.test(s);
+  let folio = null, holder = '', pan = '', cur = null, amc = '', expectName = 0;
+  const push = () => { if (cur) out.schemes.push(cur); cur = null; };
+  for (let i = 0; i < lines.length; i++) {
+    const L = lines[i], f = /Folio\s*No\s*[:.]?\s*([\dA-Z/ ]*\d)/i.exec(L);
+    if (/^(.+?\s+(MF|Mutual\s*Fund)|franklin templeton.*)$/i.test(L.replace(/\t/g, ' ').trim()) && !/ISIN/i.test(L)) { amc = L.replace(/\t/g, ' ').trim(); continue; }
+    if (f) { push(); folio = f[1].replace(/\s+/g, ' ').trim(); const p = /PAN\s*:\s*([A-Z]{5}\d{4}[A-Z])/.exec(L); if (p) { if (p[1] !== pan) holder = ''; pan = p[1]; } expectName = 4; continue; }
+    const isin = /ISIN\s*:?\s*(IN[0-9A-Z]{9}\d)/i.exec(L);
+    if (isin && folio) { push();
+      let nm = L.split(/\s*-?\s*ISIN/i)[0].replace(/\t/g, ' '); if (nm.length < 12 && i > 0) nm = lines[i - 1] + ' ' + nm;
+      nm = nm.replace(/^[A-Z0-9]{2,12}\s*-\s*/, '').replace(/\(formerly.*?\)/i, '').replace(/\s+/g, ' ').replace(/[\s-]+$/, '').trim();
+      cur = { folio, holder, pan4: pan ? pan.slice(-4) : '', amc, isin: isin[1], name: nm, units: null, cost: null, nav: null, navDate: null, value: null, txns: [] }; expectName = 0; continue; }
+    if (expectName && !cur && nameLike(L.replace(/\t/g, ' ').trim())) { holder = L.replace(/\t/g, ' ').trim(); expectName = 0; continue; }
+    if (expectName) expectName--;
+    if (!cur) continue;
+    let m;
+    if ((m = /Closing\s+Unit\s+Balance\s*:?\s*([\d,]+\.\d+)/i.exec(L))) cur.units = casNum(m[1]);
+    if ((m = /(?:Total\s+)?Cost\s+Value\s*:?\s*(?:INR|Rs\.?|₹)?\s*([\d,]+\.\d+)/i.exec(L))) cur.cost = casNum(m[1]);
+    if ((m = /NAV\s+on\s+(\d{2}-[A-Za-z]{3}-\d{4})\s*:?\s*(?:INR|Rs\.?|₹)?\s*([\d,]+\.\d+)/i.exec(L))) { cur.navDate = casDate(m[1]); cur.nav = casNum(m[2]); }
+    if ((m = /(?:Market\s+Value|Valuation)\s+on\s+(\d{2}-[A-Za-z]{3}-\d{4})\s*:?\s*(?:INR|Rs\.?|₹)?\s*([\d,]+\.\d+)/i.exec(L))) { cur.value = casNum(m[2]); cur.navDate = cur.navDate || casDate(m[1]); }
+    if ((m = /^(\d{2}-[A-Za-z]{3}-\d{4})\s+(.+)$/.exec(L.replace(/\t\t/g, ' ')))) {
+      const nums = m[2].match(NUM) || [], desc = m[2].split(NUM)[0].trim();
+      if (nums.length >= 4) { const [amt, u, nav, bal] = nums.slice(-4).map(casNum); cur.txns.push({ d: casDate(m[1]), desc, amt, u, nav, bal }); }
+    }
+  }
+  push();
+  if (!out.schemes.length) {          // the short "summary" CAS: one row per scheme (folio, ISIN, name, cost, units, date, NAV, value)
+    out.kind = 'summary'; out.to = out.to || null;
+    for (const L0 of lines) { const L = L0.replace(/\t\t/g, ' '), isin = /(IN[0-9A-Z]{9}\d)/.exec(L), dm = /(\d{2}-[A-Za-z]{3}-\d{4})/.exec(L); if (!isin || !dm) continue;
+      const pre = L.slice(0, dm.index), post = L.slice(dm.index + dm[0].length), a = pre.match(NUM) || [], b = post.match(NUM) || []; if (!a.length || b.length < 2) continue;
+      const fo = /^\s*([\d/ ]+\d)\s/.exec(L), nm = L.slice(isin.index + isin[0].length).split(NUM)[0].replace(/^[\s\w]{0,12}-\s*/, '').trim();
+      out.schemes.push({ folio: fo ? fo[1].trim() : '', holder: '', pan4: '', amc: '', isin: isin[1], name: nm, units: casNum(a[a.length - 1]), cost: a.length > 1 ? casNum(a[a.length - 2]) : null, nav: casNum(b[0]), navDate: casDate(dm[1]), value: casNum(b[1]), txns: [] });
+      out.to = out.to && out.to > casDate(dm[1]) ? out.to : casDate(dm[1]); }
+  }
+  for (const s of out.schemes) {        // SIP still running? (a SIP-type buy in the last 45 days): amount and day of month
+    if (s.units == null && s.txns.length) s.units = s.txns[s.txns.length - 1].bal;
+    const sip = s.txns.filter(t => t.u > 0 && /sys|sip|instal/i.test(t.desc)).slice(-3);
+    if (sip.length && out.to && sip[sip.length - 1].d >= addDays(out.to, -45)) {
+      const last = sip[sip.length - 1], days = sip.map(t => +t.d.slice(8)); s.sip = Math.round(last.amt * 1.00005 / 50) * 50 || null;
+      s.sipDay = days.sort((a, b) => days.filter(v => v === b).length - days.filter(v => v === a).length || a - b)[0]; }
+    delete s.txns;
+  }
+  return out;
+}
+function bucketOf(name, cat) {
+  const t = `${name} ${cat}`;
+  if (/gold/i.test(t) && !/silver/i.test(t)) return 'gold';
+  if (/s&p|nasdaq|\bus\b|u\.s\.|international|global|overseas|world|fang|feeder|greater china|japan|europe/i.test(t) && !/parag parikh/i.test(t)) return 'us';
+  if (/debt|liquid|overnight|money market|gilt|short duration|ultra short|low duration|banking and psu|banking & psu|corporate bond|credit risk|floater|medium duration|dynamic bond|arbitrage/i.test(t)) return 'outside';
+  return 'funds';
+}
+let casFile = null;
+async function casRead() {
+  const pw = $('caspw'), msg = $('casmsg'); if (!casFile) { msg.textContent = 'Pick the CAS PDF first.'; return; }
+  msg.textContent = 'Reading the PDF on this device…';
+  try {
+    const lines = await pdfLines(new Uint8Array(await casFile.arrayBuffer()), pw.value);
+    pw.value = '';                     // the password is not kept anywhere
+    const cas = parseCas(lines); if (!cas.schemes.length) throw new Error('nofund');
+    const L = await loadMfList(), w = W0();
+    for (const s of cas.schemes) {
+      const a = L.byIsin[s.isin]; s.code = a ? a.code : null; s.amfiName = a ? a.name : null; s.bucket = bucketOf(s.amfiName || s.name, a ? a.cat : '');
+      if (!s.code) try { const q = await (await fetch('https://api.mfapi.in/mf/search?q=' + encodeURIComponent(s.name.split(/ - /)[0].slice(0, 40)))).json();
+        for (const c of q.slice(0, 8)) { const m = await (await fetch(`https://api.mfapi.in/mf/${c.schemeCode}/latest`)).json(), me = m.meta || {};
+          if (me.isin_growth === s.isin || me.isin_div_reinvestment === s.isin) { s.code = String(c.schemeCode); s.amfiName = me.scheme_name; break; } } } catch (e) {}
+    }
+    const owners = LS.get('casOwners', {});
+    CASP = { ...cas, holders: [...new Set(cas.schemes.map(s => s.holder || (s.pan4 ? 'PAN …' + s.pan4 : 'Holder')))].map(h => ({ h, owner: owners[h] || h.split(' ')[0] })) };
+    for (const s of CASP.schemes) s.hkey = s.holder || (s.pan4 ? 'PAN …' + s.pan4 : 'Holder');
+    casFile = null; render(); setTimeout(() => $('casprev') && $('casprev').scrollIntoView({ behavior: 'smooth' }), 50);
+  } catch (e) {
+    pw.value = '';
+    msg.innerHTML = e && e.name === 'PasswordException' ? '<b class="dn">Wrong or missing password.</b> CAMS/KFintech CAS: the password you set when you asked for the statement (often PAN in capitals, or the one you typed on the CAMS site).'
+      : e && e.message === 'nofund' ? '<b class="dn">No funds found in this PDF.</b> Use the CAMS + KFintech "Consolidated Account Statement" (Detailed, with transactions) from camsonline.com → Statements → CAS.'
+      : `<b class="dn">Could not read this PDF</b> (${esc(String(e && e.message || e).slice(0, 80))}).`;
+  }
+}
+function casMatch(w, s, owner, used) {      // which saved item this statement line updates (each item is used once)
+  const free = i => !used || !used.has(i.id), fol = x => String(x || '').replace(/\s/g, '');
+  return w.items.find(i => free(i) && i.folio && i.isin === s.isin && fol(i.folio) === fol(s.folio))
+    || (s.code && (() => { const c = w.items.filter(i => free(i) && !i.folio && String(i.code) === s.code);
+      return c.find(i => owner && (i.owner === owner || new RegExp('\\(' + owner + '\\)', 'i').test(i.name))) || (c.length === 1 ? c[0] : c.find(i => !i.owner && !/\((maa|seema)\)/i.test(i.name))); })())
+    || w.items.find(i => free(i) && !i.code && !i.folio && (() => { const a = nm3(i.name), b = nm3(s.amfiName || s.name); return a.length > 8 && a === b; })()) || null;   // a typed-in item, e.g. "HDFC Short Duration Fund (emergency fund)"
+}
+const nm3 = x => String(x || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean).slice(0, 3).join(' ');
+function casPlan(w) {                // statement line → saved item, in order, never giving one item to two lines
+  const own = Object.fromEntries(CASP.holders.map(h => [h.h, h.owner])), used = new Set();
+  return CASP.schemes.map(s => { const owner = own[s.hkey] || '', m = casMatch(w, s, owner, used); if (m) used.add(m.id); return { s, owner, m }; });
+}
+function casPreviewHtml() {
+  if (!CASP) return ''; const w = W0();
+  const rows = casPlan(w).map(({ s, owner, m }) => { const est = m && m.units != null ? +m.units : null, diff = est != null && s.units ? s.units - est : null;
+    return `<tr><td style="text-align:left;white-space:normal"><b>${esc(s.amfiName || s.name)}</b><small>${esc(owner)} · folio ${esc(s.folio)}${s.code ? '' : ' · <span class="dn">no NAV link found</span>'}</small></td>
+      <td>${(s.units ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 3 })}</td><td>₹${f0(s.cost)}</td><td>₹${f0(s.value ?? (s.units && s.nav ? s.units * s.nav : null))}</td>
+      <td class="hide-s">${s.sip ? `₹${f0(s.sip)} on day ${s.sipDay}` : '<span class="mute">–</span>'}</td>
+      <td style="white-space:normal;font-size:12px">${!s.units ? (m ? '<span class="warn">sold: remove</span>' : '<span class="mute">empty folio, skip</span>') : m ? `updates “${esc(m.name.slice(0, 32))}”${diff != null && est ? `<br><span class="${Math.abs(diff) / (s.units || 1) > 0.02 ? 'warn' : 'mute'}">app had ${est.toLocaleString('en-IN', { maximumFractionDigits: 3 })} (${diff >= 0 ? '+' : ''}${diff.toLocaleString('en-IN', { maximumFractionDigits: 3 })})</span>` : ''}` : '<span class="up">new</span>'}</td></tr>`; }).join('');
+  const tot = CASP.schemes.reduce((a, s) => a + (s.value ?? (s.units && s.nav ? s.units * s.nav : 0)), 0);
+  return `<div class="card c12" id="casprev"><h3>📄 Check before saving <span class="r mute">statement up to ${dShort(CASP.to)} · ${CASP.schemes.filter(s => s.units).length} funds · ₹${f0(tot)}</span></h3>
+    <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:8px">${CASP.holders.map((h, k) => `<label style="display:flex;gap:6px;align-items:center">${esc(h.h)} is <input class="f" data-own="${k}" list="ownlist" value="${esc(h.owner)}" style="width:110px;margin:0"></label>`).join('')}
+      <datalist id="ownlist"><option value="PARESH"><option value="Maa"><option value="Seema"></datalist></div>
+    <div class="wrap"><table><thead><tr><th>Fund</th><th>Units</th><th>Cost</th><th>Value</th><th class="hide-s">SIP found</th><th>What happens</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="hint">Units and cost come straight from the statement and replace what the app had (including its SIP estimates). SIPs found in the statement are set up so later instalments add themselves; change any SIP under ✎.</p>
+    <button class="btn pri" id="casok">Save these</button> <button class="btn" id="casno">Cancel</button></div>`;
+}
+function casApply() {
+  const w = W0(), to = CASP.to || ist().date; let up = 0, add = 0, del = 0;
+  const owners = LS.get('casOwners', {}); for (const h of CASP.holders) owners[h.h] = h.owner; LS.set('casOwners', owners);
+  for (const { s, owner, m } of casPlan(w)) {
+    if (!s.units) { if (m) { w.items = w.items.filter(i => i !== m); del++; } continue; }
+    const base = m || { id: Date.now() + Math.floor(Math.random() * 1e5), bucket: s.bucket };
+    const it = Object.assign(base, { name: (s.amfiName || s.name).replace(/\s+/g, ' ').trim(), code: s.code || base.code || null, isin: s.isin, folio: s.folio, owner,
+      units: s.code ? s.units : null, value: s.code ? null : (s.value ?? (s.nav ? s.units * s.nav : 0)), cost: s.cost, casDate: to, sipLast: to, sipLog: [] });
+    if (s.sip) { it.sip = s.sip; it.sipDay = s.sipDay; } else if (!m) { it.sip = null; it.sipDay = null; }
+    if (s.code && s.nav && s.navDate) keepNavHist(s.code, s.navDate, s.nav);
+    if (m) up++; else { w.items.push(it); add++; }
+  }
+  w.lastCas = to; saveW(w); CASP = null; sipDone = ''; loadNavs(true); render();
+  toast(`Statement saved: ${up} updated, ${add} new${del ? `, ${del} sold removed` : ''}.`);
 }
 let WSTAT;   // state/wealth_status.json (gold crash rule; public, no amounts)
 async function loadWstat() { if (WSTAT !== undefined || !gh()) return; WSTAT = null; try { WSTAT = await ghRaw('state/wealth_status.json'); render(); } catch (e) {} }
@@ -2154,8 +2342,9 @@ function wealthNow() {
   const w = W0(), parts = [], tot = { stocks: 0, funds: 0, us: 0, gold: 0 }; let outside = 0;
   for (const h of myHoldings(false).filter(h => h.qty > 0)) { const b = bucketOfSym(h.sym); tot[b] += h.val; parts.push({ auto: 1, name: h.sym, bucket: b, val: h.val, note: `${f0(h.qty)} shares (Zerodha list)` }); }
   for (const it of w.items) {
-    const n = it.code && NAV[it.code], val = it.code && it.units && n ? it.units * n.nav : (+it.value || 0);
-    const p = { ...it, val, note: it.code && it.units ? `${(+it.units).toLocaleString('en-IN', { maximumFractionDigits: 3 })} units × ₹${n ? f2(n.nav) : '…'}${n ? ' · NAV ' + n.d : ''}` : 'value typed in' };
+    const n = it.code && NAV[it.code], val = it.code && it.units && n ? it.units * n.nav : (+it.value || 0), est = (it.sipLog || []).length;
+    const p = { ...it, val, gain: +it.cost > 0 && val ? val - it.cost : null, note: (it.code && it.units ? `${(+it.units).toLocaleString('en-IN', { maximumFractionDigits: 3 })} units × ₹${n ? f2(n.nav) : '…'}${n ? ' · NAV ' + dShort(isoOf(n.d)) : ''}` : it.code ? 'no units yet: import your CAS or type units (✎)' : 'value typed in')
+      + (it.casDate ? ` · CAS ${dShort(it.casDate)}` : '') + (est ? ` · +${est} SIP${est > 1 ? 's' : ''} added since` : '') };
     parts.push(p); if (it.bucket === 'outside') outside += val; else tot[it.bucket] += val;
   }
   const total = Object.values(tot).reduce((a, v) => a + v, 0);
@@ -2188,7 +2377,7 @@ function donut(W) {
   return `<svg viewBox="0 0 140 140" style="width:150px;height:150px;flex:none"><circle r="${R}" cx="70" cy="70" fill="none" stroke="var(--chip)" stroke-width="18"/>${segs}<text x="70" y="66" text-anchor="middle" font-size="10" fill="var(--mute)">total</text><text x="70" y="82" text-anchor="middle" font-size="13" font-weight="700" fill="var(--ink)">₹${W.total >= 1e7 ? (W.total / 1e7).toFixed(2) + ' Cr' : (W.total / 1e5).toFixed(1) + ' L'}</text></svg>`;
 }
 function renderWealth() {
-  loadNavs(false); loadWstat();
+  loadNavs(false); loadWstat(); applySips();
   const el = $('v-my'), W = wealthNow(), w = W.w, nm = newMoneySplit(W, +w.monthly || 0), gw = goldWeek(), t = ist();
   if (W.total) { const h = LS.get('wealthHist', {}); h[t.date] = Math.round(W.total); const ks = Object.keys(h).sort(); while (ks.length > 800) delete h[ks.shift()]; LS.set('wealthHist', h); }
   const hist = Object.entries(LS.get('wealthHist', {})).sort(), out = Object.keys(WB).filter(k => Math.abs(W.pct[k] - WB[k][1]) > BAND);
@@ -2203,6 +2392,7 @@ function renderWealth() {
       <div class="kv" style="margin-top:10px"><div><div class="k">Total (plan)</div><div class="v">₹${f0(W.total)}</div><div class="s mute">${W.outside ? '+ ₹' + f0(W.outside) + ' outside the plan' : ''}</div></div>
         ${Object.keys(WB).map(k => `<div><div class="k">${WB[k][0]}</div><div class="v" style="font-size:18px">₹${f0(W.tot[k])}</div><div class="s ${W.tot[k] < W.total * WB[k][1] / 100 ? 'warn' : 'mute'}">${W.total ? (W.tot[k] >= W.total * WB[k][1] / 100 ? '+' : '−') + '₹' + f0(Math.abs(W.tot[k] - W.total * WB[k][1] / 100)) + ' vs target' : ''}</div></div>`).join('')}</div>
       <p style="margin:12px 0 0">${verdict}${W.pct.stocks > STOCK_CAP ? ` <b class="dn">Stocks are above the ${STOCK_CAP}% cap: send new money elsewhere.</b>` : ''}</p></div>
+    ${casPreviewHtml()}
     <div class="card c6"><h3>🪙 Gold this week <span class="r mute">₹${f0(w.goldWeek)} every Monday</span></h3>
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span class="pill ${gw.cls}" style="font-size:12.5px">${gw.msg}</span></div>
       <div class="kv" style="margin-top:12px"><div><div class="k">GOLDBEES</div><div class="v">₹${f2(gw.g.lv)}</div><div class="s">${pc(gw.c)} today</div></div>
@@ -2216,20 +2406,39 @@ function renderWealth() {
       <p class="hint">Plan rule: until March 2028 the split is fixed with new money only (SIPs never stop, nothing is sold). After that, a yearly March check moves anything outside its ±${BAND} band back to target. Stocks are capped at ${STOCK_CAP}%.</p></div>
     <div class="card c12"><h3>What you hold <span class="r mute">${W.parts.length} items · stocks and ETFs come from Real (Zerodha)</span></h3>
       <div class="wrap"><table><thead><tr><th>Item</th><th>Part</th><th>Value</th><th class="hide-s">Share</th><th class="hide-s">Detail</th><th></th></tr></thead><tbody>
-      ${W.parts.sort((a, b) => (a.bucket > b.bucket ? 1 : a.bucket < b.bucket ? -1 : b.val - a.val)).map(p => `<tr ${p.auto ? `data-s="${p.name}"` : ''}><td style="text-align:left;white-space:normal"><b>${esc(p.name)}</b>${p.sip ? `<small>SIP ₹${f0(p.sip)}/month</small>` : ''}</td>
-        <td><span style="color:${(WB[p.bucket] || ['', 0, 'var(--mute)'])[2]};font-weight:650">${(WB[p.bucket] || ['Outside plan'])[0]}</span></td><td>₹${f0(p.val)}</td><td class="hide-s">${W.total && p.bucket !== 'outside' ? (100 * p.val / W.total).toFixed(1) + '%' : '–'}</td>
+      ${W.parts.sort((a, b) => (a.bucket > b.bucket ? 1 : a.bucket < b.bucket ? -1 : b.val - a.val)).map(p => `<tr ${p.auto ? `data-s="${p.name}"` : ''}><td style="text-align:left;white-space:normal"><b>${esc(p.name)}</b>${p.owner || p.sip ? `<small>${p.owner ? esc(p.owner) : ''}${p.owner && p.sip ? ' · ' : ''}${p.sip ? `SIP ₹${f0(p.sip)}/month${p.sipDay ? ` on day ${p.sipDay}${p.code ? ' (adds itself)' : ''}` : ''}` : ''}</small>` : ''}</td>
+        <td><span style="color:${(WB[p.bucket] || ['', 0, 'var(--mute)'])[2]};font-weight:650">${(WB[p.bucket] || ['Outside plan'])[0]}</span></td><td>₹${f0(p.val)}${p.gain != null ? `<small class="${p.gain >= 0 ? 'up' : 'dn'}">${p.gain >= 0 ? '+' : '−'}₹${f0(Math.abs(p.gain))} (${(100 * p.gain / p.cost).toFixed(1)}%)</small>` : ''}</td><td class="hide-s">${W.total && p.bucket !== 'outside' ? (100 * p.val / W.total).toFixed(1) + '%' : '–'}</td>
         <td class="hide-s mute" style="font-size:12px;white-space:normal">${esc(p.note || '')}</td><td>${p.auto ? '' : `<button class="iconbtn" data-wed="${p.id}" style="width:28px;height:28px;font-size:12px" title="Edit">✎</button> <button class="iconbtn" data-wdel="${p.id}" style="width:28px;height:28px;font-size:12px" title="Remove">✕</button>`}</td></tr>`).join('') || '<tr><td colspan="6" class="mute">Nothing yet. Add your funds below, and your Zerodha stocks and GOLDBEES under Real (Zerodha).</td></tr>'}</tbody></table></div></div>
+    <div class="card c6"><h3>📄 Mutual funds from your CAS <span class="r mute">${w.lastCas ? 'last statement ' + dShort(w.lastCas) : 'not imported yet'}</span></h3>${casCardHtml(W)}</div>
     <div class="card c6" id="wform"><h3>${wEdit ? 'Edit' : 'Add a fund or holding'}</h3>${wFormHtml()}</div>
     <div class="card c6"><h3>Total over time <span class="r mute">one point a day you open this</span></h3>${hist.length >= 2 ? lineChart([{ pts: hist.map(([d, v]) => [new Date(d).getTime(), v]), color: 'var(--acc)', area: true, w: 2.2 }], { h: 150, xfmt: dmy, yfmt: v => '₹' + (v / 1e5).toFixed(1) + 'L' }) : '<div class="empty" style="padding:30px">The chart fills in as you open this page on different days.</div>'}
       <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn" id="wnav">Refresh NAVs</button><button class="btn" id="wexp">Back up everything</button><label class="btn">Restore / import<input type="file" id="wimp" accept=".json,application/json" hidden></label></div></div>
   </div>`;
-  bindSeg(el); bindWForm();
+  bindSeg(el); bindWForm(); bindCas(el);
   $('wmon').onchange = () => { const w2 = W0(); w2.monthly = +$('wmon').value || 0; saveW(w2); render(); };
   $('wgw').onchange = () => { const w2 = W0(); w2.goldWeek = +$('wgw').value || 0; saveW(w2); render(); };
   el.querySelectorAll('[data-wdel]').forEach(b => b.onclick = () => { if (confirm('Remove this item?')) { const w2 = W0(); w2.items = w2.items.filter(i => i.id !== +b.dataset.wdel); saveW(w2); render(); } });
   el.querySelectorAll('[data-wed]').forEach(b => b.onclick = () => { wEdit = +b.dataset.wed; wPick = null; render(); $('wform').scrollIntoView({ behavior: 'smooth' }); });
   $('wnav').onclick = () => { loadNavs(true); toast('Fetching fund NAVs…'); };
   $('wexp').onclick = backupAll; $('wimp').onchange = restoreAll;
+}
+function casCardHtml(W) {
+  const byO = {}; for (const p of W.parts.filter(p => p.folio || ((p.code || p.casDate) && p.val > 0))) { const o = p.owner || '–', b = byO[o] = byO[o] || { v: 0, c: 0, n: 0, sip: 0 }; b.v += p.val; b.c += +p.cost || 0; b.n++; b.sip += +p.sip || 0; }
+  const ppl = Object.entries(byO).sort((a, b) => b[1].v - a[1].v), w = W.w, stale = w.lastCas && w.lastCas < addDays(ist().date, -100);
+  return `<p style="margin:0 0 8px;font-size:13px">Download the free <b>CAMS + KFintech Consolidated Account Statement</b> (Detailed, all funds) from camsonline.com → Statements, for each of you. Pick the PDF here: it is read on this phone or Mac only, and the password is used once and not saved.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><label class="btn">${casFile ? '📄 ' + esc(casFile.name.slice(0, 28)) : 'Pick CAS PDF'}<input type="file" id="casfile" accept="application/pdf,.pdf" hidden></label>
+      <input class="f" id="caspw" type="password" autocomplete="off" placeholder="PDF password" style="width:150px;margin:0"><button class="btn pri" id="casgo">Read</button></div>
+    <div id="casmsg" class="s" style="margin-top:6px;font-size:12.5px">${stale ? '<span class="warn">Last statement is over 3 months old: import a fresh one to correct the SIP estimates.</span>' : ''}</div>
+    ${ppl.length ? `<table style="margin-top:8px"><thead><tr><th style="text-align:left">Whose</th><th>Funds</th><th>Value</th><th>Gain</th><th class="hide-s">SIP/month</th></tr></thead><tbody>${ppl.map(([o, b]) => `<tr><td style="text-align:left"><b>${esc(o)}</b></td><td>${b.n}</td><td>₹${f0(b.v)}</td><td class="${b.v >= b.c ? 'up' : 'dn'}">${b.c ? (b.v >= b.c ? '+' : '−') + '₹' + f0(Math.abs(b.v - b.c)) : '–'}</td><td class="hide-s">₹${f0(b.sip)}</td></tr>`).join('')}</tbody></table>` : ''}
+    <p class="hint">Daily NAVs come from AMFI's free list. Re-import a statement every 2–3 months: it replaces the app's SIP estimates with the real units.</p>`;
+}
+function bindCas(el) {
+  if ($('casfile')) $('casfile').onchange = e => { casFile = e.target.files[0] || null; const l = e.target.closest('label'); if (l && casFile) l.firstChild.textContent = '📄 ' + casFile.name.slice(0, 28); };
+  if ($('casgo')) $('casgo').onclick = casRead;
+  if ($('caspw')) $('caspw').onkeydown = e => { if (e.key === 'Enter') casRead(); };
+  el.querySelectorAll('[data-own]').forEach(i => i.onchange = () => { CASP.holders[+i.dataset.own].owner = i.value.trim(); render(); });
+  if ($('casok')) $('casok').onclick = casApply;
+  if ($('casno')) $('casno').onclick = () => { CASP = null; render(); };
 }
 let wEdit = null, wPick = null, wRes = [];
 function wFormHtml() {
@@ -2239,9 +2448,12 @@ function wFormHtml() {
     ${code ? `<div class="pill p-blue" style="margin:6px 0">Linked to NAV #${code}: value updates by itself</div>` : ''}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label>Part of the plan</label><select class="f" id="wb">${[...Object.entries(WB).map(([k, v]) => [k, v[0]]), ['outside', 'Outside plan (emergency, PPF…)']].map(([k, l]) => `<option value="${k}" ${(it.bucket || (/s&p|nasdaq|us |feeder|global/i.test(name) ? 'us' : /gold/i.test(name) ? 'gold' : 'funds')) === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       <div><label>${code ? 'Units held' : 'Value now ₹'}</label><input class="f" id="wu" type="number" inputmode="decimal" step="any" value="${code ? it.units ?? '' : it.value ?? ''}"></div>
-      <div><label>SIP ₹ a month (optional)</label><input class="f" id="wsip" type="number" inputmode="numeric" value="${it.sip ?? ''}"></div><div></div></div>
+      <div><label>SIP ₹ a month (optional)</label><input class="f" id="wsip" type="number" inputmode="numeric" value="${it.sip ?? ''}"></div>
+      <div><label>SIP day of the month${code ? ' (adds itself)' : ''}</label><input class="f" id="wsipd" type="number" inputmode="numeric" min="1" max="31" value="${it.sipDay ?? ''}" placeholder="e.g. 5"></div>
+      <div><label>Whose</label><input class="f" id="wown" list="ownlist2" value="${esc(it.owner || '')}" placeholder="PARESH / Maa / Seema"><datalist id="ownlist2"><option value="PARESH"><option value="Maa"><option value="Seema"></datalist></div>
+      <div><label>Money put in ₹ (optional)</label><input class="f" id="wcost" type="number" inputmode="numeric" value="${it.cost != null ? Math.round(it.cost) : ''}"></div></div>
     <button class="btn pri" id="wsave">${wEdit ? 'Save' : 'Add'}</button> ${wEdit ? '<button class="btn" id="wcancel">Cancel</button>' : ''}
-    <p class="hint">Units are on Kuvera / Coin / your CAS statement. Without a NAV link, type the value and update it now and then.</p>`;
+    <p class="hint">Easiest: import your CAS (left). Or type units from Kuvera / Coin. With a NAV link and a SIP day, each month's SIP adds its units by itself at that day's NAV. Without a NAV link, type the value and update it now and then.</p>`;
 }
 function bindWForm() {
   const find = async () => { const q = $('wq').value.trim(); if (q.length < 3) return; $('wres').innerHTML = '<div class="mute">Searching…</div>';
@@ -2253,7 +2465,11 @@ function bindWForm() {
   if ($('wcancel')) $('wcancel').onclick = () => { wEdit = null; wPick = null; render(); };
   $('wsave').onclick = () => {
     const w = W0(), old = wEdit ? w.items.find(i => i.id === wEdit) : null, code = wPick ? wPick.code : old && old.code, name = (wPick ? wPick.name : $('wq').value.trim()) || 'Holding', v = +$('wu').value || 0;
-    const it = { id: old ? old.id : Date.now(), name, bucket: $('wb').value, code: code || null, units: code ? v : null, value: code ? null : v, sip: +$('wsip').value || null };
+    const sipDay = Math.min(31, Math.max(0, Math.round(+$('wsipd').value || 0))) || null, sip = +$('wsip').value || null;
+    const it = { ...(old || {}), id: old ? old.id : Date.now(), name, bucket: $('wb').value, code: code || null, units: code ? v : null, value: code ? null : v, sip, sipDay,
+      owner: $('wown').value.trim() || null, cost: $('wcost').value === '' ? null : +$('wcost').value };
+    if (old && code && old.units != null && +old.units !== v) it.sipLog = [];                 // units typed by hand: start counting SIPs from today
+    if (sip && sipDay && (!old || !old.sipLast || !old.sipDay || (old && code && +old.units !== v))) it.sipLast = ist().date;   // only future SIP dates add units
     w.items = old ? w.items.map(i => i.id === old.id ? it : i) : [...w.items, it]; saveW(w); wEdit = null; wPick = null; wRes = []; loadNavs(false); render();
   };
 }
