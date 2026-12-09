@@ -2064,6 +2064,8 @@ async function gemFacts(sym) {
     if (cand.length) L.push(`Same-sector stocks we have data for (symbol ₹mcap Cr), for picking peers: ${cand.map(r => r.symbol + ' ' + Math.round(num(r.mcap))).join(', ')}.`); }
   const KP = (listRows('guidance.csv') || []).filter(r => r.kpis && (r.symbol === sym || sectorOf(r.symbol) === sectorOf(sym))).slice(0, 40);
   if (KP.length) L.push('Industry numbers from the latest earnings calls (our evening run reads them): ' + KP.map(r => `${r.symbol} (${r.call}): ${r.kpis}`).join(' | '));
+  const inS = id => ports().some(pp => pp.id === id && pp.rows.some(r => r.sym === sym)) || (PEND[id] && PEND[id].t.includes(sym));
+  L.push(`Live systems today: MID 10 ${inS('mid10') || inS('mid10b') ? 'HOLDS or is buying it' : 'does NOT hold it and it is not on its next buy list'}; GROWTH 10 ${inS('growth10') ? 'HOLDS or is buying it' : 'does NOT hold it and it is not on its next buy list'}.`);
   L.push(`In our systems now: ${held.length ? 'held in paper ' + held.join(', ') : 'not held in any paper portfolio'}${pend.length ? '; on the next buy list of ' + pend.join(', ') : ''}. ${mine ? `PARESH OWNS it (avg ₹${r2(mine.avg)}, ${p1(mine.pnlp)}).` : 'PARESH does not own it.'}`);
   return { text: L.join('\n'), t, owns: !!mine };
 }
@@ -2083,7 +2085,7 @@ Reply with ONLY one JSON object, no markdown fences:
 "valuation":"P/E, PEG vs growth and history, cheap/fair/expensive, max 30 words","chart":"trend vs 50/200-day, 52w high, SuperTrend, max 35 words",
 "levels":{"support":"₹x, ₹y","resistance":"₹x, ₹y","buy_above":"₹x (a breakout level), or \"\" if not a buy","stop":"₹x (why)"},
 "news":"latest news, promoter buying/selling, pledges, bulk/block deals, with dates, max 45 words",
-"fit":{"mid10":"yes/no + short reason","growth10":"yes/no + short reason","strong":"💎 yes/no + reason","excellent":"🏆 yes/no + reason"},
+"fit":{"mid10":"yes only if MID 10 holds it or is buying it (see Live systems), else no + which rule it fails","growth10":"yes only if GROWTH 10 holds it or is buying it, else no + which rule it fails","strong":"💎 yes/no + reason","excellent":"🏆 yes/no + reason"},
 "risks":["max 3 short risks"],"plan":"what to do now, max 30 words",
 "peers":{"kpis":["2-4 short names of the industry-specific numbers that matter most for THIS industry, with unit, e.g. Order book ₹Cr, Capacity use %, Order book/Sales x for capital goods and rail; AUM ₹Cr, NIM %, GNPA % for lenders; ARPU ₹ for telecom; same-store sales % for retail; volume growth % for FMCG; US sales % for pharma"],
  "rows":[{"sym":"NSE symbol","name":"short name","kpi":["value WITH its period, e.g. ₹25,600 Cr (Sep-26), ONLY if it is in the earnings-call industry numbers above (or Google Search results); else \"\""],"pe":0,"roce":0,"mcap":0,"de":0,"prom":0}],
