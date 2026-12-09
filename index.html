@@ -2059,6 +2059,9 @@ async function gemFacts(sym) {
   if (dl.length) L.push('Bulk/block deals: ' + dl.join('; ') + '.');
   const nw = newsOf(sym, 90).slice(0, 8).map(n => `${String(n.d || '').slice(0, 11)}: ${(n.ai && n.ai.line ? n.ai.line + ' (AI read of filing: ' + (n.ai.verdict || n.ai.v || '') + ')' : String(n.sub || '')).slice(0, 220)}`);
   if (nw.length) L.push('Recent filings/news we have: ' + nw.join(' | '));
+  if (F) { const lg = v => Math.log(Math.max(1, num(v) || 1)), sec = sectorOf(sym);
+    const cand = (listRows('fund_app.csv') || []).filter(r => r.symbol !== sym && sectorOf(r.symbol) === sec && num(r.mcap)).sort((a, b) => Math.abs(lg(a.mcap) - lg(F.mcap)) - Math.abs(lg(b.mcap) - lg(F.mcap))).slice(0, 30);
+    if (cand.length) L.push(`Same-sector stocks we have data for (symbol ₹mcap Cr), for picking peers: ${cand.map(r => r.symbol + ' ' + Math.round(num(r.mcap))).join(', ')}.`); }
   L.push(`In our systems now: ${held.length ? 'held in paper ' + held.join(', ') : 'not held in any paper portfolio'}${pend.length ? '; on the next buy list of ' + pend.join(', ') : ''}. ${mine ? `PARESH OWNS it (avg ₹${r2(mine.avg)}, ${p1(mine.pnlp)}).` : 'PARESH does not own it.'}`);
   return { text: L.join('\n'), t, owns: !!mine || held.length > 0 };
 }
@@ -2079,7 +2082,11 @@ Reply with ONLY one JSON object, no markdown fences:
 "levels":{"support":"₹x, ₹y","resistance":"₹x, ₹y","buy_above":"₹x or empty","stop":"₹x (why)"},
 "news":"latest news, promoter buying/selling, pledges, bulk/block deals, with dates, max 45 words",
 "fit":{"mid10":"yes/no + short reason","growth10":"yes/no + short reason","strong":"💎 yes/no + reason","excellent":"🏆 yes/no + reason"},
-"risks":["max 3 short risks"],"plan":"what to do now, max 30 words"}`;
+"risks":["max 3 short risks"],"plan":"what to do now, max 30 words",
+"peers":{"kpis":["2-4 short names of the industry-specific numbers that matter most for THIS industry, with unit, e.g. Order book ₹Cr, Capacity use %, Order book/Sales x for capital goods and rail; AUM ₹Cr, NIM %, GNPA % for lenders; ARPU ₹ for telecom; same-store sales % for retail; volume growth % for FMCG; US sales % for pharma"],
+ "rows":[{"sym":"NSE symbol","name":"short name","kpi":["value for each kpi, latest from results/presentations, or empty if unknown"],"pe":0,"roce":0,"mcap":0,"de":0,"prom":0}],
+ "verdict":"how ${sym} compares with these peers on growth, quality, the industry numbers and valuation, and which peer looks best, max 45 words"}}
+For peers: first row must be ${sym} itself, then the 4-6 closest LISTED Indian peers by actual business (like Screener's peer list); you may pick from the same-sector list above or other NSE/BSE stocks. Fill pe/roce (%)/mcap (₹ Cr)/de/prom (%) only if you are fairly sure, else null.`;
 }
 async function gemAsk(sym, force) {
   const key = gem(); if (!key) { closeDrawer(); showSetup(true); window.scrollTo(0, 0); return; }
@@ -2092,7 +2099,7 @@ async function gemAsk(sym, force) {
       for (const m of models) {
         GBUSY[sym] = `Asking Google Gemini${grounded ? ' (with Google Search)' : ''}… ${m}`; drawDrawer();
         try {
-          const body = { contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.3, maxOutputTokens: 4096 } };
+          const body = { contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.3, maxOutputTokens: 8192 } };
           if (grounded) body.tools = [{ google_search: {} }];
           const ac = new AbortController(), to = setTimeout(() => ac.abort(), 70e3);   // some newest models hang; move on after 70 s
           const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, { signal: ac.signal, method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body) });
@@ -2113,6 +2120,21 @@ async function gemAsk(sym, force) {
   } catch (e) { GBUSY[sym] = '⚠ ' + e.message; }
   if (drawerSym === sym) drawDrawer();
 }
+function peerTable(sym, P) {   // peers + industry numbers from Gemini; standard columns from our Screener data where we have it (else Gemini's, marked ~)
+  if (!P || !(P.rows || []).length) return '';
+  const K = (P.kpis || []).slice(0, 4).map(k => String(k)), s = v => esc(String(v == null ? '' : v));
+  const fr = sy => (listRows('fund_app.csv') || []).find(r => r.symbol === sy) || (listRows('growth_list.csv') || []).find(r => r.symbol === sy), br = sy => (listRows('universe_board.csv') || []).find(r => r.symbol === sy) || {};
+  const rows = P.rows.slice(0, 7).map((r, i) => { const sy = String(r.sym || '').toUpperCase().replace(/^(NSE|BSE):/, '').trim(), f = fr(sy), b = br(sy);
+    const pick = (k, gv) => f && num(f[k]) != null ? { v: num(f[k]) } : num(gv) != null ? { v: num(gv), w: 1 } : { v: null };
+    return { sy, me: i === 0 || sy === sym, name: r.name || sy, kpi: r.kpi || [], pe: pick('pe', r.pe), roce: pick('roce', r.roce), mcap: pick('mcap', r.mcap), de: pick('de', r.de), prom: pick('prom', r.prom),
+      eps: f ? num(f.eps_g) : null, peg: f ? num(f.peg) : null, pch: f ? num(f.prom_chg) : null, fch: f ? num(f.fii_chg) : null, dch: f ? num(f.dii_chg) : null, w1: num(b.r5) }; });
+  const c = (o, d = 1) => o.v == null ? '<span class="mute">–</span>' : `${o.w ? '<span class="mute">~</span>' : ''}${o.v.toFixed(d)}`, n1 = (v, d = 1) => v == null ? '<span class="mute">–</span>' : v.toFixed(d);
+  const ch = v => v == null ? '<span class="mute">–</span>' : `<span class="${cls(v)}">${v > 0 ? '+' : ''}${v.toFixed(2)}</span>`, p0 = v => v == null ? '<span class="mute">–</span>' : `<span class="${cls(v)}">${v > 0 ? '+' : ''}${v.toFixed(0)}%</span>`;
+  return `<div style="margin-top:9px"><b>👥 Peers &amp; industry numbers</b><div class="wrap" style="margin-top:4px"><table style="font-size:12px"><thead><tr><th style="text-align:left">Stock</th>${K.map(k => `<th style="background:color-mix(in srgb, var(--acc) 9%, transparent)">${s(k)}</th>`).join('')}<th>P/E</th><th>ROCE %</th><th>EPS gr</th><th>PEG</th><th>MCap ₹Cr</th><th>D/E</th><th>Prom % (chg)</th><th>FII chg</th><th>DII chg</th><th>1W</th></tr></thead><tbody>
+    ${rows.map(r => `<tr ${r.me ? 'style="font-weight:700;background:color-mix(in srgb, var(--acc) 6%, transparent)"' : `data-s="${s(r.sy)}" style="cursor:pointer"`}><td style="text-align:left;white-space:nowrap">${s(r.name).slice(0, 22)}</td>${K.map((_, j) => `<td style="background:color-mix(in srgb, var(--acc) 5%, transparent)">${s(r.kpi[j] || '–')}</td>`).join('')}
+      <td>${c(r.pe, 1)}</td><td>${c(r.roce, 0)}</td><td>${p0(r.eps)}</td><td>${n1(r.peg, 2)}</td><td>${r.mcap.v == null ? '–' : (r.mcap.w ? '~' : '') + f0(r.mcap.v)}</td><td>${c(r.de, 2)}</td><td>${c(r.prom, 0)} ${r.pch ? ch(r.pch) : ''}</td><td>${ch(r.fch)}</td><td>${ch(r.dch)}</td><td>${r.w1 == null ? '–' : pc(r.w1)}</td></tr>`).join('')}</tbody></table></div>
+    ${P.verdict ? `<div style="margin-top:6px">⚖️ ${s(P.verdict)}</div>` : ''}<div class="mute" style="font-size:11px;margin-top:3px">Shaded columns: industry numbers Gemini found in results and presentations (check them before relying on them). Other columns from our Screener data; ~ = Gemini's figure where we have none. Tap a peer to open it.</div></div>`;
+}
 function gemCard(sym) {
   const g = GA[sym], b = GBUSY[sym], a = g && g.a, s = v => esc(String(v == null ? '' : v));
   const head = `<h3>🔍 Analysis <span class="r mute">Google Gemini${g ? ' · ' + dmyhm(g.at) : ''}</span></h3>`;
@@ -2124,7 +2146,7 @@ function gemCard(sym) {
   const lv = a.levels || {}, fit = a.fit || {}, yn = v => /^\s*(yes|✅|💎 yes|🏆 yes)/i.test(String(v)) ? '✅' : '✗';
   return `<div class="card" style="margin-top:14px">${head}
     <div style="display:flex;gap:8px;align-items:flex-start"><span class="pill ${vc}" style="font-size:13px">${s(a.verdict)}</span><div style="font-weight:650;font-size:14px">${s(a.summary)}</div></div>
-    <div style="font-size:13px;line-height:1.5">${sec('🏢 Business', a.business)}${sec('📊 Results', a.results)}${sec('💰 Valuation', a.valuation)}${sec('📈 Chart', a.chart)}
+    <div style="font-size:13px;line-height:1.5">${sec('🏢 Business', a.business)}${sec('📊 Results', a.results)}${sec('💰 Valuation', a.valuation)}${peerTable(sym, a.peers)}${sec('📈 Chart', a.chart)}
     <div style="margin-top:9px"><b>🎯 Levels</b><div class="kv" style="margin-top:4px">${[['Support', lv.support], ['Resistance', lv.resistance], ['Buy above', lv.buy_above], ['Stop', lv.stop]].filter(z => z[1]).map(([k, v]) => `<div><div class="k">${k}</div><div class="v" style="font-size:13.5px">${s(v)}</div></div>`).join('')}</div></div>
     ${sec('📰 News, promoters, deals', a.news)}
     <div style="margin-top:9px"><b>🧩 Fits our systems</b>${[['MID 10', fit.mid10], ['GROWTH 10', fit.growth10], ['💎 Strong', fit.strong], ['🏆 Excellent', fit.excellent]].filter(z => z[1]).map(([k, v]) => `<div>${yn(v)} <b>${k}</b>: ${s(String(v).replace(/^\s*(💎|🏆)?\s*(yes|no)\s*[,:;.–-]?\s*/i, ''))}</div>`).join('')}</div>
