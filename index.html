@@ -2234,7 +2234,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.10 · 9 Dec';
+const APPV = 'v12.11 · 9 Dec';
 function freshHtml() {
   const t = ist(), hm = ms => new Date(ms + 5.5 * 3600e3).toISOString().slice(11, 16);
   let pr;
@@ -2365,7 +2365,7 @@ const bucketOfSym = s => GOLD_ETF.test(s) ? 'gold' : US_ETF.test(s) ? 'us' : 'st
 const W0 = () => Object.assign({ items: [], monthly: 110000, goldWeek: 4000 }, LS.get('wealth', {}));
 const saveW = w => LS.set('wealth', w);
 let moneySel = LS.get('moneySel', 'wealth');
-const mySeg = cur => `<div class="seg" style="margin-bottom:12px;flex-wrap:wrap">${[['real', 'Real (Zerodha)'], ['paper', 'My paper list'], ['wealth', '💰 Wealth'], ['rebal', '🔁 Rebalance'], ['diary', '📓 Diary' + (diaryDue().length ? ` <span class="badge" style="background:var(--dn);color:#fff;border-radius:8px;padding:0 5px;font-size:10px">${diaryDue().length}</span>` : '')]].map(([k, l]) => `<button data-book="${k}" class="${cur === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+const mySeg = cur => `<div class="seg" style="margin-bottom:12px;flex-wrap:wrap">${[['real', 'Real (Zerodha)'], ['paper', 'My paper list'], ['wealth', '💰 Wealth'], ['funds', '📊 Funds'], ['rebal', '🔁 Rebalance'], ['diary', '📓 Diary' + (diaryDue().length ? ` <span class="badge" style="background:var(--dn);color:#fff;border-radius:8px;padding:0 5px;font-size:10px">${diaryDue().length}</span>` : '')]].map(([k, l]) => `<button data-book="${k}" class="${cur === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
 const bindSeg = el => el.querySelectorAll('[data-book]').forEach(b => b.onclick = () => { book = b.dataset.book; LS.set('book', book); render(); window.scrollTo(0, 0); });
 const addDays = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const dShort = d => d ? new Date(d + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit', timeZone: 'UTC' }) : '–';
@@ -2507,6 +2507,80 @@ function bucketOf(name, cat) {
   if (/debt|liquid|overnight|money market|gilt|short duration|ultra short|low duration|banking and psu|banking & psu|corporate bond|credit risk|floater|medium duration|dynamic bond|arbitrage/i.test(t)) return 'outside';
   return 'funds';
 }
+// ───── 📊 Funds tab (9 Dec 2026): everything about the mutual funds in one place, built from the CAS ─────
+const FA = LS.get('fundai', null); let FABUSY = '';
+function fundFacts() {             // what the AI sees: names, categories, plan, returns, weights in %; never ₹ amounts, folios or names of people
+  const R = fundReport(), tot = R.rows.reduce((a, r) => a + r.b.value, 0) || 1, w = W0(), sipT = w.items.reduce((a, i) => a + (+i.sip || 0), 0) || 1;
+  return R.rows.filter(r => r.b.value > 0).sort((a, b) => b.b.value - a.b.value).map(r => ({ fund: r.it.name, category: r.it.cat || '', plan: /regular/i.test(r.it.name) ? 'Regular' : 'Direct', whose: r.it.owner || '',
+    weight_pct: +(100 * r.b.value / tot).toFixed(1), sip_share_pct: +(100 * (+r.it.sip || 0) / sipT).toFixed(1), my_xirr_pct: r.x == null ? null : +(100 * r.x).toFixed(1), same_money_nifty50_xirr_pct: r.bx == null ? null : +(100 * r.bx).toFixed(1),
+    fund_1y_pct: r.r1 == null ? null : +(100 * r.r1).toFixed(1), fund_3y_cagr_pct: r.r3 == null ? null : +(100 * r.r3).toFixed(1), nifty50_1y_pct: r.i1 == null ? null : +(100 * r.i1).toFixed(1), nifty50_3y_cagr_pct: r.i3 == null ? null : +(100 * r.i3).toFixed(1) }));
+}
+function fundPrompt(F) {
+  return `You are a careful Indian mutual fund analyst (SEBI-style, no hype). Today is ${ist().date}. Investor: aggressive, 20-year horizon, Direct plans only, wants only strong funds.
+Plan for the whole family wealth: 40% own stock system, 35% Indian equity funds, 10% US, 15% gold. Here are the family's mutual funds (weights are % of the fund money; returns from their own CAS):
+${JSON.stringify(F)}
+Use what you know of each fund up to your knowledge date: category rank, rolling returns vs its category and index, expense ratio (Direct), fund manager changes, AUM size problems, style. Say when you are unsure.
+Answer ONLY with JSON:
+{"summary":"overall verdict on this fund set, max 45 words",
+ "overlap":"which funds most likely hold the same stocks (same category/style), how much overlap roughly, and which one is redundant, max 45 words",
+ "funds":[{"fund":"exact name as given","verdict":"KEEP|WATCH|SWITCH","why":"returns vs its category and NIFTY, consistency, max 30 words","expense_pct":"Direct plan TER, e.g. 0.65","manager":"current manager and any recent change, max 12 words","alt":"if SWITCH or WATCH: a better Direct fund in the same category, else \\"\\""}],
+ "gaps":"what is missing or too heavy vs the plan (e.g. no US fund, too much mid/small), max 35 words",
+ "actions":["max 4 short, concrete next steps, e.g. stop SIP in X and move it to Y"]}`;
+}
+async function fundAsk() {
+  const key = gem(), F = fundFacts(); if (!key && !grq()) { FABUSY = '⚠ Add your free Google Gemini key (or Groq key) in ⚙︎ first: the same one 🔍 Analyse uses.'; render(); return; }
+  if (!F.length) return; const prompt = fundPrompt(F), day = ist().date; let out = null, err = '';
+  try {
+    for (const m of key ? gemOrder(await gemModels(key)) : []) {
+      FABUSY = 'Asking Google Gemini… ' + m; render();
+      try { const ac = new AbortController(), to = setTimeout(() => ac.abort(), 60e3);
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, { signal: ac.signal, method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.3, maxOutputTokens: 8192 } }) });
+        const j = await r.json().catch(() => ({})); clearTimeout(to);
+        if (!r.ok) { err = `${m}: ${(j.error && j.error.message) || r.status}`.slice(0, 140); if (/API key/i.test(err)) throw new Error('Google says the key is not valid. Check it in ⚙︎.'); continue; }
+        const txt = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.text || '').join(''), mm = txt.match(/\{[\s\S]*\}/);
+        if (!mm) { err = m + ': no answer'; continue; } out = { day, at: Date.now(), m, a: JSON.parse(mm[0]) }; break;
+      } catch (e) { if (/not valid/.test(e.message)) throw e; err = m + ': ' + (e.name === 'AbortError' ? 'too slow' : e.message); }
+    }
+    if (!out && grq()) out = await groqAsk(grq(), prompt, day, m => { FABUSY = 'Asking Groq… ' + m; render(); });
+    if (!out) throw new Error('No answer (' + err + '). Free keys allow about 20 answers a day; try again later.');
+    LS.set('fundai', out); Object.assign(FA || {}, out); FABUSY = ''; location.hash = ''; render(); return out;
+  } catch (e) { FABUSY = '⚠ ' + e.message; render(); }
+}
+function fundAiHtml() {
+  const g = LS.get('fundai', null), a = g && g.a, s = v => esc(String(v == null ? '' : v)), vc = v => /keep/i.test(v) ? 'p-hold' : /switch/i.test(v) ? 'p-sell' : 'p-watch';
+  const btn = `<button class="btn pri" id="fundai">${a ? '↻ Check again' : '🔍 Check my funds'}</button>`;
+  return `${FABUSY ? `<div class="${FABUSY[0] === '⚠' ? 'dn' : 'mute'}" style="font-size:13px;margin-bottom:8px">${s(FABUSY)}</div>` : ''}
+    ${!a ? `<p style="margin:0 0 8px;font-size:13px">Asks Google Gemini (your free key in ⚙︎, Groq as backup) to judge each fund: returns vs its category and NIFTY, expense ratio, manager, overlap between your funds, and keep / watch / switch. It sends only fund names, categories, returns and % weights, never ₹ amounts or folios.</p>${FABUSY && FABUSY[0] !== '⚠' ? '' : btn}`
+    : `<p style="margin:0 0 6px"><b>${s(a.summary)}</b></p>
+      <div class="wrap"><table style="font-size:12.5px"><thead><tr><th style="text-align:left">Fund</th><th>Verdict</th><th style="text-align:left">Why</th><th>Cost/yr</th><th style="text-align:left" class="hide-s">Manager</th><th style="text-align:left">Better option</th></tr></thead><tbody>
+      ${(a.funds || []).map(f => `<tr><td style="text-align:left;white-space:normal"><b>${s(String(f.fund).replace(/ - (Direct Plan|Direct|Regular Plan).*$/i, ''))}</b></td><td><span class="pill ${vc(f.verdict)}">${s(f.verdict)}</span></td><td style="text-align:left;white-space:normal">${s(f.why)}</td><td>${f.expense_pct ? s(f.expense_pct) + '%' : '–'}</td><td style="text-align:left;white-space:normal" class="hide-s">${s(f.manager)}</td><td style="text-align:left;white-space:normal">${s(f.alt) || '<span class="mute">–</span>'}</td></tr>`).join('')}</tbody></table></div>
+      ${a.overlap ? `<p style="margin:8px 0 0">🔁 <b>Overlap:</b> ${s(a.overlap)}</p>` : ''}${a.gaps ? `<p style="margin:6px 0 0">🧩 <b>Gaps vs the plan:</b> ${s(a.gaps)}</p>` : ''}
+      ${(a.actions || []).length ? `<p style="margin:6px 0 2px"><b>Next steps</b></p><ul style="margin:0 0 0 18px;padding:0">${a.actions.map(x => `<li>${s(x)}</li>`).join('')}</ul>` : ''}
+      <div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap">${FABUSY && FABUSY[0] !== '⚠' ? '' : btn}<span class="mute" style="font-size:11.5px">${s(g.m)} · ${dmyhm(g.at)} · from the AI's own knowledge (it can be out of date): check expense ratios and managers on the AMC site before switching. Not advice.</span></div>`}`;
+}
+function renderFunds() {
+  loadNavs(false); applySips(); loadHists();
+  const el = $('v-my'), W = wealthNow(), w = W.w, R = fundReport(), has = R.rows.some(r => r.b.value > 0), A = R.all || { v: 0, c: 0 };
+  const steps = `<ol style="margin:4px 0 8px 18px;padding:0;font-size:13.5px;line-height:1.55">
+      <li>Open <b>camsonline.com</b> → <b>Investors</b> → <b>Statements</b> → <b>CAS – CAMS+KFintech</b>.</li>
+      <li>Choose <b>Detailed</b>, period <b>Specific period</b> from <b>01-01-2000</b> to today (so buy dates and tax are exact), <b>With zero balance folios</b>, your email and PAN.</li>
+      <li><b>Type a password of your choice</b> there: that is the PDF's password. The PDF arrives by email in a few minutes.</li>
+      <li>Here: <b>Pick CAS PDF</b>, type that password, <b>Read</b>, check the table, <b>Save these</b>. Do the same for Maa and Seema (their own PAN and email).</li></ol>`;
+  el.innerHTML = `${mySeg('funds')}<div class="grid">
+    ${has ? `<div class="card c12"><h3>📊 Your mutual funds <span class="r mute">${w.lastCas ? 'from your CAS of ' + dShort(w.lastCas) : ''} · NAV ${(() => { const d = Object.values(NAV).map(n => isoOf(n.d)).sort().pop(); return d ? dShort(d) : '…'; })()}</span></h3>
+      <div class="kv"><div><div class="k">Value</div><div class="v">₹${f0(A.v)}</div><div class="s mute">${R.rows.filter(r => r.b.value > 0).length} funds</div></div>
+        <div><div class="k">Put in (still held)</div><div class="v">₹${f0(A.c)}</div><div class="s ${A.v >= A.c ? 'up' : 'dn'}">${A.v >= A.c ? '+' : '−'}₹${f0(Math.abs(A.v - A.c))}</div></div>
+        <div><div class="k">Your return (XIRR)</div><div class="v ${vsCls(A.x, A.bx)}">${pct1(A.x)}</div><div class="s mute">a year, every buy on its date</div></div>
+        <div><div class="k">Same money in NIFTY 50</div><div class="v">${HIST[BENCH] ? pct1(A.bx) : '…'}</div><div class="s ${vsCls(A.x, A.bx)}">${A.x != null && A.bx != null ? (A.x >= A.bx ? 'your funds are ahead' : 'the index did better') : ''}</div></div></div></div>
+    <div class="card c12"><h3>🔍 Fund check <span class="r mute">keep / watch / switch</span></h3>${fundAiHtml()}</div>` : ''}
+    ${casPreviewHtml()}
+    <div class="card ${has ? 'c6' : 'c12'}"><h3>📄 ${has ? 'Update from a new CAS' : 'Start here: import your CAS statement'} <span class="r mute">${w.lastCas ? 'last statement ' + dShort(w.lastCas) : 'not imported yet'}</span></h3>${has ? '' : steps}${casCardHtml(W)}${has ? `<details style="margin-top:8px"><summary class="mute" style="cursor:pointer;font-size:12.5px">How to get the CAS and its password</summary>${steps}</details>` : ''}</div>
+    ${has ? `<div class="card c6"><h3>🗓 Monthly money <span class="r mute">₹${f0(w.monthly)} a month + gold</span></h3>${monthlyHtml(W)}</div>
+    <div class="card c12"><h3>📈 Returns, fund by fund <span class="r mute">from your CAS</span></h3>${reportHtml()}</div>` : ''}
+  </div>`;
+  bindSeg(el); bindCas(el);
+  if ($('fundai')) $('fundai').onclick = () => { FABUSY = 'Starting…'; render(); fundAsk(); };
+}
 let casFile = null;
 async function casRead() {
   const pw = $('caspw'), msg = $('casmsg'); if (!casFile) { msg.textContent = 'Pick the CAS PDF first.'; return; }
@@ -2525,10 +2599,10 @@ async function casRead() {
     const owners = LS.get('casOwners', {});
     CASP = { ...cas, holders: [...new Set(cas.schemes.map(s => s.holder || (s.pan4 ? 'PAN …' + s.pan4 : 'Holder')))].map(h => ({ h, owner: owners[h] || h.split(' ')[0] })) };
     for (const s of CASP.schemes) s.hkey = s.holder || (s.pan4 ? 'PAN …' + s.pan4 : 'Holder');
-    casFile = null; render(); setTimeout(() => $('casprev') && $('casprev').scrollIntoView({ behavior: 'smooth' }), 50);
+    casFile = null; if (book !== 'funds') { book = 'funds'; LS.set('book', book); } render(); setTimeout(() => $('casprev') && $('casprev').scrollIntoView({ behavior: 'smooth' }), 50);
   } catch (e) {
     pw.value = '';
-    msg.innerHTML = e && e.name === 'PasswordException' ? '<b class="dn">Wrong or missing password.</b> CAMS/KFintech CAS: the password you set when you asked for the statement (often PAN in capitals, or the one you typed on the CAMS site).'
+    msg.innerHTML = e && e.name === 'PasswordException' ? '<b class="dn">Wrong or missing password.</b> It is the password <b>you typed on the CAMS site</b> when you asked for the statement (not your login). A CAS that came by itself from CAMS/KFintech each month usually opens with your <b>PAN in capitals</b>. NSDL/CDSL depository statements are a different format: use the CAMS one.'
       : e && e.message === 'nofund' ? '<b class="dn">No funds found in this PDF.</b> Use the CAMS + KFintech "Consolidated Account Statement" (Detailed, with transactions) from camsonline.com → Statements → CAS.'
       : `<b class="dn">Could not read this PDF</b> (${esc(String(e && e.message || e).slice(0, 80))}).`;
   }
@@ -2633,7 +2707,6 @@ function renderWealth() {
       <div class="kv" style="margin-top:10px"><div><div class="k">Total (plan)</div><div class="v">₹${f0(W.total)}</div><div class="s mute">${W.outside ? '+ ₹' + f0(W.outside) + ' outside the plan' : ''}</div></div>
         ${Object.keys(WB).map(k => `<div><div class="k">${WB[k][0]}</div><div class="v" style="font-size:18px">₹${f0(W.tot[k])}</div><div class="s ${W.tot[k] < W.total * WB[k][1] / 100 ? 'warn' : 'mute'}">${W.total ? (W.tot[k] >= W.total * WB[k][1] / 100 ? '+' : '−') + '₹' + f0(Math.abs(W.tot[k] - W.total * WB[k][1] / 100)) + ' vs target' : ''}</div></div>`).join('')}</div>
       <p style="margin:12px 0 0">${verdict}${W.pct.stocks > STOCK_CAP ? ` <b class="dn">Stocks are above the ${STOCK_CAP}% cap: send new money elsewhere.</b>` : ''}</p></div>
-    ${casPreviewHtml()}
     <div class="card c6"><h3>🪙 Gold this week <span class="r mute">₹${f0(w.goldWeek)} every Monday</span></h3>
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span class="pill ${gw.cls}" style="font-size:12.5px">${gw.msg}</span></div>
       <div class="kv" style="margin-top:12px"><div><div class="k">GOLDBEES</div><div class="v">₹${f2(gw.g.lv)}</div><div class="s">${pc(gw.c)} today</div></div>
@@ -2650,9 +2723,8 @@ function renderWealth() {
       ${W.parts.sort((a, b) => (a.bucket > b.bucket ? 1 : a.bucket < b.bucket ? -1 : b.val - a.val)).map(p => `<tr ${p.auto ? `data-s="${p.name}"` : ''}><td style="text-align:left;white-space:normal"><b>${esc(p.name)}</b>${p.owner || p.sip ? `<small>${p.owner ? esc(p.owner) : ''}${p.owner && p.sip ? ' · ' : ''}${p.sip ? `SIP ₹${f0(p.sip)}/month${p.sipDay ? ` on day ${p.sipDay}${p.code ? ' (adds itself)' : ''}` : ''}` : ''}</small>` : ''}</td>
         <td><span style="color:${(WB[p.bucket] || ['', 0, 'var(--mute)'])[2]};font-weight:650">${(WB[p.bucket] || ['Outside plan'])[0]}</span></td><td>₹${f0(p.val)}${p.gain != null ? `<small class="${p.gain >= 0 ? 'up' : 'dn'}">${p.gain >= 0 ? '+' : '−'}₹${f0(Math.abs(p.gain))} (${(100 * p.gain / p.cost).toFixed(1)}%)</small>` : ''}</td><td class="hide-s">${W.total && p.bucket !== 'outside' ? (100 * p.val / W.total).toFixed(1) + '%' : '–'}</td>
         <td class="hide-s mute" style="font-size:12px;white-space:normal">${esc(p.note || '')}</td><td>${p.auto ? '' : `<button class="iconbtn" data-wed="${p.id}" style="width:28px;height:28px;font-size:12px" title="Edit">✎</button> <button class="iconbtn" data-wdel="${p.id}" style="width:28px;height:28px;font-size:12px" title="Remove">✕</button>`}</td></tr>`).join('') || '<tr><td colspan="6" class="mute">Nothing yet. Add your funds below, and your Zerodha stocks and GOLDBEES under Real (Zerodha).</td></tr>'}</tbody></table></div></div>
-    <div class="card c12"><h3>📈 Mutual fund returns <span class="r mute">from your CAS · NAV ${(() => { const d = Object.values(NAV).map(n => isoOf(n.d)).sort().pop(); return d ? dShort(d) : '…'; })()}</span></h3>${reportHtml()}</div>
-    <div class="card c6"><h3>🗓 Monthly money <span class="r mute">₹${f0(w.monthly)} a month + gold</span></h3>${monthlyHtml(W)}</div>
-    <div class="card c6"><h3>📄 Mutual funds from your CAS <span class="r mute">${w.lastCas ? 'last statement ' + dShort(w.lastCas) : 'not imported yet'}</span></h3>${casCardHtml(W)}</div>
+    <div class="card c12"><h3>📊 Mutual funds <span class="r mute">${w.lastCas ? 'CAS of ' + dShort(w.lastCas) : 'not imported yet'}</span></h3>${(() => { const A = fundReport().all; return A && A.v ? `<div class="kv"><div><div class="k">Value</div><div class="v">₹${f0(A.v)}</div></div><div><div class="k">Your return (XIRR)</div><div class="v">${pct1(A.x)}</div></div><div><div class="k">Same money in NIFTY 50</div><div class="v">${pct1(A.bx)}</div></div></div>` : '<p style="margin:0 0 6px">Import your CAS statement to track every fund by itself.</p>'; })()}
+      <button class="btn pri" data-book="funds" style="margin-top:10px">Open 📊 Funds: returns, fund check, SIPs, tax</button></div>
     <div class="card c6" id="wform"><h3>${wEdit ? 'Edit' : 'Add a fund or holding'}</h3>${wFormHtml()}</div>
     <div class="card c6"><h3>Total over time <span class="r mute">one point a day you open this</span></h3>${hist.length >= 2 ? lineChart([{ pts: hist.map(([d, v]) => [new Date(d).getTime(), v]), color: 'var(--acc)', area: true, w: 2.2 }], { h: 150, xfmt: dmy, yfmt: v => '₹' + (v / 1e5).toFixed(1) + 'L' }) : '<div class="empty" style="padding:30px">The chart fills in as you open this page on different days.</div>'}
       <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn" id="wnav">Refresh NAVs</button><button class="btn" id="wexp">Back up everything</button><label class="btn">Restore / import<input type="file" id="wimp" accept=".json,application/json" hidden></label></div></div>
@@ -2994,7 +3066,7 @@ function render() {
   if (view === 'today') { renderToday(M, PF); const g0 = $('v-today').querySelector('.grid'); if (g0) g0.insertAdjacentHTML('afterbegin', diaryTodayHtml()); }
   else if (view === 'heat') renderHeat();
   else if (view === 'more') renderMore(M);
-  else if (view === 'my') { if (!document.activeElement.closest('#v-my input:not([type=checkbox]), #v-my select, #v-my textarea')) { if (book === 'wealth') renderWealth(); else if (book === 'rebal') renderRebal(PF); else if (book === 'diary') renderDiary(); else renderMy(PF, book === 'paper' ? 'paper' : 'real'); } }
+  else if (view === 'my') { if (!document.activeElement.closest('#v-my input:not([type=checkbox]), #v-my select, #v-my textarea')) { if (book === 'wealth') renderWealth(); else if (book === 'funds') renderFunds(); else if (book === 'rebal') renderRebal(PF); else if (book === 'diary') renderDiary(); else renderMy(PF, book === 'paper' ? 'paper' : 'real'); } }
   else if (view === 'lists') { if (!document.activeElement.closest('#v-lists input, #v-lists select')) renderLists(); }
   else if (view === 'setups') { view = 'lists'; listSel = 'setups'; render(); }
   else if (view === 'risk') renderRisk();
