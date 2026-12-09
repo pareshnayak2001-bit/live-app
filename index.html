@@ -2234,7 +2234,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.13 · 9 Dec';
+const APPV = 'v12.14 · 9 Dec';
 function freshHtml() {
   const t = ist(), hm = ms => new Date(ms + 5.5 * 3600e3).toISOString().slice(11, 16);
   let pr;
@@ -2603,7 +2603,7 @@ function renderFunds() {
     ${has ? `<div class="card c12"><h3>📊 Your mutual funds <span class="r mute">${w.lastCas ? 'from your CAS of ' + dShort(w.lastCas) : ''} · NAV ${(() => { const d = Object.values(NAV).map(n => isoOf(n.d)).sort().pop(); return d ? dShort(d) : '…'; })()}</span></h3>
       <div class="kv"><div><div class="k">Value</div><div class="v">₹${f0(A.v)}</div><div class="s mute">${R.rows.filter(r => r.b.value > 0).length} funds</div></div>
         <div><div class="k">Put in (still held)</div><div class="v">₹${f0(A.c)}</div><div class="s ${A.v >= A.c ? 'up' : 'dn'}">${A.v >= A.c ? '+' : '−'}₹${f0(Math.abs(A.v - A.c))}</div></div>
-        <div><div class="k">Your return (XIRR)</div><div class="v ${vsCls(A.x, A.bx)}">${pct1(A.x)}</div><div class="s mute">a year, every buy on its date</div></div>
+        <div><div class="k">Your return (XIRR)</div><div class="v ${vsCls(A.x, A.bx)}">${pct1(A.x)}</div><div class="s mute">a year${A.age != null ? ` · money in ≈${A.age < 18 ? Math.round(A.age) + ' months' : (A.age / 12).toFixed(1) + ' years'} on average` : ''}${A.left ? ` · ${A.left} fund${A.left > 1 ? 's' : ''} left out (see table)` : ''}</div></div>
         <div><div class="k">Same money in NIFTY 50</div><div class="v">${HIST[BENCH] ? pct1(A.bx) : '…'}</div><div class="s ${vsCls(A.x, A.bx)}">${A.x != null && A.bx != null ? (A.x >= A.bx ? 'your funds are ahead' : 'the index did better') : ''}</div></div></div></div>
     <div class="card c12"><h3>🔍 Fund check <span class="r mute">keep / watch / switch</span></h3>${fundAiHtml()}</div>` : ''}
     ${casPreviewHtml()}
@@ -2779,7 +2779,7 @@ function renderWealth() {
 const BENCH = '120716';            // UTI Nifty 50 Index Fund Direct Growth: "the same money, same days, in NIFTY 50"
 const HIST = {}; let histBusy = false;
 async function loadHists() {       // full NAV history per held fund + the index fund, from api.mfapi.in (free), once per session
-  if (histBusy) return; const codes = [...new Set([BENCH, ...W0().items.filter(i => i.code && (i.tx || []).length).map(i => String(i.code))])].filter(c => !HIST[c]);
+  if (histBusy) return; const codes = [...new Set([BENCH, ...W0().items.filter(i => i.code && ((i.tx || []).length || +i.open > 0)).map(i => String(i.code))])].filter(c => !HIST[c]);
   if (!codes.length) return; histBusy = true;
   await Promise.all(codes.map(async c => { try { const j = await (await fetch(`https://api.mfapi.in/mf/${c}`)).json(); HIST[c] = (j.data || []).map(x => [isoOf(x.date), +x.nav]).filter(x => x[1] > 0).reverse(); } catch (e) { HIST[c] = []; } }));
   histBusy = false; render();
@@ -2795,19 +2795,26 @@ function xirr(fl) {                // fl: [[isoDate, amount]] (money in = negati
   for (let i = 0; i < 100; i++) { const m = (lo + hi) / 2; if (f(lo) * f(m) <= 0) hi = m; else lo = m; } return (lo + hi) / 2;
 }
 const isEquityTax = it => it.bucket === 'funds' && !/^(debt|solution|other: fof overseas)/i.test(it.cat || '') && !/debt|liquid|gilt|overnight|money market/i.test(it.cat || '');
-function fundBook(it, nav) {       // FIFO lots, realised gains, cash flows
-  const lots = [], real = [], fl = [], tx = (it.tx || []).slice().sort((a, b) => a[0].localeCompare(b[0]));
-  if (+it.open > 0) lots.push({ d: it.from, u: +it.open, c: null });
+function fundBook(it, nav) {       // FIFO lots, realised gains, cash flows for XIRR
+  const lots = [], real = [], fl = [], tx = (it.tx || []).slice().sort((a, b) => a[0].localeCompare(b[0])), open = +it.open > 0 ? +it.open : 0;
+  // Statement starts after the first buy: the units held on its first day count as money put in on that day, at that
+  // day's NAV (so XIRR = return since the statement start). Before 9 Dec they were costed wrongly, or not at all once
+  // sold, which made XIRR far too high.
+  let openVal = null, why = '';
+  if (open) { const h = HIST[it.code], nv = h && h.length && it.from && h[0][0] <= it.from ? navAt(h, it.from) : null; openVal = nv ? open * nv : null;
+    lots.push({ d: it.from, u: open, c: null, open: 1 }); if (openVal == null) why = 'waiting for NAV history'; }
   for (const [d, u, amt] of tx) {
     if (u > 0) { lots.push({ d, u, c: amt }); fl.push([d, -amt]); continue; }
     fl.push([d, amt]); let left = -u; const px = amt / -u;
     while (left > 1e-6 && lots.length) { const l = lots[0], take = Math.min(left, l.u), cpu = l.c == null ? null : l.c / l.u;
-      real.push({ d, buyD: l.d, u: take, gain: cpu == null ? null : (px - cpu) * take }); if (cpu != null) l.c -= cpu * take; l.u -= take; left -= take; if (l.u < 1e-6) lots.shift(); }
+      real.push({ d, buyD: l.open ? null : l.d, u: take, gain: cpu == null ? null : (px - cpu) * take }); if (cpu != null) l.c -= cpu * take; l.u -= take; left -= take; if (l.u < 1e-6) lots.shift(); }
   }
-  if (!tx.length && !(+it.open > 0) && +it.units > 0) lots.push({ d: null, u: +it.units, c: +it.cost || null, guess: 1 });
-  if (lots.length && lots[0].c == null) { const known = lots.slice(1).reduce((a, l) => a + l.c, 0); lots[0].c = Math.max(0, (+it.cost || 0) - known); lots[0].guess = 1; if (lots[0].d) fl.unshift([lots[0].d, -lots[0].c]); }
-  const units = lots.reduce((a, l) => a + l.u, 0), value = nav ? units * nav : 0, cost = lots.reduce((a, l) => a + l.c, 0);
-  return { lots, real, fl: fl.sort((a, b) => a[0].localeCompare(b[0])), units, value, cost, exact: !lots.some(l => l.guess) };
+  if (!tx.length && !open && +it.units > 0) lots.push({ d: null, u: +it.units, c: +it.cost || null, guess: 1 });
+  if (lots.length && lots[0].c == null) { const known = lots.slice(1).reduce((a, l) => a + l.c, 0); lots[0].c = Math.max(0, (+it.cost || 0) - known); lots[0].guess = 1; }   // tax cost of the opening units: from the CAS total cost
+  if (open && openVal != null) fl.unshift([it.from, -openVal]);
+  const units = lots.reduce((a, l) => a + l.u, 0), value = nav ? (+it.units > 0 ? +it.units : units) * nav : 0, cost = lots.reduce((a, l) => a + l.c, 0);   // value = the statement's units
+  if (+it.units > 0 && Math.abs(units - it.units) / it.units > 0.01) why = `units from the transactions (${units.toFixed(2)}) don't match the statement (${(+it.units).toFixed(2)})`;
+  return { lots, real, fl: fl.sort((a, b) => a[0].localeCompare(b[0])), units, value, cost, exact: !open && !lots.some(l => l.guess), since: open ? it.from : null, noX: !!why, why };
 }
 const fyStart = d => { const y = +d.slice(0, 4), m = +d.slice(5, 7); return `${m >= 4 ? y : y - 1}-04-01`; };
 function fundReport() {
@@ -2815,14 +2822,14 @@ function fundReport() {
   const rows = items.map(it => { const n = NAV[it.code], nav = n ? n.nav : null, b = fundBook(it, nav), fl = b.value ? [...b.fl, [today, b.value]] : b.fl;
     let bv = null; if (B && B.length && b.fl.length) { let u = 0; for (const [d, v] of b.fl) u += -v / navAt(B, d); bv = u * B[B.length - 1][1]; }
     const h = HIST[it.code], r = (hh, y) => { if (!hh || hh.length < 30) return null; const last = hh[hh.length - 1], d0 = addDays(last[0], -Math.round(365.25 * y)); if (hh[0][0] > d0) return null; return Math.pow(last[1] / navAt(hh, d0), 1 / y) - 1; };
-    return { it, nav, b, x: b.fl.length ? xirr(fl) : null, bx: bv != null ? xirr([...b.fl, [today, bv]]) : null, bv, r1: r(h, 1), r3: r(h, 3), i1: r(B, 1), i3: r(B, 3) }; });
-  const group = k => { const g = {}; for (const r of rows) { const o = k(r) || '–', a = g[o] = g[o] || { fl: [], bfl: [], v: 0, c: 0, bv: 0, ok: 1 }; a.fl.push(...r.b.fl); a.v += r.b.value; a.c += r.b.cost; if (r.bv != null) { a.bv += r.bv; } else a.ok = 0; }
-    for (const a of Object.values(g)) { a.fl.sort((x, y) => x[0].localeCompare(y[0])); a.x = xirr([...a.fl, [today, a.v]]); a.bx = a.ok && a.fl.length ? xirr([...a.fl, [today, a.bv]]) : null; } return g; };
+    return { it, nav, b, x: b.fl.length && !b.noX ? xirr(fl) : null, bx: bv != null && !b.noX ? xirr([...b.fl, [today, bv]]) : null, bv, r1: r(h, 1), r3: r(h, 3), i1: r(B, 1), i3: r(B, 3) }; });
+  const group = k => { const g = {}; for (const r of rows) { const o = k(r) || '–', a = g[o] = g[o] || { fl: [], bfl: [], v: 0, c: 0, bv: 0, xv: 0, ok: 1, left: 0 }; a.v += r.b.value; a.c += r.b.cost; if (r.b.noX || !r.b.fl.length) { a.left++; continue; } a.fl.push(...r.b.fl); a.xv += r.b.value; if (r.bv != null) { a.bv += r.bv; } else a.ok = 0; }
+    for (const a of Object.values(g)) { a.fl.sort((x, y) => x[0].localeCompare(y[0])); a.x = xirr([...a.fl, [today, a.xv]]); const ins = a.fl.filter(f => f[1] < 0), tin = ins.reduce((x, f) => x - f[1], 0); a.age = tin ? ins.reduce((x, f) => x - f[1] * (new Date(today) - new Date(f[0])) / 2.63e9, 0) / tin : null; a.bx = a.ok && a.fl.length ? xirr([...a.fl, [today, a.bv]]) : null; } return g; };
   return { rows, people: group(r => r.it.owner), all: group(() => 'All')['All'] };
 }
 function harvestPlan(rep) {        // per person: book up to ₹1.25 L of long-term equity gain tax-free each financial year
   const today = ist().date, fy = fyStart(today), lt = addDays(today, -366), out = {};
-  for (const r of rep.rows) { if (!isEquityTax(r.it) || !r.nav) continue; const o = r.it.owner || '–', P = out[o] = out[o] || { booked: 0, avail: 0, sells: [] };
+  for (const r of rep.rows) { if (!isEquityTax(r.it) || !r.nav || (r.b.noX && /match/.test(r.b.why))) continue; const o = r.it.owner || '–', P = out[o] = out[o] || { booked: 0, avail: 0, sells: [] };
     for (const x of r.b.real) if (x.d >= fy && x.gain != null && x.buyD && x.buyD <= addDays(x.d, -366)) P.booked += x.gain;
     let units = 0, gain = 0; for (const l of r.b.lots) { if (!l.d || l.d > lt) break; units += l.u; gain += l.u * r.nav - l.c; }    // FIFO: only the oldest lots can be sold first
     if (gain > 0) P.sells.push({ it: r.it, units, gain, nav: r.nav, lots: r.b.lots, exact: r.b.exact }); }
@@ -2861,13 +2868,13 @@ function reportHtml() {
   const wait = !HIST[BENCH], H = harvestPlan(R), ppl = Object.entries(R.people).sort((a, b) => b[1].v - a[1].v);
   const tag = it => /regular/i.test(it.name) ? ' <span class="pill p-watch" title="Regular plans pay the distributor about 0.5–1.5% a year from your returns">Regular</span>' : '';
   return `<div class="wrap"><table><thead><tr><th style="text-align:left">Fund</th><th>Put in</th><th>Value</th><th>Gain</th><th>Your return<br><span class="mute" style="font-weight:400">XIRR</span></th><th>Same money in<br>NIFTY 50</th><th class="hide-s">Fund 1Y / 3Y</th><th class="hide-s">NIFTY 50<br>1Y / 3Y</th></tr></thead><tbody>
-    ${R.rows.sort((a, b) => b.b.value - a.b.value).map(r => `<tr><td style="text-align:left;white-space:normal"><b>${esc(r.it.name.replace(/ - (Direct Plan|Direct|Regular Plan).*$/i, ''))}</b>${tag(r.it)}<small>${esc(r.it.owner || '')}${r.b.exact ? '' : ' · <span class="warn" title="The statement starts after the first buy, so the oldest cost and dates are estimated. Ask CAMS for a statement from the start (Specific period from 01-Jan-2000)">dates estimated</span>'}</small></td>
+    ${R.rows.sort((a, b) => b.b.value - a.b.value).map(r => `<tr><td style="text-align:left;white-space:normal"><b>${esc(r.it.name.replace(/ - (Direct Plan|Direct|Regular Plan).*$/i, ''))}</b>${tag(r.it)}<small>${esc(r.it.owner || '')}${r.b.noX ? ` · <span class="dn">no XIRR: ${esc(r.b.why)}</span>` : r.b.since ? ` · <span class="warn" title="This statement starts after the first buy. XIRR counts the units held on ${dShort(r.b.since)} as bought that day at that day's NAV. For the true return since the first buy, import a CAS from 01-01-2000.">return since ${dShort(r.b.since)}</span>` : ''}</small></td>
       <td>₹${f0(r.b.cost)}</td><td>₹${f0(r.b.value)}</td><td class="${r.b.value >= r.b.cost ? 'up' : 'dn'}">${r.b.cost ? pct1(r.b.value / r.b.cost - 1) : '–'}</td>
       <td class="${vsCls(r.x, r.bx)}"><b>${pct1(r.x)}</b></td><td class="mute">${wait ? '…' : pct1(r.bx)}</td><td class="hide-s"><span class="${vsCls(r.r1, r.i1)}">${pct1(r.r1)}</span> / <span class="${vsCls(r.r3, r.i3)}">${pct1(r.r3)}</span></td><td class="hide-s mute">${pct1(r.i1)} / ${pct1(r.i3)}</td></tr>`).join('')}
     ${ppl.map(([o, a]) => `<tr style="border-top:2px solid var(--line)"><td style="text-align:left"><b>${esc(o)}</b> <span class="mute">all funds</span></td><td>₹${f0(a.c)}</td><td>₹${f0(a.v)}</td><td class="${a.v >= a.c ? 'up' : 'dn'}">${a.c ? pct1(a.v / a.c - 1) : '–'}</td><td class="${vsCls(a.x, a.bx)}"><b>${pct1(a.x)}</b></td><td class="mute">${wait ? '…' : pct1(a.bx)}</td><td class="hide-s"></td><td class="hide-s"></td></tr>`).join('')}
     ${ppl.length > 1 ? `<tr><td style="text-align:left"><b>Family total</b></td><td>₹${f0(R.all.c)}</td><td>₹${f0(R.all.v)}</td><td class="${R.all.v >= R.all.c ? 'up' : 'dn'}">${R.all.c ? pct1(R.all.v / R.all.c - 1) : '–'}</td><td class="${vsCls(R.all.x, R.all.bx)}"><b>${pct1(R.all.x)}</b></td><td class="mute">${wait ? '…' : pct1(R.all.bx)}</td><td class="hide-s"></td><td class="hide-s"></td></tr>` : ''}
     </tbody></table></div>
-    <p class="hint">Your return (XIRR) counts every buy and sell on its own date from the CAS. "Same money in NIFTY 50" puts the exact same amounts on the same days into the UTI Nifty 50 index fund (Direct): green means the fund beat that. Fund 1Y / 3Y are the fund's own yearly returns. Money put in = cost of the units still held (FIFO).</p>
+    <p class="hint">Your return (XIRR) counts every buy and sell on its own date from the CAS. "Same money in NIFTY 50" puts the exact same amounts on the same days into the UTI Nifty 50 index fund (Direct): green means the fund beat that. Fund 1Y / 3Y are the fund's own yearly returns. Money put in = cost of the units still held (FIFO). <b>XIRR is a yearly rate:</b> money put in only a few months ago that is up 8% shows as 30–40% a year. It settles as the SIPs age, so judge it after a year or more, and look at "Gain" for the plain % up.</p>
     <h3 style="margin-top:16px">🧾 Book tax-free gains this year <span class="r mute">₹1.25 L long-term gain each, every April–March</span></h3>
     ${Object.keys(H).length ? Object.entries(H).filter(([, P]) => P.plan.length || P.booked > 0 || P.avail > 0).map(([o, P]) => `<div style="margin:8px 0"><b>${esc(o)}</b>: <span class="mute">booked this year ₹${f0(P.booked)} · room left ₹${f0(P.room)} · long-term gain sitting now ₹${f0(P.avail)}</span>
       ${P.plan.length ? `<ul style="margin:4px 0 0 18px;padding:0">${P.plan.map(x => `<li>Sell <b>${x.u.toLocaleString('en-IN', { maximumFractionDigits: 3 })} units</b> of ${esc(x.it.name.replace(/ - (Direct Plan|Direct).*$/i, ''))} (≈₹${f0(x.amt)}) → books ₹${f0(x.g)} gain tax-free${x.exact ? '' : ' <span class="warn">(estimate)</span>'}</li>`).join('')}</ul>` : `<div class="mute" style="font-size:12.5px">${P.room <= 100 ? 'This year\'s ₹1.25 L is used up.' : 'Nothing held over 1 year with a gain yet.'}</div>`}</div>`).join('')
