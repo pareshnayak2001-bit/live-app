@@ -2234,7 +2234,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.11 · 9 Dec';
+const APPV = 'v12.12 · 9 Dec';
 function freshHtml() {
   const t = ist(), hm = ms => new Date(ms + 5.5 * 3600e3).toISOString().slice(11, 16);
   let pr;
@@ -2405,7 +2405,11 @@ async function navOn(code, date) {   // the NAV units were bought at: first NAV 
 }
 // ── SIP auto-add: each SIP date adds amount ÷ that day's NAV in units (0.005% stamp duty taken off), until the next CAS corrects it
 let sipDone = '';
+const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const sipM = i => (+i.sip || 0) * (i.sipFreq === 'W' ? 52 / 12 : 1);          // a SIP as ₹ per month (weekly × 52 ÷ 12)
+const sipTxt = i => !+i.sip ? '' : i.sipFreq === 'W' ? `SIP ₹${f0(i.sip)} every ${WD[+i.sipWd] || 'week'} (≈₹${f0(sipM(i))}/month)` : `SIP ₹${f0(i.sip)}/month${i.sipDay ? ' on day ' + i.sipDay : ''}`;
 function sipDue(it, today) {
+  if (it.sipFreq === 'W') { const out = []; let d = addDays(it.sipLast || today, 1); for (let k = 0; k < 120 && d <= today; k++, d = addDays(d, 1)) if (new Date(d + 'T00:00:00Z').getUTCDay() === +it.sipWd) out.push(d); return out; }
   const out = [], from = it.sipLast || today; let y = +from.slice(0, 4), m = +from.slice(5, 7) - 1;
   for (let k = 0; k < 24; k++) { const dim = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(), d = `${y}-${String(m + 1).padStart(2, '0')}-${String(Math.min(+it.sipDay, dim)).padStart(2, '0')}`;
     if (d > today) break; if (d > from) out.push(d); if (++m > 11) { m = 0; y++; } }
@@ -2413,13 +2417,13 @@ function sipDue(it, today) {
 }
 async function applySips() {
   const today = ist().date; if (sipDone === today) return; sipDone = today; let n = 0;
-  for (const it of W0().items.filter(i => i.code && +i.sip > 0 && +i.sipDay >= 1)) {
+  for (const it of W0().items.filter(i => i.code && +i.sip > 0 && (i.sipFreq === 'W' ? i.sipWd != null : +i.sipDay >= 1))) {
     for (const d of sipDue(it, today)) {
       const nv = await navOn(String(it.code), d); if (!nv) break;           // NAV for that day not out yet: try again tomorrow
       const w = W0(), x = w.items.find(i => i.id === it.id); if (!x || (x.sipLast || today) >= d) break;
       const u = +x.sip * (1 - 0.00005) / nv[1];
       x.units = +((+x.units || 0) + u).toFixed(4); x.cost = (+x.cost || 0) + +x.sip; x.sipLast = d;
-      (x.sipLog = x.sipLog || []).push({ d, nd: nv[0], amt: +x.sip, nav: nv[1], u: +u.toFixed(4) }); if (x.sipLog.length > 36) x.sipLog.shift();
+      (x.sipLog = x.sipLog || []).push({ d, nd: nv[0], amt: +x.sip, nav: nv[1], u: +u.toFixed(4) }); if (x.sipLog.length > 60) x.sipLog.shift();
       if (x.tx) x.tx.push([nv[0], +u.toFixed(4), +x.sip * (1 - 0.00005), nv[1], 1]);      // estimated until the next CAS
       saveW(w); n++;
     }
@@ -2486,8 +2490,11 @@ function parseCas(lines) {
   }
   for (const s of out.schemes) {        // SIP still running? (a SIP-type buy in the last 45 days): amount and day of month
     if (s.units == null && s.txns.length) s.units = s.txns[s.txns.length - 1].bal;
-    const sip = s.txns.filter(t => t.u > 0 && /sys|sip|instal/i.test(t.desc)).slice(-3);
-    if (sip.length && out.to && sip[sip.length - 1].d >= addDays(out.to, -45)) {
+    const sipAll = s.txns.filter(t => t.u > 0 && /sys|sip|instal/i.test(t.desc)), sip = sipAll.slice(-3), recent = out.to ? sipAll.filter(t => t.d >= addDays(out.to, -35)) : [];
+    if (recent.length >= 3) {       // 3+ SIP buys in 5 weeks = a weekly SIP: amount = the usual one, weekday = the usual one
+      const am = recent.map(t => Math.round(t.amt * 1.00005 / 50) * 50).sort((a, b) => a - b), wds = recent.map(t => new Date(t.d + 'T00:00:00Z').getUTCDay());
+      s.sip = am[am.length >> 1] || null; s.sipFreq = 'W'; s.sipWd = wds.sort((a, b) => wds.filter(v => v === b).length - wds.filter(v => v === a).length)[0]; s.missed = [];
+    } else    if (sip.length && out.to && sip[sip.length - 1].d >= addDays(out.to, -45)) {
       const last = sip[sip.length - 1], days = sip.map(t => +t.d.slice(8)); s.sip = Math.round(last.amt * 1.00005 / 50) * 50 || null;
       s.sipDay = days.sort((a, b) => days.filter(v => v === b).length - days.filter(v => v === a).length || a - b)[0];
       // SIP dates in the last 3 months with no buy within 2 days before / 6 days after = missed (bounced mandate etc.)
@@ -2510,9 +2517,9 @@ function bucketOf(name, cat) {
 // ───── 📊 Funds tab (9 Dec 2026): everything about the mutual funds in one place, built from the CAS ─────
 const FA = LS.get('fundai', null); let FABUSY = '';
 function fundFacts() {             // what the AI sees: names, categories, plan, returns, weights in %; never ₹ amounts, folios or names of people
-  const R = fundReport(), tot = R.rows.reduce((a, r) => a + r.b.value, 0) || 1, w = W0(), sipT = w.items.reduce((a, i) => a + (+i.sip || 0), 0) || 1;
+  const R = fundReport(), tot = R.rows.reduce((a, r) => a + r.b.value, 0) || 1, w = W0(), sipT = w.items.reduce((a, i) => a + sipM(i), 0) || 1;
   return R.rows.filter(r => r.b.value > 0).sort((a, b) => b.b.value - a.b.value).map(r => ({ fund: r.it.name, category: r.it.cat || '', plan: /regular/i.test(r.it.name) ? 'Regular' : 'Direct', whose: r.it.owner || '',
-    weight_pct: +(100 * r.b.value / tot).toFixed(1), sip_share_pct: +(100 * (+r.it.sip || 0) / sipT).toFixed(1), my_xirr_pct: r.x == null ? null : +(100 * r.x).toFixed(1), same_money_nifty50_xirr_pct: r.bx == null ? null : +(100 * r.bx).toFixed(1),
+    weight_pct: +(100 * r.b.value / tot).toFixed(1), sip_share_pct: +(100 * sipM(r.it) / sipT).toFixed(1), my_xirr_pct: r.x == null ? null : +(100 * r.x).toFixed(1), same_money_nifty50_xirr_pct: r.bx == null ? null : +(100 * r.bx).toFixed(1),
     fund_1y_pct: r.r1 == null ? null : +(100 * r.r1).toFixed(1), fund_3y_cagr_pct: r.r3 == null ? null : +(100 * r.r3).toFixed(1), nifty50_1y_pct: r.i1 == null ? null : +(100 * r.i1).toFixed(1), nifty50_3y_cagr_pct: r.i3 == null ? null : +(100 * r.i3).toFixed(1) }));
 }
 function fundPrompt(F) {
@@ -2558,6 +2565,16 @@ function fundAiHtml() {
       ${(a.actions || []).length ? `<p style="margin:6px 0 2px"><b>Next steps</b></p><ul style="margin:0 0 0 18px;padding:0">${a.actions.map(x => `<li>${s(x)}</li>`).join('')}</ul>` : ''}
       <div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap">${FABUSY && FABUSY[0] !== '⚠' ? '' : btn}<span class="mute" style="font-size:11.5px">${s(g.m)} · ${dmyhm(g.at)} · from the AI's own knowledge (it can be out of date): check expense ratios and managers on the AMC site before switching. Not advice.</span></div>`}`;
 }
+const amcOf = it => (it.amc || '').replace(/\s*(Mutual\s*Fund|MF)\s*$/i, '').trim() || String(it.name || '').split(/\s+/).slice(0, /^(aditya|motilal|parag|franklin|mirae|jio|bank of|union|quant|white)/i.test(it.name) ? 2 : 1).join(' ');
+function byAmcHtml() {             // same shape as PARESH's own tracker sheet: one line per person and fund house
+  const R = fundReport(), g = {}; for (const r of R.rows) { const k = (r.it.owner || '–') + '|' + amcOf(r.it), a = g[k] = g[k] || { o: r.it.owner || '–', amc: amcOf(r.it), n: 0, c: 0, v: 0, sip: 0 }; a.n++; a.c += r.b.cost; a.v += r.b.value; a.sip += sipM(r.it); }
+  const rows = Object.values(g).filter(a => a.v > 0 || a.sip).sort((a, b) => a.o.localeCompare(b.o) || b.v - a.v), ppl = [...new Set(rows.map(a => a.o))];
+  return `<div class="wrap"><table><thead><tr><th style="text-align:left">Whose</th><th style="text-align:left">Fund house</th><th>Funds</th><th>Put in</th><th>Value</th><th>Gain</th><th class="hide-s">SIP/month</th></tr></thead><tbody>
+    ${ppl.map(o => { const rs = rows.filter(a => a.o === o), t = rs.reduce((x, a) => ({ c: x.c + a.c, v: x.v + a.v, sip: x.sip + a.sip }), { c: 0, v: 0, sip: 0 });
+      return rs.map(a => `<tr><td style="text-align:left">${esc(a.o)}</td><td style="text-align:left">${esc(a.amc)}</td><td>${a.n}</td><td>₹${f0(a.c)}</td><td>₹${f0(a.v)}</td><td class="${a.v >= a.c ? 'up' : 'dn'}">${a.c ? pct1(a.v / a.c - 1) : '–'}</td><td class="hide-s">${a.sip ? '₹' + f0(a.sip) : '–'}</td></tr>`).join('')
+        + `<tr style="border-top:2px solid var(--line)"><td style="text-align:left"><b>${esc(o)}</b></td><td style="text-align:left" class="mute">total</td><td></td><td><b>₹${f0(t.c)}</b></td><td><b>₹${f0(t.v)}</b></td><td class="${t.v >= t.c ? 'up' : 'dn'}">${t.c ? pct1(t.v / t.c - 1) : '–'}</td><td class="hide-s">₹${f0(t.sip)}</td></tr>`; }).join('')}</tbody></table></div>
+    <p class="hint"><b>A fund house or person missing here?</b> A CAMS statement only lists folios registered with the <b>email you asked with</b>. Ask CAMS once for each email used (yours, Maa's, Seema's, any old one), or get one statement per PAN from <b>MF Central</b> (mfcentral.com → CAS, OTP on the PAN's mobile), and import each one here: folios already saved are updated, never doubled.</p>`;
+}
 function renderFunds() {
   loadNavs(false); applySips(); loadHists();
   const el = $('v-my'), W = wealthNow(), w = W.w, R = fundReport(), has = R.rows.some(r => r.b.value > 0), A = R.all || { v: 0, c: 0 };
@@ -2576,6 +2593,7 @@ function renderFunds() {
     ${casPreviewHtml()}
     <div class="card ${has ? 'c6' : 'c12'}"><h3>📄 ${has ? 'Update from a new CAS' : 'Start here: import your CAS statement'} <span class="r mute">${w.lastCas ? 'last statement ' + dShort(w.lastCas) : 'not imported yet'}</span></h3>${has ? '' : steps}${casCardHtml(W)}${has ? `<details style="margin-top:8px"><summary class="mute" style="cursor:pointer;font-size:12.5px">How to get the CAS and its password</summary>${steps}</details>` : ''}</div>
     ${has ? `<div class="card c6"><h3>🗓 Monthly money <span class="r mute">₹${f0(w.monthly)} a month + gold</span></h3>${monthlyHtml(W)}</div>
+    <div class="card c12"><h3>🏦 By person and fund house <span class="r mute">compare with your own sheet</span></h3>${byAmcHtml()}</div>
     <div class="card c12"><h3>📈 Returns, fund by fund <span class="r mute">from your CAS</span></h3>${reportHtml()}</div>` : ''}
   </div>`;
   bindSeg(el); bindCas(el);
@@ -2624,7 +2642,7 @@ function casPreviewHtml() {
   const rows = casPlan(w).map(({ s, owner, m }) => { const est = m && m.units != null ? +m.units : null, diff = est != null && s.units ? s.units - est : null;
     return `<tr><td style="text-align:left;white-space:normal"><b>${esc(s.amfiName || s.name)}</b><small>${esc(owner)} · folio ${esc(s.folio)}${s.code ? '' : ' · <span class="dn">no NAV link found</span>'}${/regular/i.test(s.amfiName || s.name) ? ' · <span class="warn">Regular plan</span>' : ''}${(s.missed || []).length ? ` · <span class="dn">SIP missed ${s.missed.map(dShort).join(', ')}</span>` : ''}${s.open ? ' · <span class="warn">statement starts after first buy</span>' : ''}</small></td>
       <td>${(s.units ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 3 })}</td><td>₹${f0(s.cost)}</td><td>₹${f0(s.value ?? (s.units && s.nav ? s.units * s.nav : null))}</td>
-      <td class="hide-s">${s.sip ? `₹${f0(s.sip)} on day ${s.sipDay}` : '<span class="mute">–</span>'}</td>
+      <td class="hide-s">${s.sip ? (s.sipFreq === 'W' ? `₹${f0(s.sip)} every ${WD[s.sipWd]}` : `₹${f0(s.sip)} on day ${s.sipDay}`) : '<span class="mute">–</span>'}</td>
       <td style="white-space:normal;font-size:12px">${!s.units ? (m ? '<span class="warn">sold: remove</span>' : '<span class="mute">empty folio, skip</span>') : m ? `updates “${esc(m.name.slice(0, 32))}”${diff != null && est ? `<br><span class="${Math.abs(diff) / (s.units || 1) > 0.02 ? 'warn' : 'mute'}">app had ${est.toLocaleString('en-IN', { maximumFractionDigits: 3 })} (${diff >= 0 ? '+' : ''}${diff.toLocaleString('en-IN', { maximumFractionDigits: 3 })})</span>` : ''}` : '<span class="up">new</span>'}</td></tr>`; }).join('');
   const tot = CASP.schemes.reduce((a, s) => a + (s.value ?? (s.units && s.nav ? s.units * s.nav : 0)), 0);
   return `<div class="card c12" id="casprev"><h3>📄 Check before saving <span class="r mute">statement up to ${dShort(CASP.to)} · ${CASP.schemes.filter(s => s.units).length} funds · ₹${f0(tot)}</span></h3>
@@ -2643,7 +2661,8 @@ function casApply() {
     const it = Object.assign(base, { name: (s.amfiName || s.name).replace(/\s+/g, ' ').trim(), code: s.code || base.code || null, isin: s.isin, folio: s.folio, owner,
       units: s.code ? s.units : null, value: s.code ? null : (s.value ?? (s.nav ? s.units * s.nav : 0)), cost: s.cost, casDate: to, sipLast: to, sipLog: [],
       tx: s.tx || [], open: s.open || 0, from: CASP.from || null, cat: s.cat || base.cat || '', missed: s.missed || [] });
-    if (s.sip) { it.sip = s.sip; it.sipDay = s.sipDay; } else { it.sip = null; it.sipDay = null; }   // real: no SIP buy in the last 45 days = no running SIP
+    if (s.sip) { it.sip = s.sip; it.sipFreq = s.sipFreq || 'M'; it.sipDay = s.sipFreq === 'W' ? null : s.sipDay; it.sipWd = s.sipFreq === 'W' ? s.sipWd : null; } else { it.sip = null; it.sipDay = null; it.sipFreq = null; it.sipWd = null; }
+    it.amc = s.amc || it.amc || '';   // real: no SIP buy in the last 45 days = no running SIP
     if (s.code && s.nav && s.navDate) keepNavHist(s.code, s.navDate, s.nav);
     if (m) up++; else { w.items.push(it); add++; }
   }
@@ -2720,7 +2739,7 @@ function renderWealth() {
       <p class="hint">Plan rule: until March 2028 the split is fixed with new money only (SIPs never stop, nothing is sold). After that, a yearly March check moves anything outside its ±${BAND} band back to target. Stocks are capped at ${STOCK_CAP}%.</p></div>
     <div class="card c12"><h3>What you hold <span class="r mute">${W.parts.length} items · stocks and ETFs come from Real (Zerodha)</span></h3>
       <div class="wrap"><table><thead><tr><th>Item</th><th>Part</th><th>Value</th><th class="hide-s">Share</th><th class="hide-s">Detail</th><th></th></tr></thead><tbody>
-      ${W.parts.sort((a, b) => (a.bucket > b.bucket ? 1 : a.bucket < b.bucket ? -1 : b.val - a.val)).map(p => `<tr ${p.auto ? `data-s="${p.name}"` : ''}><td style="text-align:left;white-space:normal"><b>${esc(p.name)}</b>${p.owner || p.sip ? `<small>${p.owner ? esc(p.owner) : ''}${p.owner && p.sip ? ' · ' : ''}${p.sip ? `SIP ₹${f0(p.sip)}/month${p.sipDay ? ` on day ${p.sipDay}${p.code ? ' (adds itself)' : ''}` : ''}` : ''}</small>` : ''}</td>
+      ${W.parts.sort((a, b) => (a.bucket > b.bucket ? 1 : a.bucket < b.bucket ? -1 : b.val - a.val)).map(p => `<tr ${p.auto ? `data-s="${p.name}"` : ''}><td style="text-align:left;white-space:normal"><b>${esc(p.name)}</b>${p.owner || p.sip ? `<small>${p.owner ? esc(p.owner) : ''}${p.owner && p.sip ? ' · ' : ''}${p.sip ? sipTxt(p) + ((p.sipDay || p.sipFreq === 'W') && p.code ? ' (adds itself)' : '') : ''}</small>` : ''}</td>
         <td><span style="color:${(WB[p.bucket] || ['', 0, 'var(--mute)'])[2]};font-weight:650">${(WB[p.bucket] || ['Outside plan'])[0]}</span></td><td>₹${f0(p.val)}${p.gain != null ? `<small class="${p.gain >= 0 ? 'up' : 'dn'}">${p.gain >= 0 ? '+' : '−'}₹${f0(Math.abs(p.gain))} (${(100 * p.gain / p.cost).toFixed(1)}%)</small>` : ''}</td><td class="hide-s">${W.total && p.bucket !== 'outside' ? (100 * p.val / W.total).toFixed(1) + '%' : '–'}</td>
         <td class="hide-s mute" style="font-size:12px;white-space:normal">${esc(p.note || '')}</td><td>${p.auto ? '' : `<button class="iconbtn" data-wed="${p.id}" style="width:28px;height:28px;font-size:12px" title="Edit">✎</button> <button class="iconbtn" data-wdel="${p.id}" style="width:28px;height:28px;font-size:12px" title="Remove">✕</button>`}</td></tr>`).join('') || '<tr><td colspan="6" class="mute">Nothing yet. Add your funds below, and your Zerodha stocks and GOLDBEES under Real (Zerodha).</td></tr>'}</tbody></table></div></div>
     <div class="card c12"><h3>📊 Mutual funds <span class="r mute">${w.lastCas ? 'CAS of ' + dShort(w.lastCas) : 'not imported yet'}</span></h3>${(() => { const A = fundReport().all; return A && A.v ? `<div class="kv"><div><div class="k">Value</div><div class="v">₹${f0(A.v)}</div></div><div><div class="k">Your return (XIRR)</div><div class="v">${pct1(A.x)}</div></div><div><div class="k">Same money in NIFTY 50</div><div class="v">${pct1(A.bx)}</div></div></div>` : '<p style="margin:0 0 6px">Import your CAS statement to track every fund by itself.</p>'; })()}
@@ -2799,11 +2818,12 @@ const pct1 = x => x == null || !isFinite(x) ? '–' : (x >= 0 ? '' : '−') + Ma
 const vsCls = (a, b) => a == null || b == null ? '' : a >= b ? 'up' : 'dn';
 function monthlyHtml(W) {
   const w = W.w, t = ist(), mon = t.date.slice(0, 7), items = w.items.filter(i => +i.sip > 0), goldM = (+w.goldWeek || 0) * 52 / 12;
-  const by = { funds: 0, us: 0, gold: goldM, outside: 0, stocks: 0 }; for (const i of items) by[i.bucket] = (by[i.bucket] || 0) + +i.sip;
+  const by = { funds: 0, us: 0, gold: goldM, outside: 0, stocks: 0 }; for (const i of items) by[i.bucket] = (by[i.bucket] || 0) + sipM(i);
   const tot = Object.values(by).reduce((a, v) => a + v, 0), bud = +w.monthly || 0, left = bud - tot;
   const hist = Object.entries(LS.get('wealthHist', {})).sort(), m0 = hist.find(([d]) => d >= mon + '-01'), chg = m0 && m0[0] < t.date && W.total ? W.total - m0[1] : null;
   const added = w.items.flatMap(i => (i.sipLog || []).filter(x => x.d.startsWith(mon)).map(x => x.amt)).reduce((a, v) => a + v, 0);
-  const st = i => { if (w.lastCas && !i.casDate) return '<span class="warn">not in your CAS: check, or remove (✎)</span>'; if (!i.sipDay) return '<span class="mute">day not set (✎)</span>'; const dim = new Date(Date.UTC(t.y, t.m + 1, 0)).getUTCDate(), d = `${mon}-${String(Math.min(+i.sipDay, dim)).padStart(2, '0')}`;
+  const st = i => { if (w.lastCas && !i.casDate) return '<span class="warn">not in your CAS: check, or remove (✎)</span>'; if (i.sipFreq === 'W') { const lastWd = addDays(t.date, -((t.day - +i.sipWd + 7) % 7)); return i.sipLast >= lastWd ? '<span class="up">✓ added this week</span>' : `<span class="warn">${dShort(lastWd)}: waits for that day's NAV</span>`; }
+    if (!i.sipDay) return '<span class="mute">day not set (✎)</span>'; const dim = new Date(Date.UTC(t.y, t.m + 1, 0)).getUTCDate(), d = `${mon}-${String(Math.min(+i.sipDay, dim)).padStart(2, '0')}`;
     if ((i.missed || []).length) return `<span class="dn">⚠ missed ${i.missed.map(dShort).join(', ')}</span>`;
     return i.sipLast >= d ? '<span class="up">✓ added</span>' : d <= t.date ? '<span class="warn">due: waits for that day\'s NAV</span>' : `<span class="mute">${dShort(d)}</span>`; };
   return `<div class="kv"><div><div class="k">SIPs a month</div><div class="v">₹${f0(tot - goldM)}</div><div class="s mute">${items.length} SIPs${items.length && items.every(i => i.casDate) ? ' · all from your CAS' : items.some(i => i.casDate) ? ` · ${items.filter(i => i.casDate).length} from your CAS` : ' · typed in'}</div></div>
@@ -2813,7 +2833,7 @@ function monthlyHtml(W) {
     <div style="display:flex;height:14px;border-radius:7px;overflow:hidden;margin:10px 0 4px">${[...Object.keys(WB), 'outside'].filter(k => by[k]).map(k => `<div title="${(WB[k] || ['Outside plan'])[0]}" style="flex:${by[k]};background:${(WB[k] || [0, 0, 'var(--mute)'])[2]}"></div>`).join('')}</div>
     <div class="s mute" style="font-size:12px">${[...Object.keys(WB), 'outside'].filter(k => by[k]).map(k => `<b style="color:${(WB[k] || [0, 0, 'var(--mute)'])[2]}">${(WB[k] || ['Outside plan'])[0]}</b> ₹${f0(by[k])} (${(100 * by[k] / (tot || 1)).toFixed(0)}%)`).join(' · ')}</div>
     <div class="wrap" style="margin-top:8px"><table><thead><tr><th style="text-align:left">Day</th><th style="text-align:left">SIP</th><th>₹</th><th>This month</th></tr></thead><tbody>
-    ${items.sort((a, b) => (+a.sipDay || 99) - (+b.sipDay || 99)).map(i => `<tr><td style="text-align:left">${i.sipDay || '–'}</td><td style="text-align:left;white-space:normal">${esc(i.name.replace(/ - (Direct Plan|Regular Plan).*$/i, ''))}<small>${esc(i.owner || '')}</small></td><td>₹${f0(i.sip)}</td><td style="font-size:12px">${st(i)}</td></tr>`).join('')}
+    ${items.sort((a, b) => (a.sipFreq === 'W' ? 0 : +a.sipDay || 99) - (b.sipFreq === 'W' ? 0 : +b.sipDay || 99)).map(i => `<tr><td style="text-align:left">${i.sipFreq === 'W' ? 'every ' + WD[+i.sipWd] : i.sipDay || '–'}</td><td style="text-align:left;white-space:normal">${esc(i.name.replace(/ - (Direct Plan|Regular Plan).*$/i, ''))}<small>${esc(i.owner || '')}</small></td><td>₹${f0(i.sip)}${i.sipFreq === 'W' ? `<small>≈₹${f0(sipM(i))}/month</small>` : ''}</td><td style="font-size:12px">${st(i)}</td></tr>`).join('')}
     <tr><td style="text-align:left">Mon</td><td style="text-align:left">GOLDBEES (weekly)</td><td>₹${f0(w.goldWeek)}</td><td style="font-size:12px"><span class="mute">every week</span></td></tr></tbody></table></div>
     <p class="hint">SIP amounts and days come from your CAS (the latest SIP buys in it). A ⚠ means a SIP date in the statement had no buy (mandate bounced or paused). The 40/35/10/15 check above uses what you hold; "Where this month's new money goes" says how to split new money to close the gaps.</p>`;
 }
@@ -2836,7 +2856,7 @@ function reportHtml() {
     <p class="hint">Only equity funds count. Only units held over 1 year (the oldest go out first: FIFO). Sell, then buy the same fund back the same or next day: the gain is booked tax-free, and the cost goes up, so future tax is lower. Best done in Feb–March. Check exit load first. A guide, not tax advice.</p>`;
 }
 function casCardHtml(W) {
-  const byO = {}; for (const p of W.parts.filter(p => p.folio || ((p.code || p.casDate) && p.val > 0))) { const o = p.owner || '–', b = byO[o] = byO[o] || { v: 0, c: 0, n: 0, sip: 0 }; b.v += p.val; b.c += +p.cost || 0; b.n++; b.sip += +p.sip || 0; }
+  const byO = {}; for (const p of W.parts.filter(p => p.folio || ((p.code || p.casDate) && p.val > 0))) { const o = p.owner || '–', b = byO[o] = byO[o] || { v: 0, c: 0, n: 0, sip: 0 }; b.v += p.val; b.c += +p.cost || 0; b.n++; b.sip += sipM(p); }
   const ppl = Object.entries(byO).sort((a, b) => b[1].v - a[1].v), w = W.w, stale = w.lastCas && w.lastCas < addDays(ist().date, -100);
   return `<p style="margin:0 0 8px;font-size:13px">Download the free <b>CAMS + KFintech Consolidated Account Statement</b> (Detailed, all funds) from camsonline.com → Statements, for each of you. Pick the PDF here: it is read on this phone or Mac only, and the password is used once and not saved.</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><label class="btn">${casFile ? '📄 ' + esc(casFile.name.slice(0, 28)) : 'Pick CAS PDF'}<input type="file" id="casfile" accept="application/pdf,.pdf" hidden></label>
@@ -2861,7 +2881,9 @@ function wFormHtml() {
     ${code ? `<div class="pill p-blue" style="margin:6px 0">Linked to NAV #${code}: value updates by itself</div>` : ''}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label>Part of the plan</label><select class="f" id="wb">${[...Object.entries(WB).map(([k, v]) => [k, v[0]]), ['outside', 'Outside plan (emergency, PPF…)']].map(([k, l]) => `<option value="${k}" ${(it.bucket || (/s&p|nasdaq|us |feeder|global/i.test(name) ? 'us' : /gold/i.test(name) ? 'gold' : 'funds')) === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       <div><label>${code ? 'Units held' : 'Value now ₹'}</label><input class="f" id="wu" type="number" inputmode="decimal" step="any" value="${code ? it.units ?? '' : it.value ?? ''}"></div>
-      <div><label>SIP ₹ a month (optional)</label><input class="f" id="wsip" type="number" inputmode="numeric" value="${it.sip ?? ''}"></div>
+      <div><label>SIP ₹ each time (optional)</label><input class="f" id="wsip" type="number" inputmode="numeric" value="${it.sip ?? ''}"></div>
+      <div><label>How often</label><select class="f" id="wfreq"><option value="M" ${it.sipFreq !== 'W' ? 'selected' : ''}>Monthly</option><option value="W" ${it.sipFreq === 'W' ? 'selected' : ''}>Weekly</option></select></div>
+      <div><label>Weekday (weekly SIP)</label><select class="f" id="wwd">${WD.map((d, k) => `<option value="${k}" ${+(it.sipWd ?? 1) === k ? 'selected' : ''}>${d}</option>`).join('')}</select></div>
       <div><label>SIP day of the month${code ? ' (adds itself)' : ''}</label><input class="f" id="wsipd" type="number" inputmode="numeric" min="1" max="31" value="${it.sipDay ?? ''}" placeholder="e.g. 5"></div>
       <div><label>Whose</label><input class="f" id="wown" list="ownlist2" value="${esc(it.owner || '')}" placeholder="PARESH / Maa / Seema"><datalist id="ownlist2"><option value="PARESH"><option value="Maa"><option value="Seema"></datalist></div>
       <div><label>Money put in ₹ (optional)</label><input class="f" id="wcost" type="number" inputmode="numeric" value="${it.cost != null ? Math.round(it.cost) : ''}"></div></div>
@@ -2878,11 +2900,11 @@ function bindWForm() {
   if ($('wcancel')) $('wcancel').onclick = () => { wEdit = null; wPick = null; render(); };
   $('wsave').onclick = () => {
     const w = W0(), old = wEdit ? w.items.find(i => i.id === wEdit) : null, code = wPick ? wPick.code : old && old.code, name = (wPick ? wPick.name : $('wq').value.trim()) || 'Holding', v = +$('wu').value || 0;
-    const sipDay = Math.min(31, Math.max(0, Math.round(+$('wsipd').value || 0))) || null, sip = +$('wsip').value || null;
-    const it = { ...(old || {}), id: old ? old.id : Date.now(), name, bucket: $('wb').value, code: code || null, units: code ? v : null, value: code ? null : v, sip, sipDay,
+    const sipFreq = $('wfreq').value, sipWd = +$('wwd').value, sipDay = sipFreq === 'W' ? null : Math.min(31, Math.max(0, Math.round(+$('wsipd').value || 0))) || null, sip = +$('wsip').value || null;
+    const it = { ...(old || {}), id: old ? old.id : Date.now(), name, bucket: $('wb').value, code: code || null, units: code ? v : null, value: code ? null : v, sip, sipDay, sipFreq: sip ? sipFreq : null, sipWd: sip && sipFreq === 'W' ? sipWd : null,
       owner: $('wown').value.trim() || null, cost: $('wcost').value === '' ? null : +$('wcost').value };
     if (old && code && old.units != null && +old.units !== v) it.sipLog = [];                 // units typed by hand: start counting SIPs from today
-    if (sip && sipDay && (!old || !old.sipLast || !old.sipDay || (old && code && +old.units !== v))) it.sipLast = ist().date;   // only future SIP dates add units
+    if (sip && (sipDay || sipFreq === 'W') && (!old || !old.sipLast || old.sipFreq !== it.sipFreq || (!old.sipDay && sipFreq !== 'W') || (old && code && +old.units !== v))) it.sipLast = ist().date;   // only future SIP dates add units
     w.items = old ? w.items.map(i => i.id === old.id ? it : i) : [...w.items, it]; saveW(w); wEdit = null; wPick = null; wRes = []; loadNavs(false); render();
   };
 }
