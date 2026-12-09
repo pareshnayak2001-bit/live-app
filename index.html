@@ -2062,11 +2062,13 @@ async function gemFacts(sym) {
   if (F) { const lg = v => Math.log(Math.max(1, num(v) || 1)), sec = sectorOf(sym);
     const cand = (listRows('fund_app.csv') || []).filter(r => r.symbol !== sym && sectorOf(r.symbol) === sec && num(r.mcap)).sort((a, b) => Math.abs(lg(a.mcap) - lg(F.mcap)) - Math.abs(lg(b.mcap) - lg(F.mcap))).slice(0, 30);
     if (cand.length) L.push(`Same-sector stocks we have data for (symbol ₹mcap Cr), for picking peers: ${cand.map(r => r.symbol + ' ' + Math.round(num(r.mcap))).join(', ')}.`); }
+  const KP = (listRows('guidance.csv') || []).filter(r => r.kpis && (r.symbol === sym || sectorOf(r.symbol) === sectorOf(sym))).slice(0, 40);
+  if (KP.length) L.push('Industry numbers from the latest earnings calls (our evening run reads them): ' + KP.map(r => `${r.symbol} (${r.call}): ${r.kpis}`).join(' | '));
   L.push(`In our systems now: ${held.length ? 'held in paper ' + held.join(', ') : 'not held in any paper portfolio'}${pend.length ? '; on the next buy list of ' + pend.join(', ') : ''}. ${mine ? `PARESH OWNS it (avg ₹${r2(mine.avg)}, ${p1(mine.pnlp)}).` : 'PARESH does not own it.'}`);
   return { text: L.join('\n'), t, owns: !!mine };
 }
 function gemPrompt(sym, f) {
-  return `You are a careful Indian stock analyst writing for PARESH, a retail investor (rules-based momentum system, long-term view). Analyse ${sym} (NSE) using the facts below${'\n'}and Google Search for the latest news, results and promoter/deal activity (last 3 months). Use plain, short English; Indian ₹ and Cr; no hype; never invent numbers; if something is unknown say so.
+  return `You are a careful Indian stock analyst writing for PARESH, a retail investor (rules-based momentum system, long-term view). Analyse ${sym} (NSE) using the facts below${'\n'}and Google Search for the latest news, results and promoter/deal activity (last 3 months). Use plain, short English; Indian ₹ and Cr; no hype. NUMBERS: use only numbers given in the facts below (or, if you have Google Search results, numbers from them with their date); never estimate, annualise or recall figures from memory; if a number is not given, leave it out or say it is not known.
 ${f.owns ? 'He already holds it: verdict must be HOLD, ADD or SELL.' : 'He does not hold it: verdict must be BUY, WATCH or AVOID.'} Be honest; WATCH/HOLD is fine. Real money only follows MID 10 / GROWTH 10 rules, so say clearly if it fits them.
 
 OUR SYSTEMS:
@@ -2079,14 +2081,14 @@ Reply with ONLY one JSON object, no markdown fences:
 {"verdict":"BUY|WATCH|AVOID|HOLD|ADD|SELL","summary":"one sentence, max 25 words, why",
 "business":"what the company does and its edge, max 35 words","results":"latest quarter and trend with numbers, max 40 words",
 "valuation":"P/E, PEG vs growth and history, cheap/fair/expensive, max 30 words","chart":"trend vs 50/200-day, 52w high, SuperTrend, max 35 words",
-"levels":{"support":"₹x, ₹y","resistance":"₹x, ₹y","buy_above":"₹x or empty","stop":"₹x (why)"},
+"levels":{"support":"₹x, ₹y","resistance":"₹x, ₹y","buy_above":"₹x (a breakout level), or \"\" if not a buy","stop":"₹x (why)"},
 "news":"latest news, promoter buying/selling, pledges, bulk/block deals, with dates, max 45 words",
 "fit":{"mid10":"yes/no + short reason","growth10":"yes/no + short reason","strong":"💎 yes/no + reason","excellent":"🏆 yes/no + reason"},
 "risks":["max 3 short risks"],"plan":"what to do now, max 30 words",
 "peers":{"kpis":["2-4 short names of the industry-specific numbers that matter most for THIS industry, with unit, e.g. Order book ₹Cr, Capacity use %, Order book/Sales x for capital goods and rail; AUM ₹Cr, NIM %, GNPA % for lenders; ARPU ₹ for telecom; same-store sales % for retail; volume growth % for FMCG; US sales % for pharma"],
- "rows":[{"sym":"NSE symbol","name":"short name","kpi":["value for each kpi WITH its period, e.g. ₹25,600 Cr (Sep-26); for the stock itself use the earnings-call numbers above when given; else your latest known figure; empty if unknown"],"pe":0,"roce":0,"mcap":0,"de":0,"prom":0}],
+ "rows":[{"sym":"NSE symbol","name":"short name","kpi":["value WITH its period, e.g. ₹25,600 Cr (Sep-26), ONLY if it is in the earnings-call industry numbers above (or Google Search results); else \"\""],"pe":0,"roce":0,"mcap":0,"de":0,"prom":0}],
  "verdict":"how ${sym} compares with these peers on growth, quality, the industry numbers and valuation, and which peer looks best, max 45 words"}}
-For peers: first row must be ${sym} itself, then the 4-6 closest LISTED Indian peers that make the SAME products for the same customers (like Screener's peer list, e.g. for a rail wagon maker: other wagon/rolling-stock makers), never a company just because its market cap is similar; the same-sector list above is only a help, any NSE/BSE stock is fine. Fill pe/roce (%)/mcap (₹ Cr)/de/prom (%) only if you are fairly sure, else null.`;
+For peers: first row must be ${sym} itself, then the 4-6 closest LISTED Indian peers that make the SAME products for the same customers (like Screener's peer list, e.g. for a rail wagon maker: other wagon/rolling-stock makers), never a company just because its market cap is similar; the same-sector list above is only a help, any NSE/BSE stock is fine. kpis must be industry operating numbers (never P/E, ROCE, ROE, EPS, debt, market cap or holdings: the app shows those itself). Fill pe/roce (%)/mcap (₹ Cr)/de/prom (%) only from Google Search results, else null.`;
 }
 async function gemAsk(sym, force) {
   const key = gem(); if (!key) { closeDrawer(); showSetup(true); window.scrollTo(0, 0); return; }
@@ -2140,7 +2142,7 @@ function peerTable(sym, P, grounded) {   // peers + industry numbers from Gemini
     ${rows.map(r => `<tr ${r.me ? 'style="font-weight:700;background:color-mix(in srgb, var(--acc) 6%, transparent)"' : `data-s="${s(r.sy)}" style="cursor:pointer"`}><td style="text-align:left;white-space:nowrap">${s(r.name).slice(0, 22)}</td>${K.map((_, j) => `<td style="background:color-mix(in srgb, var(--acc) 5%, transparent)">${s(r.kpi[j] || '–')}</td>`).join('')}
       <td>${c(r.pe, 1)}</td><td>${c(r.roce, 0)}</td><td>${p0(r.eps)}</td><td>${n1(r.peg, 2)}</td><td>${r.mcap.v == null ? '–' : (r.mcap.w ? '~' : '') + f0(r.mcap.v)}</td><td>${c(r.de, 2)}</td><td>${c(r.prom, 0)} ${r.pch ? ch(r.pch) : ''}</td><td>${ch(r.fch)}</td><td>${ch(r.dch)}</td><td>${r.w1 == null ? '–' : pc(r.w1)}</td></tr>`).join('')}</tbody></table></div>
     ${rows.map(r => { const g = (listRows('guidance.csv') || []).find(x => x.symbol === r.sy); return g && g.kpis ? `<div style="font-size:12px;margin-top:4px">🎙 <b>${s(r.name)}</b> (${s(g.call)} call): ${s(g.kpis)}</div>` : ''; }).join('')}
-    ${P.verdict ? `<div style="margin-top:6px">⚖️ ${s(P.verdict)}</div>` : ''}<div class="mute" style="font-size:11px;margin-top:3px">Shaded columns: industry numbers from Gemini${grounded ? ' with Google Search' : "'s own memory (the period is shown; older figures are possible)"}. 🎙 lines are from the company's latest earnings call, read by our evening run. Other columns from our Screener data; ~ = Gemini's figure where we have none. Tap a peer to open it.</div></div>`;
+    ${P.verdict ? `<div style="margin-top:6px">⚖️ ${s(P.verdict)}</div>` : ''}<div class="mute" style="font-size:11px;margin-top:3px">Shaded columns: the numbers this industry is judged on, taken from each company's latest earnings call (our evening run reads them${grounded ? '' : '; – = not read yet, more fill in each night'}), never guessed. Other columns from our Screener data; ~ = Gemini's figure where we have none. Tap a peer to open it.</div></div>`;
 }
 function gemCard(sym) {
   const g = GA[sym], b = GBUSY[sym], a = g && g.a, s = v => esc(String(v == null ? '' : v));
