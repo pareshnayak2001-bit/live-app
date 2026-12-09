@@ -210,7 +210,7 @@ const LS = { get: (k, d) => { try { const v = localStorage.getItem(k); return v 
                try { localStorage.setItem(k, j); return true; } catch (e) { return false; } } };
 // your own data (trades, paper list, watchlist, alerts, wealth, diary) is ALSO copied into IndexedDB, a second store on the
 // same device that browsers clear far less often; if localStorage ever loses it, it comes back from there on the next open.
-const MINE = ['mytrades', 'mypaper', 'watch', 'palerts', 'keyx', 'wealth', 'wealthHist', 'diary', 'realCap'];
+const MINE = ['mytrades', 'mypaper', 'paperUndo', 'watch', 'palerts', 'keyx', 'wealth', 'wealthHist', 'diary', 'realCap'];
 const IDB = { db: null, open() { return this.db || (this.db = new Promise(res => { try { const r = indexedDB.open('liveapp', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch (e) { res(null); } })); },
   async put(k, v) { const d = await this.open(); if (!d) return; try { d.transaction('kv', 'readwrite').objectStore('kv').put(v, k); } catch (e) {} },
   async get(k) { const d = await this.open(); if (!d) return undefined; return new Promise(res => { try { const q = d.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(undefined); } catch (e) { res(undefined); } }); } };
@@ -1096,7 +1096,10 @@ function renderMy(PF, bk = book, el = 'v-my') {
       <button class="btn pri" id="tadd">Add trade</button> <span class="mute" id="tmsg" style="font-size:12px"></span>
       <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap"><button class="btn" id="texp">Back up to a file</button><label class="btn" style="color:var(--ink);font-size:13px">Restore from a file<input type="file" id="timp" accept=".json,application/json" hidden></label></div></div>
     <div class="card c7"><h3>Trades <span class="r mute">${TR(bk).length}</span></h3><div class="wrap" style="max-height:340px;overflow-y:auto"><table><thead><tr><th style="text-align:left" class="hide-s">Date</th><th style="text-align:left">Stock</th><th>Side</th><th>Qty</th><th>Price</th><th></th></tr></thead><tbody>
-      ${TR(bk).slice().sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.id - a.id).map(t => `<tr><td style="text-align:left" class="hide-s">${t.date || ''}</td><td style="text-align:left"><b>${esc(t.sym)}</b><small class="show-s">${t.date || ''}</small></td><td class="${t.side === 'S' ? 'dn' : 'up'}">${t.side === 'S' ? 'SELL' : 'BUY'}</td><td>${f0(t.qty)}</td><td>${f2(t.price)}</td><td><button class="iconbtn" data-deltr="${t.id}" style="width:26px;height:26px;font-size:12px">✕</button></td></tr>`).join('') || '<tr><td colspan="6" class="mute">No trades yet.</td></tr>'}</tbody></table></div></div>
+      ${TR(bk).slice().sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.id - a.id).map(t => `<tr><td style="text-align:left" class="hide-s">${t.date || ''}</td><td style="text-align:left"><b>${esc(t.sym)}</b><small class="show-s">${t.date || ''}</small></td><td class="${t.side === 'S' ? 'dn' : 'up'}">${t.side === 'S' ? 'SELL' : 'BUY'}</td><td>${f0(t.qty)}</td><td>${f2(t.price)}</td><td><button class="iconbtn" data-deltr="${t.id}" style="width:26px;height:26px;font-size:12px">✕</button></td></tr>`).join('') || '<tr><td colspan="6" class="mute">No trades yet.</td></tr>'}</tbody></table></div>
+      ${pap ? `<div class="aform" style="margin-top:12px"><select id="rsSym" style="flex:1;min-width:0"><option value="">Reset one stock…</option>${[...new Set(TR(bk).map(t => t.sym))].sort().map(x => `<option value="${esc(x)}">${esc(x)} (${TR(bk).filter(t => t.sym === x).length} trades)</option>`).join('')}</select><button class="btn" id="rsOne">Remove</button></div>
+      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn" id="rsAll" style="color:var(--dn)">Reset all paper trades</button>${LS.get('paperUndo', null) ? `<button class="btn" id="rsUndo">↩︎ Undo last reset (${LS.get('paperUndo').n} trades)</button>` : ''}</div>
+      <p class="hint" style="margin:6px 0 0">Reset only touches My paper list on this device. Your real trades and the engine's paper portfolios stay as they are. The last reset can be undone.</p>` : ''}</div>
     ${H.length >= 2 ? (ANAH['my_' + bk] = H.map(h => ({ sym: h.sym, w: val ? 100 * h.val / val : 0 })), anaHtml('my_' + bk, null, val)) : ''}
     ${plan}
   </div>`;
@@ -1111,6 +1114,15 @@ function renderMy(PF, bk = book, el = 'v-my') {
     addTrade({ sym, key, side: $('tside').value, qty, price: price0, date: $('tdate').value || ist().date, n5: n5now() }, bk);
     const why = !pap && $('twhy') ? $('twhy').value.trim() : ''; if (why) { const dt = $('tdate').value || ist().date; addDiary({ sym, key, kind: $('tside').value === 'S' ? 'sell' : 'buy', why, src: /mid ?10|growth|rebal|rule|system/i.test(why) ? 'system' : 'own', conv: 3, price: price0, date: dt, review: addDays(dt, 90), n5: dt === ist().date ? n5now() : null }); if (dt !== ist().date) fillPast(DY()[DY().length - 1]); } snapshotKeys([key]); subFull([key]); render();
   };
+  if (pap) {   // 9 Dec 2026 (PARESH): reset some or all paper trades; the removed trades are kept for one undo
+    const reset = (keep, what) => { const all = TR('paper'), gone = all.filter(t => !keep(t)); if (!gone.length) return;
+      if (!confirm(`Remove ${what} (${gone.length} trade${gone.length > 1 ? 's' : ''}) from My paper list? You can undo this once.`)) return;
+      LS.set('paperUndo', { at: Date.now(), n: gone.length, trades: gone }); LS.set('mypaper', all.filter(keep)); toast(`Removed ${what}. Tap ↩︎ Undo to bring it back.`); render(); };
+    $('rsOne').onclick = () => { const x = $('rsSym').value; if (x) reset(t => t.sym !== x, x); else toast('Pick a stock first.'); };
+    $('rsAll').onclick = () => reset(() => false, 'ALL paper trades');
+    const ub = $('rsUndo'); if (ub) ub.onclick = () => { const u0 = LS.get('paperUndo', null); if (!u0) return; const have = new Set(TR('paper').map(t => t.id));
+      LS.set('mypaper', [...TR('paper'), ...u0.trades.filter(t => !have.has(t.id))]); localStorage.removeItem('paperUndo'); IDB.put('paperUndo', 'null'); toast(`Brought back ${u0.n} trades.`); render(); };
+  }
   $(el).querySelectorAll('[data-deltr]').forEach(b => b.onclick = () => { if (confirm('Delete this trade?')) { LS.set(BK(bk), TR(bk).filter(t => t.id !== +b.dataset.deltr)); render(); } });
   $(el).querySelectorAll('[data-book]').forEach(b => b.onclick = () => { book = b.dataset.book; LS.set('book', book); render(); });
   $(el).querySelectorAll('[data-mysel]').forEach(b => b.onclick = () => { mySel = b.dataset.mysel; LS.set('mysel', mySel); render(); });
@@ -2002,7 +2014,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.6 · 9 Dec';
+const APPV = 'v12.7 · 9 Dec';
 function freshHtml() {
   const t = ist(), hm = ms => new Date(ms + 5.5 * 3600e3).toISOString().slice(11, 16);
   let pr;
