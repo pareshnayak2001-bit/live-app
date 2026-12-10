@@ -228,6 +228,109 @@ async function restoreMine() {    // bring back anything localStorage lost; retu
     else if (v == null && have != null) IDB.put(k, have); }      // first run: copy what is already saved
   return n; }
 const inApp = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+// ───── ☁︎ sync across devices (free, private) ─────
+// Your own data is copied to ONE file (appdata.json) in a PRIVATE GitHub repo of yours, using a token typed into ⚙︎ on
+// each device. Every sync is a 3-way merge: last synced copy (base) + this device + the file. Anything added on any device
+// is kept; a delete or edit on one device reaches the others; if two devices edited the same thing differently, this
+// device's version wins and the other is kept under ⚙︎ → "kept copies" (also in the Backup file). Every sync is a commit,
+// so GitHub keeps every old version too. The public app repo never sees your data.
+const SYNC_KEYS = { mytrades: 'list', mypaper: 'list', palerts: 'list', diary: 'list', watch: 'set', keyx: 'map', wealthHist: 'map', rbTicks: 'map', wealth: 'wealth', realCap: 'scalar' };
+const SYNC_FILE = 'appdata.json', SYNC_ASK = { mytrades: 'real trades', mypaper: 'paper trades', diary: 'diary notes' };
+const syncRepo = () => (LS.get('tSyncRepo', '') || '').trim().replace(/^https?:\/\/github\.com\//, '').replace(/\/+$/, '').replace(/\.git$/, '');
+const syncTok = () => LS.get('tSync', '') || '';
+const syncOn = () => !!(syncRepo() && syncTok());
+const syncDev = () => LS.get('syncDev', '') || (/iPhone|iPad|Android/.test(navigator.userAgent) ? 'phone' : /Mac/.test(navigator.userAgent) ? 'Mac' : /Windows/.test(navigator.userAgent) ? 'Windows laptop' : 'device') + (inApp() ? ' app' : ' browser');
+let SYNC = { busy: null, at: LS.get('syncAt', 0), err: '', applying: false, t: null };
+const sjs = v => v === undefined ? undefined : JSON.stringify(v);
+const idOf = (x, i) => x && typeof x === 'object' ? (x.id != null ? 'i' + x.id : x.code ? 'c' + x.code : x.name ? 'n' + x.name : 'j' + JSON.stringify(x)) : 'v' + JSON.stringify(x);
+const toMap = (kind, v) => { const m = new Map();
+  if (kind === 'list' || kind === 'set') (Array.isArray(v) ? v : []).forEach((x, i) => m.set(idOf(x, i), x));
+  else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) m.set(k, x);
+  return m; };
+// 3-way merge of two keyed maps against the base; returns merged Map + what was lost/deleted for the safety check
+function merge3(B, L, R, key, kept) {
+  const out = new Map(), delHere = [], delThere = [], ids = [...new Set([...L.keys(), ...R.keys()])];
+  for (const id of ids) {
+    const l = sjs(L.get(id)), r = sjs(R.get(id)), b = sjs(B.get(id)); let v;
+    if (l === r) v = l; else if (l === b) v = r; else if (r === b) v = l;
+    else if (l === undefined) v = r; else if (r === undefined) v = l;          // deleted on one side, edited on the other: keep the edit
+    else { v = l; kept.push({ at: Date.now(), key, id, v: R.get(id) }); }     // both edited: this device wins, the other is kept
+    if (v === undefined) { if (l !== undefined) delHere.push(id); else delThere.push(id); }
+    else out.set(id, JSON.parse(v));
+  }
+  return { out, delHere, delThere };
+}
+function mergeKey(key, kind, b, l, r, kept, gone) {
+  if (kind === 'scalar') { const [sl, sr, sb] = [sjs(l), sjs(r), sjs(b)]; return sl === sr || sr === sb || sr === undefined ? l : sl === sb || sl === undefined ? r : l; }
+  if (kind === 'wealth') {
+    const strip = w => { if (!w || typeof w !== 'object') return undefined; const { items, ...rest } = w; return rest; };
+    const it = mergeKey(key + '.items', 'list', b && b.items, l && l.items, r && r.items, kept, gone);
+    const rest = mergeKey(key, 'map', strip(b), strip(l), strip(r), kept, gone);
+    if (l == null && r == null) return l;
+    return Object.assign({}, rest, { items: it || [] });
+  }
+  if (l == null && r == null) return l;
+  const L = toMap(kind, l), R = toMap(kind, r), { out, delThere } = merge3(toMap(kind, b), L, R, key, kept);
+  if (delThere.length && SYNC_ASK[key]) gone.push({ key, ids: delThere, R });
+  const res = kind === 'map' ? Object.fromEntries(out) : (() => { const a = [], seen = new Set();
+    for (const id of [...L.keys(), ...R.keys()]) if (out.has(id) && !seen.has(id)) { seen.add(id); a.push(out.get(id)); } return a; })();
+  return res;
+}
+const b64e = s => { const u = new TextEncoder().encode(s); let t = ''; for (let i = 0; i < u.length; i += 0x8000) t += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(t); };
+const b64d = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, '')), c => c.charCodeAt(0)));
+async function syncGet() {
+  const h = { Authorization: 'Bearer ' + syncTok(), Accept: 'application/vnd.github+json' };
+  if (SYNC.okRepo !== syncRepo()) {     // once per session: the repo must exist, be reachable and be PRIVATE before anything is sent
+    const q = await fetch(`https://api.github.com/repos/${syncRepo()}`, { headers: h, cache: 'no-store' });
+    if (!q.ok) throw new Error(q.status === 404 || q.status === 401 || q.status === 403 ? 'repo not found, or the sync token has no access to it' : 'GitHub ' + q.status);
+    const j = await q.json(); if (!j.private) throw new Error(`${syncRepo()} is PUBLIC. Sync only works with a private repo, so nothing was sent.`);
+    SYNC.okRepo = syncRepo(); }
+  const r = await fetch(`https://api.github.com/repos/${syncRepo()}/contents/${SYNC_FILE}?t=${Date.now()}`, { headers: h, cache: 'no-store' });
+  if (r.status === 404) return { sha: null, doc: null };
+  if (r.status === 401 || r.status === 403) throw new Error('GitHub refused the sync token (expired or no access to the repo)');
+  if (!r.ok) throw new Error('GitHub ' + r.status);
+  const j = await r.json(); let txt = j.content ? b64d(j.content) : '';
+  if (!txt) { const g = await fetch(`https://api.github.com/repos/${syncRepo()}/git/blobs/${j.sha}`, { headers: h, cache: 'no-store' }); txt = b64d((await g.json()).content || ''); }
+  return { sha: j.sha, doc: txt ? JSON.parse(txt) : null };
+}
+async function syncPut(doc, sha) {
+  const r = await fetch(`https://api.github.com/repos/${syncRepo()}/contents/${SYNC_FILE}`, { method: 'PUT', headers: { Authorization: 'Bearer ' + syncTok(), Accept: 'application/vnd.github+json' },
+    body: JSON.stringify({ message: `sync from ${syncDev()} ${ist().date} ${ist().txt.slice(0, 5)}`, content: b64e(JSON.stringify(doc, null, 1)), ...(sha ? { sha } : {}) }) });
+  if (r.status === 409 || r.status === 422) return false;                  // another device saved first: read again and re-merge
+  if (!r.ok) throw new Error(r.status === 403 || r.status === 404 ? 'the sync token can read but not write (give it Contents: Read and write)' : 'GitHub ' + r.status);
+  return true;
+}
+function syncNow(why) {
+  if (!syncOn()) return Promise.resolve(false);
+  if (SYNC.busy) { SYNC.again = true; return SYNC.busy; }
+  SYNC.busy = (async () => { let changed = false;
+    try {
+      for (let tries = 0; tries < 4; tries++) {
+        const { sha, doc } = await syncGet(), remote = (doc && doc.data) || {}, base = LS.get('syncBase', {}), kept = [], gone = [], merged = {};
+        for (const [k, kind] of Object.entries(SYNC_KEYS)) { const v = mergeKey(k, kind, base[k], LS.get(k, undefined), remote[k], kept, gone); if (v !== undefined) merged[k] = v; }
+        // safety: a big delete from this device (3+ trades / notes) needs a yes; on "no" they come back from the other devices
+        for (const g of gone) if (g.ids.length >= 3 && !confirm(`Sync: this device no longer has ${g.ids.length} ${SYNC_ASK[g.key]} that your other devices still have.\n\nOK = delete them on ALL devices.\nCancel = bring them back here.`)) {
+          const arr = merged[g.key] || []; for (const id of g.ids) arr.push(g.R.get(id)); merged[g.key] = arr; }
+        if (kept.length) LS.set('syncConflicts', [...kept, ...LS.get('syncConflicts', [])].slice(0, 100));
+        SYNC.applying = true;
+        try { for (const k of Object.keys(SYNC_KEYS)) if (merged[k] !== undefined && sjs(merged[k]) !== sjs(LS.get(k, undefined))) { LS.set(k, merged[k]); changed = true; } }
+        finally { SYNC.applying = false; }
+        const same = Object.keys(SYNC_KEYS).every(k => sjs(merged[k]) === sjs(remote[k]));
+        if (!same && !(await syncPut({ v: 1, at: new Date().toISOString(), by: syncDev(), data: merged }, sha))) continue;
+        LS.set('syncBase', merged); SYNC.at = Date.now(); LS.set('syncAt', SYNC.at); SYNC.err = ''; break;
+      }
+    } catch (e) { SYNC.err = String(e.message || e); if (navigator.onLine === false) SYNC.err = 'offline'; }
+    SYNC.busy = null;
+    if (changed && typeof render === 'function') { const a = document.activeElement; if (!(a && /INPUT|TEXTAREA|SELECT/.test(a.tagName))) render(); else SYNC.later = true; }
+    else { const f = $('fresh'); if (f && typeof freshHtml === 'function') f.innerHTML = freshHtml(); }
+    if (SYNC.again) { SYNC.again = false; syncSoon(1000); }
+    return changed; })();
+  return SYNC.busy;
+}
+function syncSoon(ms = 4000) { if (!syncOn()) return; clearTimeout(SYNC.t); SYNC.t = setTimeout(() => syncNow('change'), ms); }
+{ const _set = LS.set; LS.set = (k, v) => { const ok = _set(k, v); if (k in SYNC_KEYS && !SYNC.applying) syncSoon(); return ok; }; }
+const syncBadge = () => !syncOn() ? '' : SYNC.err ? `<span class="r" id="syncb" title="${esc(SYNC.err)}"><i></i>Sync failed · tap ⚙︎</span>`
+  : SYNC.busy ? '<span id="syncb"><i></i>☁︎ Syncing…</span>' : `<span class="g" id="syncb"><i></i>☁︎ Synced ${SYNC.at ? new Date(SYNC.at + 5.5 * 3600e3).toISOString().slice(11, 16) : '–'}</span>`;
 let D = LS.get('appdata', null), SECT = LS.get('sectors', null);
 const P = {};
 let ws = null, wsState = 'idle', lastTick = null, segStatus = '', errMsg = '', reconnectDelay = 3000;
@@ -583,12 +686,21 @@ function setupHtml(open) {
     <label>GitHub read-only token (paper portfolios and levels)</label><input class="f" id="tGh" type="password" autocomplete="off" placeholder="github_pat_…" value="${esc(gh())}">
     <label>Google Gemini API key (free, for 🔍 Analyse; goes only to Google) · <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">get one ↗</a></label><input class="f" id="tGem" type="password" autocomplete="off" placeholder="AIza…" value="${esc(gem())}">
     <label>Groq API key (free, optional backup for 🔍 Analyse when Gemini's daily limit is used up; goes only to Groq) · <a href="https://console.groq.com/keys" target="_blank" rel="noopener">get one ↗</a></label><input class="f" id="tGroq" type="password" autocomplete="off" placeholder="gsk_…" value="${esc(grq())}">
+    <h3 style="margin-top:16px">☁︎ Sync across your devices (free, private)</h3>
+    <p class="hint" style="margin-top:0">Keeps your real and paper trades, watchlist, price alerts, wealth, diary and rebalance ticks the same on every device. They are saved in a PRIVATE GitHub repo of yours, never in the public app. Type the same two values on each device.${syncOn() ? ` <b>${SYNC.err ? '⚠ ' + esc(SYNC.err) : 'Last sync ' + (SYNC.at ? new Date(SYNC.at + 5.5 * 3600e3).toISOString().slice(11, 16) + ' (' + dShort(new Date(SYNC.at + 5.5 * 3600e3).toISOString().slice(0, 10)) + ')' : 'not yet')}</b>` : ''}${LS.get('syncConflicts', []).length ? ` · ${LS.get('syncConflicts', []).length} kept copies of edits that clashed (in the Backup file)` : ''}</p>
+    <label>Private repo for your data (owner/name)</label><input class="f" id="tSyncRepo" autocomplete="off" placeholder="pareshnayak2001-bit/my-app-data" value="${esc(syncRepo())}">
+    <label>Sync token (fine-grained, only that repo, Contents: Read and write)</label><input class="f" id="tSync" type="password" autocomplete="off" placeholder="github_pat_…" value="${esc(syncTok())}">
+    <label>Name of this device (shown in the repo history)</label><input class="f" id="tSyncDev" autocomplete="off" placeholder="${esc(syncDev())}" value="${esc(LS.get('syncDev', ''))}">
+    ${syncOn() ? '<button class="btn" id="syncgo" style="margin:6px 0 10px">☁︎ Sync now</button>' : ''}<br>
     <button class="btn pri" id="save">Save and start</button> <button class="btn" id="notif">Allow notifications</button> <button class="btn" id="closeSet">Close</button></div>` : '';
 }
 let setupOpen = false;
 function showSetup(on) {
   setupOpen = on; $('setupWrap').innerHTML = setupHtml(on); if (!on) return;
-  $('save').onclick = async () => { LS.set('tUp', $('tUp').value.trim()); LS.set('tGh', $('tGh').value.trim()); LS.set('tGem', $('tGem').value.trim()); LS.set('tGroq', $('tGroq').value.trim()); GMOD = null; showSetup(false); errMsg = ''; disconnect(); await loadData(true); await loadSectors(true); await snapshot(); connect(); render(); };
+  if ($('syncgo')) $('syncgo').onclick = async () => { $('syncgo').textContent = '☁︎ Syncing…'; const ch = await syncNow('button'); toast(SYNC.err ? 'Sync failed: ' + SYNC.err : ch ? 'Synced: brought in changes from your other devices.' : 'Synced: already the same everywhere.'); showSetup(true); };
+  $('save').onclick = async () => { const sr0 = syncRepo() + syncTok(); LS.set('tSyncRepo', $('tSyncRepo').value.trim()); LS.set('tSync', $('tSync').value.trim()); LS.set('syncDev', $('tSyncDev').value.trim());
+    if (syncRepo() + syncTok() !== sr0) { SYNC.err = ''; if (syncOn()) { toast('☁︎ Syncing your data…'); await syncNow('setup'); toast(SYNC.err ? 'Sync failed: ' + SYNC.err : '☁︎ Sync is on. Your data from this device and the repo is merged.'); } }
+    LS.set('tUp', $('tUp').value.trim()); LS.set('tGh', $('tGh').value.trim()); LS.set('tGem', $('tGem').value.trim()); LS.set('tGroq', $('tGroq').value.trim()); GMOD = null; showSetup(false); errMsg = ''; disconnect(); await loadData(true); await loadSectors(true); await snapshot(); connect(); render(); };
   $('notif').onclick = () => { if ('Notification' in window) Notification.requestPermission(); else alert('No notifications here. On iPhone, add the app to the Home Screen first.'); };
   $('closeSet').onclick = () => showSetup(false);
 }
@@ -2686,7 +2798,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.23 · 10 Dec';
+const APPV = 'v12.24 · 10 Dec';
 function freshHtml() {
   const t = ist(), hm = ms => new Date(ms + 5.5 * 3600e3).toISOString().slice(11, 16);
   let pr;
@@ -2697,7 +2809,7 @@ function freshHtml() {
   const d = new Date(Date.UTC(t.y, t.m, +t.date.slice(8))); if (!(t.day >= 1 && t.day <= 5 && t.min >= 1290)) do d.setUTCDate(d.getUTCDate() - 1); while ([0, 6].includes(d.getUTCDay()));
   const want = d.toISOString().slice(0, 10), have = D && D.date, ok = have && have >= want;
   const ev = !have ? '<span class="r"><i></i>No evening data yet</span>' : `<span class="${ok ? 'g' : 'a'}"><i></i>Evening data <b>${dmy(tms(have + 'T12:00:00Z'))}</b>${ok ? '' : ' · newer run not in yet'}</span>`;
-  return `${pr}${ev}<span>App ${APPV}</span>`;
+  return `${pr}${ev}${syncBadge()}<span>App ${APPV}</span>`;
 }
 
 // ───── news / filings on your stocks (NSE announcements the collector saves every 3 hours) ─────
@@ -3512,7 +3624,7 @@ function bindWForm() {
   };
 }
 function backupAll() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ trades: TR(), paper: TR('paper'), watch: LS.get('watch', []), palerts: LS.get('palerts', []), keyx: LS.get('keyx', {}),
-  wealth: LS.get('wealth', null), wealthHist: LS.get('wealthHist', {}), diary: LS.get('diary', []), realCap: LS.get('realCap', ''), rbTicks: LS.get('rbTicks', {}) }, null, 1)], { type: 'application/json' })); a.download = `live-app-backup-${ist().date}.json`; a.click(); }
+  wealth: LS.get('wealth', null), wealthHist: LS.get('wealthHist', {}), diary: LS.get('diary', []), realCap: LS.get('realCap', ''), rbTicks: LS.get('rbTicks', {}), syncConflicts: LS.get('syncConflicts', []) }, null, 1)], { type: 'application/json' })); a.download = `live-app-backup-${ist().date}.json`; a.click(); }
 async function restoreAll(e) { try { const j = JSON.parse(await e.target.files[0].text());
   if (j.trades) LS.set('mytrades', j.trades); if (j.paper) LS.set('mypaper', j.paper); if (j.watch) LS.set('watch', j.watch); if (j.palerts) LS.set('palerts', j.palerts); if (j.keyx) LS.set('keyx', Object.assign(LS.get('keyx', {}), j.keyx));
   if (j.wealth) { const w = W0(); if (j.merge) { const have = new Set(w.items.map(i => i.code || i.name)); w.items.push(...(j.wealth.items || []).filter(i => !have.has(i.code || i.name))); for (const k of ['monthly', 'goldWeek']) if (j.wealth[k] != null && !LS.get('wealth', null)) w[k] = j.wealth[k]; saveW(w); } else LS.set('wealth', j.wealth); }
@@ -3720,7 +3832,7 @@ document.addEventListener('click', e => {
   const g = e.target.closest('[data-go]'); if (g) { view = 'paper'; paperSel = g.dataset.go; LS.set('paperSel2', paperSel); LS.set('view3', view); render(); window.scrollTo(0, 0); }
 });
 $('scrim').onclick = closeDrawer;
-$('fresh').onclick = async () => { toast('Refreshing…'); await loadData(true); await loadLists(true); await loadNews(true); await snapshot(); if (!ws) connect(); render(); toast('Up to date: ' + ist().txt.slice(0, 5)); };
+$('fresh').onclick = async () => { toast('Refreshing…'); syncNow('tap'); await loadData(true); await loadLists(true); await loadNews(true); await snapshot(); if (!ws) connect(); render(); toast('Up to date: ' + ist().txt.slice(0, 5)); };
 // stock-symbol boxes (trade / paper trade, watchlist, alerts): suggestions from all NSE + BSE stocks, by symbol or company name
 const PICK = new Set(['tsym', 'wsym', 'asym']); let pickQ = '';
 // the list sits right under the box, in the page flow (not floating), so it stays put when the phone keyboard opens or the page scrolls
@@ -3783,19 +3895,20 @@ $('gear').onclick = () => { showSetup(!setupOpen); window.scrollTo(0, 0); };
 
 async function tick() {
   if (document.visibilityState !== 'visible') return;
+  if (syncOn() && Date.now() - SYNC.at > 5 * 60e3) syncNow('timer'); if (SYNC.later) SYNC.later = false;
   await loadData(false); await loadSectors(false); await loadLists(false); await loadNews(false);
   if (inWindow()) connect(); else if (ws) { disconnect(); snapshot(); }
   render();
 }
 document.addEventListener('visibilitychange', async () => {
-  if (document.visibilityState === 'visible') { await loadData(false); if (!inWindow() || !ws) snapshot(); connect(); render(); }
+  if (document.visibilityState === 'visible') { syncNow('open'); await loadData(false); if (!inWindow() || !ws) snapshot(); connect(); render(); }
   else disconnect();
 });
 (async () => {
   if (!TABS.some(t => t[0] === view)) view = 'today';
   if (view === 'watch') { view = 'lists'; listSel = 'watch'; }
   if (await restoreMine()) toast('Your saved trades / lists were restored from this device\'s backup store.');
-  render(); await loadData(!D || !D.ports); await loadSectors(false); await loadLists(false); await snapshot(); connect(); render(); await loadNews(false); render();
+  render(); if (syncOn()) await Promise.race([syncNow('start'), new Promise(r => setTimeout(r, 8000))]); await loadData(!D || !D.ports); await loadSectors(false); await loadLists(false); await snapshot(); connect(); render(); await loadNews(false); render();
   setInterval(tick, 60000);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

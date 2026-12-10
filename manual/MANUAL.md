@@ -201,8 +201,11 @@ Everything you type (trades, funds, diary, keys) is kept **only on that device**
 | GitHub read-only token | The evening data (portfolios, lists, levels) | GitHub → Settings → Developer settings → Fine-grained token, read-only on `nse-engine` |
 | Google Gemini key | 🔍 Analyse, 🔍 Fund check | aistudio.google.com/apikey (free) |
 | Groq key (optional) | Backup for Analyse when Gemini's free daily limit is used up | console.groq.com/keys (free) |
+| Sync repo + sync token (optional) | ☁︎ Same trades, watchlist, alerts, wealth and diary on every device | Your own PRIVATE repo (e.g. `my-app-data`) + a fine-grained token for only that repo, Contents: Read and write |
 
 Never paste these anywhere else and never send them in chat. **Allow notifications** lets the app ping you for your own price alerts while it is open.
+
+**☁︎ Sync across devices.** With the sync repo and token typed on each device, the app merges your own data (real and paper trades, watchlist, price alerts, wealth, diary, rebalance ticks) through one file, `appdata.json`, in that private repo. It syncs when the app opens, when you come back to it, a few seconds after any change, and every 5 minutes. Anything added on any device is kept. A delete or edit reaches the other devices. If one device is missing 3 or more trades or notes that the others still have, the app asks before deleting them everywhere. If two devices edited the same item differently, the device that syncs last wins and the other version is kept in the Backup file. The freshness bar shows **☁︎ Synced HH:MM**, and the repo's history keeps every old version. Backup / Restore still work as before.
 
 ### 4.3 The top bar (same on every screen)
 
