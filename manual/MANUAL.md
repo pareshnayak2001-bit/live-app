@@ -32,9 +32,10 @@ Plain English. Pictures are from the real app (Mac and iPhone size) with the eve
 18. [Telegram and WhatsApp](#18-telegram-and-whatsapp)
 19. [Google Sheets](#19-google-sheets)
 20. [Every score explained (the logic)](#20-every-score-explained-the-logic)
-21. [What was tested, what won, what lost](#21-what-was-tested-what-won-what-lost)
-22. [When something looks wrong](#22-when-something-looks-wrong)
-23. [Keeping this manual up to date](#23-keeping-this-manual-up-to-date)
+21. [The formulas, step by step, and why they work](#21-the-formulas-step-by-step-and-why-they-work)
+22. [What was tested, what won, what lost](#22-what-was-tested-what-won-what-lost)
+23. [When something looks wrong](#23-when-something-looks-wrong)
+24. [Keeping this manual up to date](#24-keeping-this-manual-up-to-date)
 
 ---
 
@@ -113,7 +114,7 @@ The money from an exit waits until the next rebalance. The engine records the pa
 The app shows "to exit %" and the exit line for every holding.
 
 *Why SuperTrend and not a stop-loss?* It replaced the 20% trailing stop on 29 Nov after testing: 25.8%/yr against 24.2%, with the same worst fall.
-Tight stops (5–10%), partial profit taking and Minervini-style exits all lost (see section 21).
+Tight stops (5–10%), partial profit taking and Minervini-style exits all lost (see section 22).
 
 ### 2.5 The market rule: breadth with gold
 
@@ -356,7 +357,7 @@ Add a symbol to watch, or set a price alert (above / below). Alerts fire while t
 The engine's all-stocks board: every stock in NIFTY Total Market (NIFTY 500 + Microcap 250) plus recent IPOs and the engine's own lists.
 Sort by any column: returns (5 days, 1 month, 100 days), RS rating, distance from the 52-week high, trend, volume.
 
-**RS rating (1–99):** IBD style. 12-month return with the latest 3 months counted twice, then ranked against all stocks: 99 = stronger than 99% of stocks.
+**RS rating (1–99):** IBD style: 40% of the 3-month return + 20% each of the 6-, 9- and 12-month returns, ranked against all stocks: 99 = stronger than nearly all stocks.
 
 ### 8.6 📊 Ratings
 
@@ -732,7 +733,7 @@ Your own tabs are never touched. The app has replaced the sheets for daily use; 
 | Score / flag | Range | Formula in short | Tested? |
 |---|---|---|---|
 | **Momentum rank** (MID 10 / GROWTH 10) | rank | avg z-score of (6-month return ÷ volatility) and (12-month return ÷ volatility) | ✅ the live rule |
-| **RS rating** | 1–99 | 12-month return with the last 3 months counted twice, ranked vs all stocks | Top 20 by RS lost to MID 10 (19.3 vs 26.6%/yr) |
+| **RS rating** | 1–99 | 40% 3-month + 20% each 6-, 9-, 12-month return, ranked vs all stocks | Top 20 by RS lost to MID 10 (19.3 vs 26.6%/yr) |
 | **Strength** | 0–100 | RS 50 + trend 20 + near 52-week high 20 + 1-month move 10 | Not tested (info) |
 | **Rating** | 0–100 | 50% fundamentals + 50% technicals percentiles | Not tested (info) |
 | **Verdict** | BUY / WATCH / AVOID | see 10.4 | Mild edge (+6.2% vs +3.0% over 3 months) |
@@ -756,7 +757,139 @@ Your own tabs are never touched. The app has replaced the sheets for daily use; 
 
 ---
 
-## 21. What was tested, what won, what lost
+## 21. The formulas, step by step, and why they work
+
+This chapter gives the exact maths the engine uses (taken from its code), what each formula is meant to achieve, and **why** it is built that way.
+Each "why" has two parts: the **idea** (published research or a well-known method) and **our proof** (the backtest on Indian stocks, after costs and tax).
+
+### 21.1 The outcome you want, and the formula that aims at it
+
+**What we want:** beat NIFTY 500 by a wide margin over years, without a fall much worse than the index's own falls.
+
+**The whole system in one line:**
+
+> **Return ≈ (stock picks that keep rising) − (costs and tax) − (damage from big falls)**
+> Momentum ranking raises the first part. Monthly rebalancing, the 25% band and holding while in the top 20 keep the second part small. The breadth/gold rule and the SuperTrend exit limit the third part.
+
+| Lever | Formula part | Basis (idea) | Our proof |
+|---|---|---|---|
+| Pick what is rising | Risk-adjusted momentum (21.2) | Jegadeesh & Titman (1993): winners of the last 3–12 months keep winning for months; NSE uses the same method for its NIFTY 200 Momentum 30 index | Calm Trend 21%/yr pre-tax vs NIFTY 500 11% (2015–2026) |
+| Only healthy trends | Uptrend filter (21.3) | Trend-following (Weinstein Stage 2, Minervini trend template): buy stocks above rising averages | Without it the worst falls are much deeper |
+| Avoid wild stocks | Volatility cut (21.3) | Low-volatility effect: the wildest stocks have the worst risk-adjusted returns | Smaller falls, same return |
+| Middle-sized companies | Size rank 101–250 (21.4) | Mid caps are less researched (more room for momentum) but liquid enough to trade | Large 9.5%, mid 18.6%, small 20.2%, micro avoid; MID 10 best balance |
+| Protect in bad markets | Breadth rule (21.6) | Market breadth (how many stocks rise together) weakens before and during bear markets | Worst fall −36% → −29% |
+| Let winners run, cut losers | Weekly SuperTrend (21.5) | Volatility-based trailing exit (ATR): wide enough for normal swings, tight enough for trend breaks | 25.8%/yr vs 24.2% with a 20% trailing stop |
+| Keep costs low | Hold while in top 20, 25% band (21.7) | Turnover costs and short-term tax eat momentum profits | +0.6 pt/yr, smaller fall |
+
+### 21.2 Momentum score (how MID 10 and GROWTH 10 rank stocks)
+
+For each eligible stock on the signal day:
+
+1. **6-month return** R6 = price today ÷ price 126 trading days ago − 1
+2. **12-month return** R12 = price today ÷ price 252 trading days ago − 1
+3. **Volatility** σ = standard deviation of daily returns over 252 days × √252 (yearly)
+4. **Risk-adjusted returns** A6 = R6 ÷ σ and A12 = R12 ÷ σ
+5. **z-scores** among all eligible stocks: z(A) = (A − average of A) ÷ standard deviation of A
+6. **Score** = ( z(A6) + z(A12) ) ÷ 2. Highest score = rank 1.
+
+*Example:* stock X rose 40% in 6 months and 90% in 12 months with 35% volatility: A6 = 1.14, A12 = 2.57. If the averages are 0.40 and 0.80 with spreads 0.50 and 1.00, then z6 = 1.48, z12 = 1.77 and the score is 1.63, near the top.
+
+**Why divide by volatility:** a stock that rose 50% smoothly is a better bet than one that rose 50% in wild jumps; dividing by σ rewards the smooth climber. **Why 6 and 12 months:** shorter windows (1 month) tend to reverse; longer ones (2+ years) fade. This is exactly NSE's own NIFTY Momentum index method.
+
+**New IPOs** (6–12 months listed) have no 12-month history, so their score = (return since listing day 5, max 6 months) ÷ volatility since listing, put on the same scale as the regular 6-month z-score.
+
+**GROWTH 10 twist:** take the top 50 by this score, move to the front those with TTM EPS +50% and TTM sales +30% on a year (and the latest 4 quarters' EPS also up), keeping momentum order inside each group, then pick the first 10. *Basis:* earnings growth is what usually drives the strongest momentum winners (O'Neil's "C and A" in CAN SLIM). *Proof:* 32–33%/yr vs 28.8% for MID 10 on the same 2018–now test.
+
+### 21.3 The filters (which stocks can be ranked)
+
+A stock is ranked only if **all** are true:
+
+- price ≥ ₹50, at least 250 days of prices
+- 20-day **median** traded value ≥ ₹5 Cr (median, so one huge day cannot fake liquidity)
+- price > 200-day average **and** 50-day average > 200-day average (a healthy uptrend)
+- price ≥ 0.75 × 52-week high (not broken down)
+- σ ≤ the 90th percentile of σ among eligible stocks (drop the 10% wildest)
+- promoter filter for new buys (holding down ≥ 1 point last quarter, or promoters net sold ≥ 1% in 90 days → skip)
+
+**Basis:** the uptrend and near-high tests are the core of every trend-following screen; momentum works best on stocks already in an uptrend. *Proof:* removing the wildest 10% kept returns and cut the worst fall; promoter selling is a known warning sign in Indian small and mid caps.
+
+### 21.4 Size rank
+
+Size rank = rank of the 20-day median traded value among eligible stocks (1 = most traded). MID 10 uses ranks 101–250, GROWTH 10 uses 101–500.
+*Basis:* traded value tracks company size and is what matters for buying and selling without moving the price. *Proof:* section 22 (large caps 9.5%/yr, mid 18.6%, mid+small 22.2% on the first test).
+
+### 21.5 Weekly SuperTrend(10, 3), the exit
+
+On **weekly** bars (Friday closes):
+
+1. **True range** TR = the largest of (week high − week low), |week high − last week's close|, |week low − last week's close|
+2. **ATR** = smoothed average of TR over 10 weeks (Wilder smoothing: ATR = ATR_prev + (TR − ATR_prev) ÷ 10)
+3. **Middle** = (week high + week low) ÷ 2
+4. **Upper band** = middle + 3 × ATR, **lower band** = middle − 3 × ATR. The lower band only moves up while the trend is up (it never loosens); the upper band only moves down while the trend is down.
+5. The trend is **up** while the weekly close stays above the lower band. It turns **down** when a Friday close ends below it → SELL at that close.
+
+*Example:* ATR = ₹40 and the week's middle = ₹1,000 → lower band = 1,000 − 120 = ₹880. If later weeks push the band to ₹950, it stays at ₹950 even if the next band works out lower. A Friday close at ₹940 = exit.
+
+**Basis:** an ATR-based trailing stop adapts to each stock: a calm stock gets a tight line, a lively one a wider line, so normal wiggles do not shake you out. Weekly bars ignore daily noise. **Proof:** beat fixed stops of 5–10% (which won only 26–34% of trades) and the 15%/20% trailing stops.
+
+### 21.6 Breadth and the gold rule
+
+**Breadth** = 100 × (number of the 500 most-traded stocks closing above their own 200-day average) ÷ 500.
+(Most-traded = rank by 20-day median traded value among stocks with 200+ days of prices and price ≥ ₹20.)
+
+**Share in stocks** = 100% if breadth ≥ 40 · 50% if 25 ≤ breadth < 40 · 0% if breadth < 25. The rest is held in GOLDBEES.
+
+**Basis:** when fewer than 40% of stocks are in long-term uptrends, the market is in a broad decline and momentum stocks often fall hardest; gold tends to hold up in those periods. **Proof:** with gold instead of cash 22.9%/yr vs 21.1%, same −29% worst fall, better in both halves; it beat "NIFTY below its 200-day average" everywhere.
+
+### 21.7 How much of each stock (and the 25% band)
+
+**Target per stock** = (money in that portfolio × share in stocks) ÷ 10.
+On rebalance day, a stock that stays on the list is changed only if |current value − target| > 25% of the target.
+*Example:* target ₹40,000. Holding worth ₹48,000 (20% over) → leave it. Holding worth ₹52,000 (30% over) → sell ₹12,000.
+**Shares to buy** = target ÷ price, rounded down.
+**Basis:** equal weights avoid betting too much on one name; the band avoids paying costs and short-term tax for small drifts. **Proof:** 26.5%/yr vs 25.9% with full re-weighting.
+
+### 21.8 Two halves
+
+Half A rebalances on trading day 1 and half B on trading day 11 of each month. Your stock money in MID 10 = ½ in A, ½ in B.
+**Basis:** "timing luck": results depend on which day you rebalance; two dates average that luck out. **Proof:** worst fall −27% vs −32%, worst starting date 26.4% vs 23.6%/yr.
+
+### 21.9 The scores in the app (info only)
+
+| Score | Exact formula |
+|---|---|
+| **RS rating 1–99** | Raw = 0.4 × 3-month return + 0.2 × 6-month + 0.2 × 9-month + 0.2 × 12-month return (the IBD method: the latest quarter counts twice); RS = 1 + 98 × percentile rank among all stocks (new IPOs use the return since listing) |
+| **Strength 0–100** | 50 × RS/99 + 5 × (number of: above 50-day, above 150-day, above 200-day, 200-day rising) + 20 × max(0, 1 + min(0, % from 52w high) ÷ 30) + 10 × (clamp(1-month %, −20, +30) + 20) ÷ 50 |
+| **Rating 0–100** | 0.5 × fundamentals percentile + 0.5 × technicals percentile (weights in section 8.6) |
+| **Theme score 0–100** | 0.4 × median RS of the group + 0.3 × % of its stocks above the 50-day + 0.3 × % within 10% of the 52-week high |
+| **Stress score 0–100** | average of 5 percentiles (each vs its own history since 2005): NIFTY below its 200-day, NIFTY 20-day swings, US VIX, rupee 3-month move, emerging markets below their 200-day; then a 5-day average |
+| **Graham value** | √(22.5 × EPS × book value per share) |
+| **PEG** | P/E ÷ profit growth % (3-year, or TTM EPS growth in the multibagger test) |
+| **Position size** | shares = (capital × risk %) ÷ (price − stop) |
+| **XIRR (funds)** | the yearly rate r that makes Σ cash flow ÷ (1 + r)^(years since that flow) = 0, counting today's value as the last flow |
+
+### 21.10 Planning an outcome: how much to invest
+
+**Future value of a monthly SIP:** FV = P × [ (1 + i)ⁿ − 1 ] ÷ i × (1 + i)
+where P = monthly amount, i = yearly return ÷ 12, n = number of months.
+
+**Monthly amount needed for a goal:** P = Goal × i ÷ [ ((1 + i)ⁿ − 1) × (1 + i) ]
+
+**Lump sum growth:** FV = amount × (1 + yearly return)^years.
+
+*Example (round numbers):* ₹10,000 a month for 20 years at 12% a year (i = 1%, n = 240) ≈ ₹99.9 lakh. At 15% ≈ ₹1.52 crore. At 10% ≈ ₹76.6 lakh.
+
+**Which return to assume:** use something well below the backtests. The backtests say 26–33%/yr for the stock systems and about 20%/yr for the whole-wealth plan, but real life adds slippage, missed days and periods that differ from the past. For planning, 12% for the whole plan and 15% for the stock part are cautious, sensible numbers; anything above is a bonus.
+
+**Rule of 72:** money doubles in about 72 ÷ yearly return years (12% → 6 years, 18% → 4 years).
+
+### 21.11 Why "after tax, both halves, with delisted stocks"
+
+A rule is kept only if it wins in **2015–2020 and in 2021–now separately** (so one lucky period cannot carry it), **after** 0.3% costs per side and Indian capital-gains tax, and on a stock list that **includes companies later delisted** (leaving them out makes every rule look about 1 point a year better). Many attractive ideas pass on the full period but fail one half; those are the "lost" rows in section 22.
+
+---
+
+## 22. What was tested, what won, what lost
 
 Every idea was tested on 2015 (or 2018) to now, after costs and tax, with delisted stocks, and had to win in **both halves** of the period without a deeper worst fall. Most lost.
 
@@ -803,7 +936,7 @@ Every idea was tested on 2015 (or 2018) to now, after costs and tax, with delist
 
 ---
 
-## 22. When something looks wrong
+## 23. When something looks wrong
 
 | You see | Why | Fix |
 |---|---|---|
@@ -818,7 +951,7 @@ Every idea was tested on 2015 (or 2018) to now, after costs and tax, with delist
 
 ---
 
-## 23. Keeping this manual up to date
+## 24. Keeping this manual up to date
 
 This manual lives in the `live-app` repository as `manual/MANUAL.md`, with the pictures in `manual/img/`.
 The web version is at https://pareshnayak2001-bit.github.io/live-app/manual/ and the PDF is `manual/Stock_System_Manual.pdf`.
