@@ -1037,6 +1037,7 @@ function drawDrawer() {
       return `<div class="card" style="margin-top:14px"><h3>${pp.title} paper position <span class="r"><span class="pill p-${s2.k}">${s2.t}</span></span></h3><div class="kv">
         ${st('Units @ entry', f0(q.units) + ' @ ' + f2(q.entry), '<span class="mute">since ' + (q.since || '–') + '</span>')}${st('P&amp;L', rs(pv), q.entry && x.lv ? pc(100 * (x.lv / q.entry - 1)) : '')}
         ${q.exit ? st('Exit line', f2(q.exit), x.lv ? (100 * (x.lv / q.exit - 1)).toFixed(1) + '% away' : '') : ''}</div>${s2.why ? `<p class="hint">${esc(s2.why)}</p>` : ''}</div>`; }).join('')}
+    ${peersCard(sym)}
     ${impCard(sym)}
     ${marksCard(sym)}
     ${verdictCard(sym)}
@@ -1053,6 +1054,7 @@ function drawDrawer() {
   $('drawer').scrollTop = scroll;
   $('dclose').onclick = closeDrawer; bindSize(sym);
   if ($('gemgo')) $('gemgo').onclick = () => { if (GBUSY[sym] && GBUSY[sym][0] !== '⚠') return; delete GBUSY[sym]; gemAsk(sym, true); };
+  if ($('peerall')) $('peerall').onclick = () => { PEERALL[sym] = !PEERALL[sym]; drawDrawer(); };
   $('dstar').onclick = () => { toggleWatch(sym); drawDrawer(); };
   $('dadd').onclick = () => { const v = parseFloat($('dav').value); if (!isNaN(v)) { addAlert(sym, $('dak').value, v); drawDrawer(); } };
   $('drawer').querySelectorAll('[data-delal]').forEach(b => b.onclick = () => { delAlert(+b.dataset.delal); drawDrawer(); });
@@ -2554,8 +2556,8 @@ async function gemFacts(sym) {
   const nw = newsOf(sym, 90).slice(0, 8).map(n => `${String(n.d || '').slice(0, 11)}: ${(n.ai && n.ai.line ? n.ai.line + ' (AI read of filing: ' + (n.ai.verdict || n.ai.v || '') + ')' : String(n.sub || '')).slice(0, 220)}`);
   if (nw.length) L.push('Recent filings/news we have: ' + nw.join(' | '));
   if (F) { const lg = v => Math.log(Math.max(1, num(v) || 1)), sec = sectorOf(sym);
-    const cand = (listRows('fund_app.csv') || []).filter(r => r.symbol !== sym && sectorOf(r.symbol) === sec && num(r.mcap)).sort((a, b) => Math.abs(lg(a.mcap) - lg(F.mcap)) - Math.abs(lg(b.mcap) - lg(F.mcap))).slice(0, 30);
-    if (cand.length) L.push(`Same-sector stocks we have data for (symbol ₹mcap Cr), for picking peers: ${cand.map(r => r.symbol + ' ' + Math.round(num(r.mcap))).join(', ')}.`); }
+    const cand = (listRows('fund_app.csv') || []).filter(r => r.symbol !== sym && (F.ind ? r.ind === F.ind : sectorOf(r.symbol) === sec) && num(r.mcap)).sort((a, b) => Math.abs(lg(a.mcap) - lg(F.mcap)) - Math.abs(lg(b.mcap) - lg(F.mcap))).slice(0, 30);
+    if (cand.length) L.push(`${F.ind ? 'Same-industry stocks (Screener industry ' + F.ind + ')' : 'Same-sector stocks'} we have data for (symbol ₹mcap Cr), for picking peers: ${cand.map(r => r.symbol + ' ' + Math.round(num(r.mcap))).join(', ')}.`); }
   const KP = (listRows('guidance.csv') || []).filter(r => r.kpis && (r.symbol === sym || sectorOf(r.symbol) === sectorOf(sym))).slice(0, 40);
   if (KP.length) L.push('Industry numbers from the latest earnings calls (our evening run reads them): ' + KP.map(r => `${r.symbol} (${r.call}): ${r.kpis}`).join(' | '));
   const inS = id => ports().some(pp => pp.id === id && pp.rows.some(r => r.sym === sym)) || (PEND[id] && PEND[id].t.includes(sym));
@@ -2682,7 +2684,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.21 · 10 Dec';
+const APPV = 'v12.22 · 10 Dec';
 function freshHtml() {
   const t = ist(), hm = ms => new Date(ms + 5.5 * 3600e3).toISOString().slice(11, 16);
   let pr;
@@ -2769,6 +2771,73 @@ function smartCard(sym) {
     ${M.map(([who, , now, prev, st, fo]) => `${fo ? '🌍 ' : ''}<b>${esc(who)}</b> ${now ? now.toFixed(2) + '%' : 'sold out'} <span class="${st === 'NEW' || st === 'ADD' ? 'up' : st === 'HOLD' ? 'mute' : 'dn'}">${st}${prev != null && st !== 'HOLD' ? ' (was ' + (+prev).toFixed(2) + '%)' : ''}</span>`).join('<br>')}</div></div>`;
 }
 // 🎙 management guidance from the latest earnings call (guidance.py → state/guidance.csv; Gemini summary, info only)
+// ───── 👥 Peers: Screener-style peer comparison, no AI (PARESH 10 Dec 2026, from Screener's Quality Power peer screenshot) ─────
+// Peers = stocks in the same Screener industry (fund_app.csv 'ind', e.g. Heavy Electrical Equipment), biggest first; if we don't have
+// the industry yet, the closest-in-size stocks of the same NSE sector. Median of the group in the last row; each number is green when
+// it is better than the median and red when worse (lower is better for P/E, PEG, debt). Order book from the latest earnings call
+// (guidance.csv), never guessed. Info only.
+let PEERALL = {};
+function obOf(sy) {   // order book / order intake (₹ Cr) from the earnings-call notes: {ob, obp, oi, oip}
+  const g = (byS('guidance.csv') || new Map()).get(sy); if (!g) return null;
+  const parts = `${g.kpis || ''} · ${g.numbers || ''}`.split(/\s*[·|]\s*/).filter(Boolean);
+  const val = p => { const m = p.match(/(?:Rs\.?|INR|₹)\s*([\d,]+(?:\.\d+)?)\s*(lakh crores?|crores?|cr|bn|billion)?/i); if (!m) return null;
+    const v = +m[1].replace(/,/g, ''), u = (m[2] || 'cr').toLowerCase(); return isNaN(v) ? null : u.startsWith('lakh') ? v * 1e5 : /^b/.test(u) ? v * 100 : v; };
+  const per = p => (p.match(/\(([^)]*\d[^)]*)\)/) || [])[1] || g.call || '';
+  const bad = /target|guidance|expect|export|defen|module|formwork|non-|\bUS\b|europe|domestic|pipeline|enquir|\bGW\b|\bMW\b/i;
+  const pick = re => { const c = parts.filter(p => re.test(p) && !bad.test(p) && val(p) != null); return c.find(p => /total/i.test(p)) || c[0]; };
+  const ob = pick(/order (book|backlog)/i), oi = pick(/order (inflow|intake|wins?)|new orders?/i);
+  return ob || oi ? { ob: ob ? val(ob) : null, obp: ob ? per(ob) : '', oi: oi ? val(oi) : null, oip: oi ? per(oi) : '' } : null;
+}
+function peerGroup(sym) {   // { rows, basis, of }
+  const F = listRows('fund_app.csv') || [], me = F.find(r => r.symbol === sym); if (!me) return null;
+  const lg = v => Math.log(Math.max(1, num(v) || 1));
+  let G = me.ind ? F.filter(r => r.ind === me.ind) : [], basis = me.ind ? `Screener industry: ${me.ind_broad ? me.ind_broad + ' › ' : ''}${me.ind}` : '';
+  if (G.length < 4 && me.ind_broad) { G = F.filter(r => r.ind_broad === me.ind_broad); basis = `Screener industry group: ${me.ind_broad}${me.ind ? ` (only ${F.filter(r => r.ind === me.ind).length} in ${me.ind})` : ''}`; }
+  if (G.length < 4) { const sec = sectorOf(sym); G = F.filter(r => sectorOf(r.symbol) === sec && num(r.mcap)).sort((a, b) => Math.abs(lg(a.mcap) - lg(me.mcap)) - Math.abs(lg(b.mcap) - lg(me.mcap))).slice(0, 10);
+    if (!G.includes(me)) G.push(me); basis = `${sec}, the 10 closest in size (Screener industry not read yet; it fills in at the evening run)`; }
+  const ps = G.map(r => num(r.mcap) && num(r.sales) > 0 ? num(r.mcap) / num(r.sales) : null).filter(x => x).sort((x, y) => x - y), mps = ps.length ? ps[ps.length >> 1] : 1;
+  const size = r => num(r.mcap) || (num(r.sales) || 0) * mps;   // ~1 in 10 pages lack market cap: rank those by sales x the group's typical price/sales
+  return { rows: G.slice().sort((a, b) => size(b) - size(a)), basis, me };
+}
+function peersCard(sym) {
+  const P = peerGroup(sym); if (!P || P.rows.length < 2) return '';
+  const B = byS('universe_board.csv') || new Map(), med = a => { const v = a.filter(x => x != null && isFinite(x)).sort((x, y) => x - y); if (!v.length) return null; const m = v.length >> 1; return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };
+  const all = P.rows.map(r => { const o = obOf(r.symbol) || {}, b = B.get(r.symbol) || {}, sales = num(r.sales);
+    return { sy: r.symbol, me: r.symbol === sym, ob: o.ob ?? null, obp: o.obp, cover: o.ob && sales > 0 ? o.ob / sales : null, oi: o.oi ?? null, oip: o.oip,
+      cmp: live(r.symbol).lv || num(r.price), pe: num(r.pe) > 0 ? num(r.pe) : num(r.eps) > 0 && num(r.price) ? num(r.price) / num(r.eps) : null, peg: num(r.peg) > 0 ? num(r.peg) : null, roce: num(r.roce), epsg: num(r.eps_g), qsg: num(r.qs_g), qpg: num(r.qp_g),
+      mcap: num(r.mcap), de: num(r.de), prom: num(r.prom), pch: num(r.prom_chg), fii: num(r.fii), fch: num(r.fii_chg), dii: num(r.dii), dch: num(r.dii_chg), w1: num(b.r5), rs: num(r.rs) }; });
+  // columns: key, title, decimals, which way is better (1 higher, -1 lower, 0 none, 's' = colour by sign), suffix
+  let C = [['ob', 'Order book ₹Cr', 0, 0], ['cover', 'Order book ÷ sales', 1, 1, 'x'], ['oi', 'Order intake ₹Cr', 0, 0], ['cmp', 'CMP ₹', 0, 0], ['pe', 'P/E', 1, -1], ['peg', 'PEG', 2, -1], ['roce', 'ROCE %', 0, 1],
+    ['epsg', 'EPS gr %', 0, 1], ['qsg', 'Qtr sales gr %', 0, 1], ['qpg', 'Qtr profit gr %', 0, 1], ['mcap', 'MCap ₹Cr', 0, 0], ['de', 'Debt / Eq', 2, -1], ['prom', 'Prom %', 0, 1], ['pch', 'Chg', 2, 's'],
+    ['fii', 'FII %', 1, 0], ['fch', 'Chg', 2, 's'], ['dii', 'DII %', 1, 0], ['dch', 'Chg', 2, 's'], ['w1', '1 wk %', 1, 's'], ['rs', 'RS', 0, 1]];
+  const cnt = k => all.filter(r => r[k] != null).length;
+  C = C.filter(([k]) => !['ob', 'cover', 'oi'].includes(k) || cnt(k) >= 2);   // order columns only when 2+ peers report one
+  const M = Object.fromEntries(C.map(([k]) => [k, cnt(k) >= 3 ? med(all.map(r => r[k])) : null]));
+  const fmt = (v, d) => v == null ? '<span class="mute">–</span>' : Math.abs(v) >= 1000 ? f0(v) : v.toFixed(d);
+  const tone = (k, v, way) => { if (v == null || way === 0) return ''; if (way === 's') return cls(v);
+    const m = M[k]; if (m == null) return ''; const gap = (v - m) * way, tol = Math.max(Math.abs(m) * 0.05, k === 'de' ? 0.02 : 0.1); return gap > tol ? 'up' : gap < -tol ? 'dn' : ''; };
+  const cell = (r, [k, , d, way, suf]) => { const v = r[k], t = tone(k, v, way), per = k === 'ob' ? r.obp : k === 'oi' ? r.oip : '';
+    return `<td class="${t}"${per ? ` title="${esc(per)}"` : ''}>${way === 's' && v != null && v > 0 ? '+' : ''}${fmt(v, d)}${v != null && suf ? suf : ''}${per ? `<div class="mute" style="font-size:10px">${esc(per)}</div>` : ''}</td>`; };
+  const n = all.length, showAll = PEERALL[sym], me = all.find(r => r.me);
+  let shown = showAll ? all : all.slice(0, 10); if (!shown.includes(me)) shown = [...shown, me];
+  // plain-English read for this stock vs the median
+  const lab = { roce: 'ROCE', epsg: 'EPS growth', qsg: 'latest-quarter sales growth', qpg: 'latest-quarter profit growth', pe: 'P/E', peg: 'PEG', de: 'debt', cover: 'order cover', prom: 'promoter holding', rs: 'price strength (RS)' };
+  const good = [], badL = [];
+  for (const [k, , d, way] of C) if (lab[k] && way !== 0 && way !== 's' && me[k] != null && M[k] != null) { const t = tone(k, me[k], way), s = `${lab[k]} ${fmt(me[k], d)} vs ${fmt(M[k], d)}`; if (t === 'up') good.push(s); else if (t === 'dn') badL.push(s); }
+  const rank = all.indexOf(me) + 1;
+  const obTxt = me.ob && !C.some(([k]) => k === 'ob') ? ` Order book ₹${f0(me.ob)} Cr${me.obp ? ' (' + esc(me.obp) + ')' : ''}${me.cover ? ` = ${me.cover.toFixed(1)}x a year's sales` : ''}; peers' order books are not read yet.` : '';
+  const read = `<b>${esc(sym)}</b> is #${rank} of ${n} by size.${obTxt} ${good.length ? `<span class="up">Better than the median</span> on ${good.join(', ')}. ` : ''}${badL.length ? `<span class="dn">Worse</span> on ${badL.join(', ')}.` : ''}`;
+  const th = C.map(([k, t]) => `<th style="white-space:normal;min-width:46px;line-height:1.2${['ob', 'cover', 'oi'].includes(k) ? ';background:color-mix(in srgb, var(--acc) 9%, transparent)' : ''}">${t}</th>`).join('');
+  const stk = 'position:sticky;left:0;background:var(--card);z-index:1;';
+  return `<div class="card" style="margin-top:14px"><h3>👥 Peers <span class="r mute">${n} companies</span></h3>
+    <div class="mute" style="font-size:12px;margin-bottom:6px">${esc(P.basis)}</div>
+    <div style="font-size:13px;margin-bottom:6px">${read}</div>
+    <div class="wrap"><table style="font-size:12px"><thead><tr><th style="text-align:left;${stk}">Company</th>${th}</tr></thead><tbody>
+    ${shown.map(r => `<tr ${r.me ? 'style="font-weight:700;background:color-mix(in srgb, var(--acc) 7%, transparent)"' : `data-s="${esc(r.sy)}" style="cursor:pointer"`}><td style="text-align:left;white-space:nowrap;${stk}${r.me ? 'background:color-mix(in srgb, var(--acc) 7%, var(--card));' : ''}">${esc(r.sy)}</td>${C.map(c => cell(r, c)).join('')}</tr>`).join('')}
+    <tr style="border-top:2px solid var(--line)"><td style="text-align:left;white-space:nowrap;${stk}"><b>Median</b></td>${C.map(([k, , d, way, suf]) => `<td><b>${way === 's' && M[k] > 0 ? '+' : ''}${fmt(M[k], d)}${M[k] != null && suf ? suf : ''}</b></td>`).join('')}</tr></tbody></table></div>
+    ${n > 10 ? `<button class="btn" id="peerall" style="margin-top:6px">${showAll ? 'Show top 10' : 'Show all ' + n}</button>` : ''}
+    <p class="hint"><b>How to read it:</b> compare each number with the median row, not with the biggest company. <span class="up">Green</span> = better than the median, <span class="dn">red</span> = worse (for P/E, PEG and debt lower is better; the Chg and 1-week columns are green when rising). A good pick in a group usually has <b>higher ROCE and growth than the median but a P/E or PEG near or below it</b>; a P/E far above the median needs faster growth to justify it. <b>Order book ÷ sales</b> = years of revenue already booked (2x+ is strong visibility for capital goods). Promoter / FII / DII <b>Chg</b> = change last quarter (smart money adding or cutting). Order book and intake come from each company's latest earnings call (period shown under the number), never guessed; – = not read yet. Other numbers from Screener's public pages, refreshed every ~2 weeks. Tap a peer to open it. Info only.</p></div>`;
+}
 function guidanceHtml(sym) {
   const g = (listRows('guidance.csv') || []).find(r => r.symbol === sym); if (!g || !g.outlook) return '';
   const col = g.tone === 'positive' ? 'up' : g.tone === 'cautious' ? 'dn' : 'warn';
