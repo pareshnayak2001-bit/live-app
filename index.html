@@ -1497,7 +1497,7 @@ let sFilt = LS.get('sFilt', 'all');
 const TAGC = { held: 'var(--up)', next: 'var(--acc)', screen: '#8a6cff', setup: 'var(--warn)', list: 'var(--mute)', mine: '#e0a800' };
 function stockRows() {
   const M = new Map(), add = (s, id, label, kind) => { if (!s || s === 'GOLDBEES') return; s = String(s).trim(); if (!M.has(s)) M.set(s, { sym: s, tags: [] }); const o = M.get(s); if (!o.tags.some(t => t[0] === id)) o.tags.push([id, label, kind]); };
-  const short = { mid10: 'MID 10', mid10b: 'MID 10', midsmall: 'MID+SMALL 20', main: 'MOMENTUM 20', growth10: 'GROWTH 10', growth20: 'GROWTH 20' };
+  const short = { mid10: 'MID 10', mid10b: 'MID 10', midsmall: 'MID+SMALL 20', main: 'MOMENTUM 20', growth10: 'GROWTH 10', growth20: 'GROWTH 20', q10: 'QUALITY 10' };
   for (const p of ports()) for (const r of p.rows) add(r.sym, 'h' + (short[p.id] || p.title), short[p.id] || p.title, 'held');
   ((D && D.cands) || []).slice(0, 20).forEach(c => add(c.sym, 'next', 'next for MID 10', 'next'));
   for (const x of new Set([...LS.get('watch', []), ...myHoldings(true).map(h => h.sym), ...myHoldings(true, 'paper').map(h => h.sym)])) add(x, 'mine', '★ mine', 'mine');
@@ -2682,7 +2682,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.20 · 10 Dec';
+const APPV = 'v12.21 · 10 Dec';
 function freshHtml() {
   const t = ist(), hm = ms => new Date(ms + 5.5 * 3600e3).toISOString().slice(11, 16);
   let pr;
