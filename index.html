@@ -119,6 +119,12 @@
   svg.ch { width:100%; display:block; overflow:visible; }
   .chwrap { position:relative; }
   .tip { position:absolute; pointer-events:none; background:var(--ink); color:var(--bg); font-size:11.5px; padding:4px 7px; border-radius:6px; white-space:nowrap; max-width:none; transform:translate(-50%, -120%); display:none; font-variant-numeric:tabular-nums; }
+  .mtabs { display:grid; grid-template-columns:repeat(3, 1fr); gap:4px; background:var(--chip); border-radius:10px; padding:3px; margin-bottom:8px; }
+  .mtabs button { border:0; background:none; color:var(--mute); padding:8px 4px; border-radius:8px; font:700 13px inherit; cursor:pointer; line-height:1.2; } .mtabs button small { display:block; font:500 10.5px inherit; opacity:.8; margin-top:1px; }
+  .mtabs button.on { background:var(--card); color:var(--ink); box-shadow:var(--shadow); }
+  .subtabs { display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; padding:2px 0 4px; margin-bottom:10px; -webkit-overflow-scrolling:touch; } .subtabs::-webkit-scrollbar { display:none; }
+  .subtabs button { flex:0 0 auto; border:1px solid var(--line); background:var(--card); color:var(--mute); border-radius:999px; padding:6px 12px; font:600 12.5px inherit; cursor:pointer; white-space:nowrap; } .subtabs button.on { background:var(--acc); color:#fff; border-color:var(--acc); }
+  @media (min-width: 700px) { .subtabs { flex-wrap:wrap; overflow:visible; } }
   .seg { display:inline-flex; background:var(--chip); border-radius:8px; padding:2px; }
   .seg button { border:0; background:none; color:var(--mute); padding:4px 9px; border-radius:6px; font:600 11.5px inherit; cursor:pointer; } .seg button.on { background:var(--card); color:var(--ink); box-shadow:var(--shadow); }
   .bar { height:6px; background:var(--chip); border-radius:3px; overflow:hidden; } .bar i { display:block; height:100%; border-radius:3px; }
@@ -1382,12 +1388,20 @@ function sortRows(id, rows, cols, def) {
 }
 const sth = (id, so, k, l, c = '') => `<th data-ls="${id}|${k}" class="${c} ${so.k === k ? 's' + (so.asc ? ' asc' : '') : ''}">${l}</th>`;
 const live = s => { const x = price(s, universe().get(s)); return { ...x, c: chg(x.ltp, x.cp) }; };
+// Lists regrouped (PARESH 10 Dec: "split list tab into 2-3 master tabs"): 3 master tabs, each with its own row of lists; the last list opened in each tab is remembered
+const LGROUPS = [
+  { id: 'mine', label: '📌 Mine & daily', sub: 'what I hold and watch', tabs: [['daily', '💪 Daily'], ['stocks', '🧭 All my stocks'], ['watch', '★ Watch'], ['all', '🌐 All ~900'], ['rate', '📊 Ratings']] },
+  { id: 'qual', label: '💎 Quality & growth', sub: 'businesses to own', tabs: [['multi', '🚀 Multibagger ideas'], ['strong', '💎 Strong'], ['growth', '🌱 Growth'], ['brands', '🛒 Everyday brands'], ['smart', '🧠 Superstars'], ['qual', '⭐ Quality', 'x']] },
+  { id: 'ideas', label: '💡 Ideas & setups', sub: 'trades and themes', tabs: [['themes', '🔥 Themes'], ['tight', '🎯 Tight'], ['nitin', '🏹 Nitin 9'], ['verdict', '⚖️ Verdicts'], ['epspe', '📈 EPS↑ P/E↓'], ['setups', '📐 Setups'], ['top', '🎯 Top 150', 'x'], ['ipo', '🆕 IPOs', 'x']] }];
 function renderLists() {
-  const seg = [['daily', '💪 Daily'], ['brands', '🛒 Everyday brands'], ['stocks', '🧭 Stocks'], ['themes', '🔥 Themes'], ['strong', '💎 Strong'], ['growth', '🌱 Growth'], ['rate', '📊 Ratings'], ['tight', '🎯 Tight'], ['nitin', '🏹 Nitin 9'], ['verdict', '⚖️ Verdicts'], ['epspe', '📈 EPS↑ P/E↓'], ['setups', '📐 Setups'], ['all', '🌐 All ~900'], ['watch', '★ Watch'], ['smart', '🧠 Superstars'], ['qual', '⭐ Quality', 'x'], ['top', '🎯 Top 150', 'x'], ['ipo', '🆕 IPOs', 'x']].map(([k, l, c]) => `<button data-lsel="${k}" class="${listSel === k ? 'on' : ''} ${c || ''}">${l}</button>`).join('');
+  const grp = LGROUPS.find(g => g.tabs.some(t => t[0] === listSel)) || LGROUPS[0];
+  const seg = `<div class="mtabs">${LGROUPS.map(g => `<button data-lgrp="${g.id}" class="${g === grp ? 'on' : ''}">${g.label}<small>${g.sub}</small></button>`).join('')}</div>
+    <div class="subtabs">${grp.tabs.map(([k, l, c]) => `<button data-lsel="${k}" class="${listSel === k ? 'on' : ''} ${c || ''}">${l}</button>`).join('')}</div>`;
   let body = '';
-  if (listSel === 'watch') { $('v-lists').innerHTML = `<div class="seg" style="margin-bottom:12px">${seg}</div><div id="v-watch"></div>`; renderWatch(); bindLists(); return; }
-  if (listSel === 'setups') { $('v-lists').innerHTML = `<div class="seg" style="margin-bottom:12px">${seg}</div><div id="v-setups2"></div>`; renderSetups(); bindLists(); return; }
+  if (listSel === 'watch') { $('v-lists').innerHTML = `${seg}<div id="v-watch"></div>`; renderWatch(); bindLists(); return; }
+  if (listSel === 'setups') { $('v-lists').innerHTML = `${seg}<div id="v-setups2"></div>`; renderSetups(); bindLists(); return; }
   if (listSel === 'daily') body = dailyHtml();
+  else if (listSel === 'multi') body = multiHtml();
   else if (listSel === 'brands') body = brandsHtml();
   else if (listSel === 'stocks') body = stocksHtml();
   else if (listSel === 'growth') body = growthHtml();
@@ -1445,12 +1459,15 @@ function renderLists() {
             <td class="hide-s">${num(r.from_high_pct) == null ? '–' : pc(+r.from_high_pct)}</td><td class="hide-s x">${num(r.cr_day) == null ? '–' : (+r.cr_day).toFixed(1)}</td><td style="font-size:12px">${esc(r.signal || '')}</td></tr>`; }).join('')}</tbody></table></div>
         <p class="hint">Watch only: these are not in MID 10 yet because the momentum rule needs about a year of prices. 🚀 = at its highest since listing (IPO-base breakout), 📈 = above its first-10-day high, 🔻 = below issue price. Prices live for NSE listings.</p></div>`; }
   }
-  $('v-lists').innerHTML = `<div class="seg" style="margin-bottom:12px">${seg}</div>${body}`; bindLists();
+  $('v-lists').innerHTML = `${seg}${body}`; bindLists();
 }
 function bindLists() {
   const el = $('v-lists');
   bindNew(el);
-  el.querySelectorAll('[data-lsel]').forEach(b => b.onclick = () => { listSel = b.dataset.lsel; LS.set('listSel2', listSel); render(); });
+  el.querySelectorAll('[data-lsel]').forEach(b => b.onclick = () => { listSel = b.dataset.lsel; LS.set('listSel2', listSel); const g = LGROUPS.find(g => g.tabs.some(t => t[0] === listSel)); if (g) LS.set('lgrp_' + g.id, listSel); render(); });
+  el.querySelectorAll('[data-lgrp]').forEach(b => b.onclick = () => { const g = LGROUPS.find(g => g.id === b.dataset.lgrp), last = LS.get('lgrp_' + g.id, g.tabs[0][0]); listSel = g.tabs.some(t => t[0] === last) ? last : g.tabs[0][0]; LS.set('listSel2', listSel); render(); });
+  el.querySelectorAll('[data-mbf]').forEach(b => b.onclick = () => { mbFilt = b.dataset.mbf; LS.set('mbFilt', mbFilt); render(); });
+  const sb = el.querySelector('.subtabs'), st = sb && sb.querySelector('button.on'); if (st && sb.scrollWidth > sb.clientWidth) sb.scrollLeft = st.offsetLeft - sb.clientWidth / 2 + st.offsetWidth / 2;
   el.querySelectorAll('[data-stf]').forEach(b => b.onclick = () => { stFilt = b.dataset.stf; LS.set('stFilt', stFilt); render(); });
   el.querySelectorAll('[data-thf]').forEach(b => b.onclick = () => { thFilt = b.dataset.thf; LS.set('thFilt', thFilt); render(); });
   el.querySelectorAll('[data-gf]').forEach(b => b.onclick = () => { gFilt = b.dataset.gf; LS.set('gFilt', gFilt); render(); });
@@ -1774,6 +1791,67 @@ function brandsHtml() {
     ${rows.map(o => { const x = live(o.sym); return `<tr data-s="${o.sym}"><td>${o.rank ?? '–'}</td><td style="text-align:left;min-width:170px;max-width:300px;white-space:normal"><span class="symb">${o.sym}</span>${lk(o.sym)}<div style="font-size:12px;line-height:1.3;margin-top:2px">${esc(o.br)}${o.auto ? ` <span class="pill p-blue" style="font-size:9.5px" title="Found by the evening run's new-brand check">🆕 auto${o.found ? ' ' + esc(o.found.slice(5)) : ''}</span>` : ''}</div>${o.src.length ? `<div style="line-height:1.2">${o.src.slice(0, 4).map(t => `<span style="display:inline-block;margin:2px 3px 0 0;padding:0 6px;border-radius:7px;font-size:10px;line-height:16px;border:1px solid ${DKC[t[1]]};color:${DKC[t[1]]}">${esc(t[0])}</span>`).join('')}</div>` : ''}</td>
       <td>${sbar(o)}</td><td class="hide-s">${f2(x.lv || o.close)}<small>${pc(x.c)}</small></td><td>${o.rs == null ? '–' : o.rs.toFixed(0)}</td><td class="hide-s">${o.str == null ? '–' : dots(o.tr)}</td><td class="hide-s">${o.hi == null ? '–' : o.hi >= -0.5 ? '<span class="up">at high</span>' : pc(o.hi)}</td>${heatTd(o.r30, 20, 'hide-s')}${heatTd(o.r100, 40, 'hide-s x')}<td class="hide-s mute x" style="font-size:12px">${esc(o.cat)}</td></tr>`; }).join('') || '<tr><td colspan="10" class="mute">No companies here.</td></tr>'}</tbody></table></div>
     <p class="hint">Listed companies behind brands an ordinary person sees or uses every day: food, soap and toothpaste, paint, fans, clothes, shoes, jewellery, cars and bikes, petrol pumps, phones, food delivery, banks and more. Ranked by the same <b>Strength 0–100</b> as 💪 Daily (from last evening's close): RS rating (half the score) + trend ●●●● + nearness to the 52-week high + the 1-month move. Green 75+, amber 50–74, red below 50. Coloured tags show when a company is also on one of your daily lists. "n/a" = a smaller company outside the ~900 stocks the evening run scores. <b>Updates itself</b>: every evening the engine checks new NSE listings (IPOs) and consumer-sector stocks with Gemini and adds any everyday brand it finds (🆕 auto tag, with the date), so new names like LG Electronics India come in by themselves. A familiar brand is not a reason to buy: our tests found strong businesses alone did not beat MID 10. Info only.</p></div>`;
+}
+// ───── 🚀 Multibagger ideas (PARESH 10 Dec: "another for potential multibagger"): small/mid companies with the classic multibagger traits, strongest first. Built in the app from the evening run's files, so it updates itself every night. Untested, info only ─────
+let mbFilt = LS.get('mbFilt', 'cand');
+const MB_TESTS = [   // [key, short label, explanation, test(row, g)] ; g = number getter
+  ['size', 'Small/mid', 'Market value ₹300–25,000 Cr (room to grow many times)', g => g('mcap') != null && g('mcap') >= 300 && g('mcap') <= 25000],
+  ['sales', 'Sales growing', 'Sales up 15%+/yr over 3 years, or the latest quarter up 20%+', g => (g('sg3') ?? -99) >= 15 || (g('qs_g') ?? -99) >= 20],
+  ['eps', 'Profit jumping', 'TTM EPS up 25%+ and the latest quarter profit higher than a year ago', g => (g('eps_g') ?? -99) >= 25 && (g('qp_g') ?? -99) > 0],
+  ['pg3', '3-yr profit', 'Profit up 20%+/yr over 3 years', g => (g('pg3') ?? -99) >= 20],
+  ['roce', 'High ROCE', 'ROCE 18%+ (latest or 3-yr average)', g => Math.max(g('roce') ?? -99, g('roce3') ?? -99) >= 18],
+  ['debt', 'Low debt', 'Debt/equity 0.5 or less', g => g('de') != null && g('de') <= 0.5],
+  ['cash', 'Real cash', 'Operating cash flow at least 60% of profit', g => (g('cfo_np') ?? -99) >= 0.6],
+  ['prom', 'Promoter in', 'Promoter holds 35%+ and did not cut 1+ point last quarter', g => (g('prom') ?? 0) >= 35 && (g('prom_chg') ?? 0) > -1],
+  ['peg', 'Fair price', 'P/E no more than 2× the EPS growth (PEG ≤ 2)', g => g('pe') > 0 && g('eps_g') > 0 && g('pe') / g('eps_g') <= 2],
+  ['trend', 'Uptrend', 'Price above its 200-day average', g => (g('vs200') ?? -1) > 0]];
+function multiRows() {
+  const F = new Map();
+  (listRows('growth_list.csv') || []).forEach(r => F.set(r.symbol, { ...r }));
+  (listRows('fund_app.csv') || []).forEach(r => F.set(r.symbol, { ...(F.get(r.symbol) || {}), ...Object.fromEntries(Object.entries(r).filter(([, v]) => v !== '' && v != null)) }));
+  const GU = new Map((listRows('guidance.csv') || []).map(r => [r.symbol, r])), STR = new Map((listRows('strong_list.csv') || []).map(r => [r.symbol, r.status]));
+  const GR = new Set((listRows('growth_list.csv') || []).map(r => r.symbol)), daily = new Map(dailyRows().map(o => [o.sym, o.src]));
+  const out = [];
+  for (const [sym, r] of F) {
+    const b = boardOf(sym) || {}, g = k => num(r[k] !== undefined && r[k] !== '' ? r[k] : b[k]);
+    const cr = num(b.cr_day ?? r.cr_day);
+    if (cr != null && cr < 1) continue;   // skip stocks trading under ₹1 Cr a day (hard to buy and sell)
+    const pass = MB_TESTS.map(t => !!t[3](g)), n = pass.filter(Boolean).length, P = k => pass[MB_TESTS.findIndex(t => t[0] === k)];
+    const core = P('size') && P('sales') && P('eps');
+    const status = core && P('trend') && n >= 8 ? 'cand' : P('size') && (P('sales') || P('eps')) && n >= 8 ? 'near' : '';
+    if (!status) continue;
+    const gu = GU.get(sym), st = STR.get(sym), tags = [];
+    if (GR.has(sym)) tags.push(['🌱 Growth', 'var(--up)']);
+    if (st === 'STRONG') tags.push(['💎 Strong', 'var(--acc)']); else if (st === 'UNDER') tags.push(['💤 strong, lagging', 'var(--mute)']);
+    if (r.excel === '1') tags.push(['🏆 Excellent', 'var(--up)']);
+    if (gu && gu.tone) tags.push(['🎙 ' + gu.tone, /pos/i.test(gu.tone) ? 'var(--up)' : /neg|caut/i.test(gu.tone) ? 'var(--dn)' : 'var(--mute)']);
+    (daily.get(sym) || []).slice(0, 2).forEach(t => tags.push([t[0], DKC[t[1]]]));
+    out.push({ sym, status, n, pass, fails: MB_TESTS.filter((t, i) => !pass[i]).map(t => t[1]), mcap: g('mcap'), sg3: g('sg3'), qs: g('qs_g'), eps: g('eps_g'), roce: Math.max(g('roce') ?? -99, g('roce3') ?? -99), pe: g('pe'), tags, guPos: !!(gu && /pos/i.test(gu.tone || '')), mine: daily.has(sym), about: r.about || '', ...strengthOf(sym) });
+  }
+  return out;
+}
+function multiHtml() {
+  if (!listRows('fund_app.csv') && !listRows('growth_list.csv')) return '<div class="card empty">The multibagger list is built from the evening run\'s files; it appears after the next run.</div>';
+  const A = multiRows();
+  const F = { cand: o => o.status === 'cand', near: o => o.status === 'near', str: o => o.status === 'cand' && o.str != null && o.str >= 75, small: o => o.status === 'cand' && o.mcap < 5000, gu: o => o.guPos, mine: o => o.mine };
+  const L = { cand: '🚀 Candidates', near: '🔭 Nearly there', str: '💪 Strength 75+', small: 'Small (< ₹5,000 Cr)', gu: '🎙 Positive guidance', mine: 'Also on my daily lists' };
+  const ranked = A.slice().sort((a, b) => (b.status === 'cand') - (a.status === 'cand') || (b.str ?? -1) - (a.str ?? -1)); ranked.forEach((o, i) => o.rank = i + 1);
+  const cols = { rk: o => o.rank, sym: o => o.sym, str: o => o.str, n: o => o.n, mc: o => o.mcap, sg: o => o.sg3, eps: o => o.eps, roce: o => o.roce, pe: o => o.pe, rs: o => o.rs, hi: o => o.hi, ltp: o => live(o.sym).lv };
+  const { so, rows } = sortRows('mb', A.filter(F[mbFilt] || F.cand), cols, { k: 'rk', asc: true });
+  const sbar = o => o.str == null ? '<span class="mute" title="Not in the ~900-stock evening board">n/a</span>' : `<b style="display:inline-block;min-width:32px;padding:1px 5px;border-radius:8px;background:color-mix(in srgb, var(${o.str >= 75 ? '--up' : o.str >= 50 ? '--warn' : '--dn'}) 20%, transparent)" title="RS ${o.parts[0].toFixed(0)}/50 · trend ${o.parts[1]}/20 · near high ${o.parts[2].toFixed(0)}/20 · 1M ${o.parts[3].toFixed(0)}/10">${o.str.toFixed(0)}</b>`;
+  const ticks = o => `<span style="letter-spacing:.5px;font-size:10px" title="${MB_TESTS.map((t, i) => (o.pass[i] ? '✓ ' : '✗ ') + t[1]).join('\n')}">${o.pass.map(p => p ? '<span class="up">●</span>' : '<span class="dn">○</span>').join('')}</span>`;
+  const cr = v => v == null ? '–' : v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 1) + 'k' : v.toFixed(0);
+  const p0 = v => v == null || v < -98 ? '<span class="mute">–</span>' : `<span class="${v >= 0 ? 'up' : 'dn'}">${v.toFixed(0)}%</span>`;
+  return `<div class="card"><h3>🚀 Multibagger ideas, strongest first <span class="r mute">${A.filter(F.cand).length} candidates · ${A.filter(F.near).length} nearly there · ${((listRows('universe_board.csv') || [])[0] || {}).date || ''}</span></h3>
+    <div class="chips">${Object.keys(F).map(k => `<button data-mbf="${k}" class="${mbFilt === k ? 'on' : ''}">${L[k]} ${A.filter(F[k]).length}</button>`).join('')}</div>
+    <p class="hint" style="margin:0 0 8px"><b>Untested idea list.</b> Small and mid companies that show the classic multibagger traits today: fast-growing sales and profit, high returns on capital, little debt, real cash, promoters holding on, a fair price for the growth and an uptrend. Strongest first by the same <b>Strength</b> as 💪 Daily; ● passed, ○ missed. Not a buy list.</p>
+    <div class="wrap"><table><thead><tr>${sth('mb', so, 'rk', '#')}${sth('mb', so, 'sym', 'Company · tests · tags')}${sth('mb', so, 'str', 'Strength')}${sth('mb', so, 'n', 'Tests')}${sth('mb', so, 'mc', 'Mcap ₹Cr', 'hide-s')}${sth('mb', so, 'sg', 'Sales 3y', 'hide-s')}${sth('mb', so, 'eps', 'EPS TTM', 'hide-s')}${sth('mb', so, 'roce', 'ROCE', 'hide-s')}${sth('mb', so, 'pe', 'P/E', 'hide-s x')}${sth('mb', so, 'rs', 'RS', 'hide-s x')}${sth('mb', so, 'hi', 'From high', 'hide-s x')}${sth('mb', so, 'ltp', 'Price', 'hide-s x')}</tr></thead><tbody>
+    ${rows.map(o => { const x = live(o.sym); return `<tr data-s="${o.sym}"><td>${o.rank}</td><td style="text-align:left;min-width:170px;max-width:300px;white-space:normal"><span class="symb">${o.sym}</span>${lk(o.sym)}${o.status === 'near' ? ' <span class="mute" style="font-size:11px">🔭 near</span>' : ''}
+      <div style="font-size:11.5px;line-height:1.3;margin-top:2px">${ticks(o)}${o.fails.length ? ` <span class="mute">misses: ${esc(o.fails.join(', '))}</span>` : ' <span class="up">all 10</span>'}</div>
+      <div class="show-s mute" style="font-size:11.5px">₹${cr(o.mcap)} Cr · sales 3y ${o.sg3 == null ? '–' : o.sg3.toFixed(0) + '%'} · EPS ${o.eps == null ? '–' : o.eps.toFixed(0) + '%'} · ROCE ${o.roce < -98 ? '–' : o.roce.toFixed(0) + '%'}</div>
+      ${o.tags.length ? `<div style="line-height:1.2">${o.tags.slice(0, 5).map(t => `<span style="display:inline-block;margin:2px 3px 0 0;padding:0 6px;border-radius:7px;font-size:10px;line-height:16px;border:1px solid ${t[1]};color:${t[1]}">${esc(t[0])}</span>`).join('')}</div>` : ''}</td>
+      <td>${sbar(o)}</td><td><b>${o.n}</b><span class="mute">/10</span></td><td class="hide-s">${cr(o.mcap)}</td><td class="hide-s">${p0(o.sg3)}</td><td class="hide-s">${p0(o.eps)}</td><td class="hide-s">${o.roce < -98 ? '–' : o.roce.toFixed(0) + '%'}</td><td class="hide-s x">${o.pe == null ? '–' : o.pe.toFixed(0)}</td><td class="hide-s x">${o.rs == null ? '–' : o.rs.toFixed(0)}</td><td class="hide-s x">${o.hi == null ? '–' : o.hi >= -0.5 ? '<span class="up">at high</span>' : pc(o.hi)}</td><td class="hide-s x">${f2(x.lv || o.close)}<small>${pc(x.c)}</small></td></tr>`; }).join('') || '<tr><td colspan="12" class="mute">No companies here today.</td></tr>'}</tbody></table></div>
+    <p class="hint"><b>The 10 tests</b>: ${MB_TESTS.map((t, i) => `${i + 1}. <b>${t[1]}</b>: ${t[2]}`).join(' · ')}. <b>🚀 Candidate</b> = small/mid + sales growing + profit jumping + uptrend, and 8 or more of the 10. <b>🔭 Nearly there</b> = small/mid, growing, 8 of 10 (often below the 200-day average or one number short). Stocks trading under ₹1 Cr a day are left out. Tags: 🌱 on the Growth list, 💎 strong business, 🏆 excellent business, 🎙 tone of the last earnings call, and your own daily lists. <b>Updates itself</b> every evening from the engine's files (Screener numbers + prices for ~900 stocks and all NSE fast growers), no manual step. <b>Be careful</b>: this list has not been backtested, and our earlier tests of strict quality lists (💎 Strong, 🏆 Excellent, Quality 10) did worse than MID 10 and GROWTH 10. Only a few stocks on any such list become real multibaggers. Use it to find companies to study; MID 10 and GROWTH 10 are unchanged. Info only.</p></div>`;
 }
 // ───── 💎 Strong shares: pass all 8 strict business + trend tests (strong_list.py → state/strong_list.csv), Gemini why/risk notes for the top 15 ─────
 let stFilt = LS.get('stFilt', 'best');
@@ -2597,7 +2675,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.18 · 10 Dec';
+const APPV = 'v12.19 · 10 Dec';
 function freshHtml() {
   const t = ist(), hm = ms => new Date(ms + 5.5 * 3600e3).toISOString().slice(11, 16);
   let pr;
