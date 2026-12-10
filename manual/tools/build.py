@@ -23,7 +23,9 @@ used = set()
 
 def jpg(src, name, width, max_ratio):
     """Crop to at most max_ratio (height/width), resize, save as JPEG in img/. Returns the relative path or None."""
-    if not os.path.exists(src):
+    if not os.path.exists(src):     # no new screenshot: keep the picture already in img/ (lets one screen be re-shot alone)
+        if os.path.exists(os.path.join(IMG, name + '.jpg')):
+            used.add(name + '.jpg'); return 'img/' + name + '.jpg'
         return None
     im = Image.open(src).convert('RGB')
     w, h = im.size

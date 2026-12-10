@@ -234,6 +234,7 @@ Never paste these anywhere else and never send them in chat. **Allow notificatio
 5. **FII / DII cash:** the last 8 days of foreign and domestic institution buying (+) and selling (−) in ₹ Cr, from NSE.
 6. **Market regime gauge:** % of stocks above their 200-day average and what MID 10's rule is right now (100% stocks / 50% gold / all gold).
 7. **One card per portfolio:** value, today's move, since start vs NIFTY 500, and how many stocks are HOLD / WATCH / SELL.
+   This includes the paper-only ones (MID+SMALL 20, GROWTH 20, **QUALITY 10**, MOMENTUM 20, NITIN 9). Tap a card to open it on the Paper tab.
 
 **What to do:** if the verdict line says all HOLD and the crash check is calm, nothing. If it names a SELL or 🚨, open Paper → ✅ My real portfolio.
 
@@ -290,9 +291,12 @@ MID 10 B shows "Not bought yet" until its first list (made 15 Dec, bought at the
 |---|---|---|
 | GROWTH 20 | GROWTH 10 with 20 stocks (kept while in the top 40) | You chose 50/50 MID 10 / GROWTH 10 |
 | MID+SMALL 20 | Calm Trend, size rank 101–500, 20 stocks | The earlier candidate; MID 10 tested better |
+| QUALITY 10 | Mid + small caps (size rank 101–500, ≥ ₹10 Cr/day), top 10 ranked 60% by momentum + 40% by business quality (ROCE, or ROE for banks; low debt; 3-year profit and sales growth). Kept while in the top 20, re-ranked on the 1st of each month, half cash when NIFTY is below its 200-day average. No daily exit line. Started 26 Nov with ₹10 lakh | Tested 21.5%/yr (worst fall −25%) vs MID 10's ~26%: it mostly lowers risk, not raises returns |
 | MOMENTUM 20 | The original Calm Trend rule, all stocks ≥ ₹10 Cr/day, NIFTY-below-200-day = half cash | The first system (Nov); kept as a reference |
 | NITIN 9 | A swing-trading book in Nitin R's style (max 9 stocks) | Lost money in its final 2024–now test |
 | ⭐ My list | Your own paper trades (from My money → My paper list) | Yours |
+
+{{shot:paper_q10|QUALITY 10: momentum + quality blend, held until the monthly review (no exit line), vs NIFTY 500}}
 
 {{shot:paper_nitin9|NITIN 9: the swing paper book}}
 
