@@ -1360,7 +1360,7 @@ function themesMini() {   // Heatmap: the top improving groups at a glance
     ${R.map(g => `<div style="padding:7px 0;border-top:1px solid var(--line)"><b>${esc(g.g)}</b> <span class="mute">#${g.rank5 ?? '–'}→#${g.rank}</span> <span class="up">▲${g.chg ?? 0}</span> <span class="pill ${g.steam === 'Holding' ? 'p-hold' : 'p-below'}" style="font-size:9.5px">${g.steam}</span>
       <div style="font-size:12px;margin-top:3px">${g.stocks.slice(0, 5).map(x => `<span class="symb" data-s="${esc(x.s)}" style="cursor:pointer">${esc(x.s)}</span><small class="mute"> ${x.rs}</small>`).join(' · ')}</div></div>`).join('')}</div>`;
 }
-async function loadLists(force) { loadRisk(force); loadSmart(force); loadThemes(force); await Promise.all(['fund_app.csv', 'universe_board.csv', 'quality_app.csv', 'quality_list.csv', 'watch150.csv', 'ipo_tracker.csv', 'patterns.csv', 'crash_auto.csv', 'alerts_log.csv', 'stock_checks.csv', 'bse_only_top.csv', 'growth_list.csv', 'guidance.csv', 'strong_list.csv', 'verdicts.csv', 'tight_setups.csv', 'nitin_setups.csv', 'eps_pe.csv', 'stock_groups.csv', 'industry_ranks.csv', 'badges.csv'].map(n => loadCsv(n, force)).concat([loadNew(force)],
+async function loadLists(force) { loadRisk(force); loadSmart(force); loadThemes(force); await Promise.all(['fund_app.csv', 'universe_board.csv', 'quality_app.csv', 'quality_list.csv', 'watch150.csv', 'ipo_tracker.csv', 'patterns.csv', 'crash_auto.csv', 'alerts_log.csv', 'stock_checks.csv', 'bse_only_top.csv', 'growth_list.csv', 'guidance.csv', 'strong_list.csv', 'everyday_brands.csv', 'verdicts.csv', 'tight_setups.csv', 'nitin_setups.csv', 'eps_pe.csv', 'stock_groups.csv', 'industry_ranks.csv', 'badges.csv'].map(n => loadCsv(n, force)).concat([loadNew(force)],
   [loadCsv('market_monitor.csv', force, 'state/', 70)], ['paper_nav_mid10.csv', 'paper_nav_mid10b.csv', 'paper_nav.csv', 'paper_nav_mid.csv', 'paper_nav_midsmall.csv', 'paper_nav_q10.csv'].map(n => loadCsv(n, force, '', 400)))); resolveKeys(); }
 const listRows = n => (LISTS[n] || {}).rows || null;
 let keysTried = false;
@@ -1568,7 +1568,7 @@ function dailyHtml() {
 }
 
 // ───── 🛒 Everyday brands (PARESH 10 Dec: "the items a general person sees every day"): listed NSE companies behind household brands, strongest first, info only ─────
-const BRANDS = `Food & drinks|NESTLEIND|Maggi, Nescafé, KitKat, Munch
+const BRANDS0 = `Food & drinks|NESTLEIND|Maggi, Nescafé, KitKat, Munch
 Food & drinks|BRITANNIA|Good Day, Marie Gold, 50-50, Tiger
 Food & drinks|TATACONSUM|Tata Tea, Tata Salt, Tetley, Himalayan, Ching's
 Food & drinks|HINDUNILVR|Surf Excel, Lux, Dove, Lipton, Kissan, Horlicks
@@ -1704,16 +1704,66 @@ Building|SHREECEM|Shree cement, Bangur
 Building|ASTRAL|Astral pipes
 Building|SUPREMEIND|Supreme pipes, furniture
 Building|CENTURYPLY|CenturyPly
-Building|GREENPLY|Greenply`.split('\n').map(l => { const [cat, sym, br] = l.split('|'); return { cat, sym, br }; });
+Building|GREENPLY|Greenply
+Home & paint|LGEINDIA|LG TVs, fridges, washing machines, ACs
+Home & paint|IFBIND|IFB washing machines, microwaves
+Home & paint|CELLO|Cello bottles, pens, Kleeno
+Home & paint|FINCABLES|Finolex wires, cables
+Home & paint|FINPIPE|Finolex pipes
+Home & paint|SYMPHONY|Symphony air coolers
+Home & paint|EUREKAFORB|Aquaguard, Eureka Forbes vacuum cleaners
+Home & paint|ORIENTELEC|Orient fans, lights
+Home & paint|STOVEKRAFT|Pigeon cookware, Gilma
+Home & paint|EVEREADY|Eveready batteries, torches
+Home & paint|SOMANYCERA|Somany tiles
+Clothes, shoes, jewellery|LENSKART|Lenskart spectacles, John Jacobs
+Clothes, shoes, jewellery|MANYAVAR|Manyavar, Mohey wedding wear
+Clothes, shoes, jewellery|ARVINDFASN|U.S. Polo Assn., Arrow, Flying Machine
+Clothes, shoes, jewellery|VIPIND|VIP, Skybags, Carlton bags
+Clothes, shoes, jewellery|SAFARI|Safari suitcases, Genius, Genie
+Clothes, shoes, jewellery|GOCOLORS|Go Colors leggings
+Clothes, shoes, jewellery|SHOPERSTOP|Shoppers Stop
+Shopping & online|MEESHO|Meesho shopping app
+Shopping & online|URBANCO|Urban Company home services
+Shopping & online|PWL|Physics Wallah classes
+Shopping & online|DOMS|DOMS pencils, crayons
+Shopping & online|SPENCERS|Spencer's supermarkets
+Shopping & online|IXIGO|ixigo train, bus and flight app
+Shopping & online|YATRA|Yatra travel bookings
+Shopping & online|NAVNETEDUL|Navneet school books, Youva notebooks
+Shopping & online|PINELABS|Pine Labs card machines at shops
+Phone, TV, travel|NETWORK18|CNBC-TV18, News18, Moneycontrol
+Phone, TV, travel|WONDERLA|Wonderla amusement parks
+Phone, TV, travel|CHALET|Marriott/Westin hotels (Chalet)
+Phone, TV, travel|MHRIL|Club Mahindra holidays
+Cars & bikes|ATHERENERG|Ather electric scooters
+Food & drinks|DIAMONDYD|Yellow Diamond chips, Rings
+Money|INDUSINDBK|IndusInd Bank
+Money|IDFCFIRSTB|IDFC First Bank
+Money|BANKBARODA|Bank of Baroda
+Money|CANBK|Canara Bank
+Money|YESBANK|Yes Bank
+Money|JIOFIN|Jio Finance, JioBlackRock
+Money|BAJAJFINSV|Bajaj Finserv, Bajaj Allianz insurance
+Money|SBILIFE|SBI Life insurance
+Money|TATACAP|Tata Capital loans
+Money|GROWW|Groww investing app
+Money|BAJAJHFL|Bajaj Housing Finance home loans
+Health|CIPLA|Cipla medicines, Nicotex
+Health|SUNPHARMA|Sun Pharma medicines, Revital
+Health|MANKIND|Manforce, Prega News, Gas-O-Fast
+Health|DRREDDY|Dr. Reddy's medicines
+Health|ZYDUSLIFE|Zydus medicines`.split('\n').map(l => { const [cat, sym, br] = l.split('|'); return { cat, sym, br }; });
 let ebFilt = LS.get('ebFilt', 'all');
+const brandList = () => { const R = listRows('everyday_brands.csv'); return R && R.length ? R.map(r => ({ cat: r.cat, sym: r.symbol, br: r.brands, auto: r.src === 'auto', found: r.found })) : BRANDS0; };
 function brandsHtml() {
   if (!listRows('universe_board.csv')) return '<div class="card empty">Strength scores come with the evening run; they appear after the next run.</div>';
   const daily = new Map(dailyRows().map(o => [o.sym, o.src]));
-  const A = BRANDS.map(x => ({ ...x, ...strengthOf(x.sym), src: daily.get(x.sym) || [] }));
+  const BRANDS = brandList(), A = BRANDS.map(x => ({ ...x, ...strengthOf(x.sym), src: daily.get(x.sym) || [] }));
   const ranked = A.filter(o => o.str != null).sort((a, b) => b.str - a.str); ranked.forEach((o, i) => o.rank = i + 1);
-  const cats = [...new Set(BRANDS.map(x => x.cat))], F = { all: () => true, top: o => o.str != null && o.str >= 75, mine: o => o.src.length > 0 };
+  const cats = [...new Set(BRANDS.map(x => x.cat))], F = { all: () => true, top: o => o.str != null && o.str >= 75, mine: o => o.src.length > 0, auto: o => o.auto };
   cats.forEach(c => F['c:' + c] = o => o.cat === c);
-  const L = k => k === 'all' ? 'All' : k === 'top' ? '💪 Strength 75+' : k === 'mine' ? 'Also on my daily lists' : k.slice(2);
+  const L = k => k === 'all' ? 'All' : k === 'top' ? '💪 Strength 75+' : k === 'mine' ? 'Also on my daily lists' : k === 'auto' ? '🆕 Added automatically' : k.slice(2);
   const cols = { rk: o => o.rank ?? 9999, sym: o => o.sym, str: o => o.str, ltp: o => live(o.sym).lv, rs: o => o.rs, hi: o => o.hi, r30: o => o.r30, r100: o => o.r100, cat: o => o.cat };
   const { so, rows } = sortRows('eb', A.filter(F[ebFilt] || F.all), cols, { k: 'rk', asc: true });
   const sbar = o => o.str == null ? '<span class="mute" title="Not in the ~900-stock evening board">n/a</span>' : `<b style="display:inline-block;min-width:32px;padding:1px 5px;border-radius:8px;background:color-mix(in srgb, var(${o.str >= 75 ? '--up' : o.str >= 50 ? '--warn' : '--dn'}) 20%, transparent)" title="RS ${o.parts[0].toFixed(0)}/50 · trend ${o.parts[1]}/20 · near high ${o.parts[2].toFixed(0)}/20 · 1M ${o.parts[3].toFixed(0)}/10">${o.str.toFixed(0)}</b>`;
@@ -1721,9 +1771,9 @@ function brandsHtml() {
   return `<div class="card"><h3>🛒 Everyday brands, strongest first <span class="r mute">${A.length} companies · ${ranked.length} ranked · ${((listRows('universe_board.csv') || [])[0] || {}).date || ''}</span></h3>
     <div class="chips">${Object.keys(F).map(k => `<button data-ebf="${esc(k)}" class="${ebFilt === k ? 'on' : ''}">${esc(L(k))} ${A.filter(F[k]).length}</button>`).join('')}</div>
     <div class="wrap"><table><thead><tr>${sth('eb', so, 'rk', '#')}${sth('eb', so, 'sym', 'Company · brands you see')}${sth('eb', so, 'str', 'Strength')}${sth('eb', so, 'ltp', 'Price', 'hide-s')}${sth('eb', so, 'rs', 'RS')}<th class="hide-s">Trend</th>${sth('eb', so, 'hi', 'From high', 'hide-s')}${sth('eb', so, 'r30', '1M', 'hide-s')}${sth('eb', so, 'r100', '100D', 'hide-s x')}${sth('eb', so, 'cat', 'Type', 'hide-s x')}</tr></thead><tbody>
-    ${rows.map(o => { const x = live(o.sym); return `<tr data-s="${o.sym}"><td>${o.rank ?? '–'}</td><td style="text-align:left;min-width:170px;max-width:300px;white-space:normal"><span class="symb">${o.sym}</span>${lk(o.sym)}<div style="font-size:12px;line-height:1.3;margin-top:2px">${esc(o.br)}</div>${o.src.length ? `<div style="line-height:1.2">${o.src.slice(0, 4).map(t => `<span style="display:inline-block;margin:2px 3px 0 0;padding:0 6px;border-radius:7px;font-size:10px;line-height:16px;border:1px solid ${DKC[t[1]]};color:${DKC[t[1]]}">${esc(t[0])}</span>`).join('')}</div>` : ''}</td>
+    ${rows.map(o => { const x = live(o.sym); return `<tr data-s="${o.sym}"><td>${o.rank ?? '–'}</td><td style="text-align:left;min-width:170px;max-width:300px;white-space:normal"><span class="symb">${o.sym}</span>${lk(o.sym)}<div style="font-size:12px;line-height:1.3;margin-top:2px">${esc(o.br)}${o.auto ? ` <span class="pill p-blue" style="font-size:9.5px" title="Found by the evening run's new-brand check">🆕 auto${o.found ? ' ' + esc(o.found.slice(5)) : ''}</span>` : ''}</div>${o.src.length ? `<div style="line-height:1.2">${o.src.slice(0, 4).map(t => `<span style="display:inline-block;margin:2px 3px 0 0;padding:0 6px;border-radius:7px;font-size:10px;line-height:16px;border:1px solid ${DKC[t[1]]};color:${DKC[t[1]]}">${esc(t[0])}</span>`).join('')}</div>` : ''}</td>
       <td>${sbar(o)}</td><td class="hide-s">${f2(x.lv || o.close)}<small>${pc(x.c)}</small></td><td>${o.rs == null ? '–' : o.rs.toFixed(0)}</td><td class="hide-s">${o.str == null ? '–' : dots(o.tr)}</td><td class="hide-s">${o.hi == null ? '–' : o.hi >= -0.5 ? '<span class="up">at high</span>' : pc(o.hi)}</td>${heatTd(o.r30, 20, 'hide-s')}${heatTd(o.r100, 40, 'hide-s x')}<td class="hide-s mute x" style="font-size:12px">${esc(o.cat)}</td></tr>`; }).join('') || '<tr><td colspan="10" class="mute">No companies here.</td></tr>'}</tbody></table></div>
-    <p class="hint">Listed companies behind brands an ordinary person sees or uses every day: food, soap and toothpaste, paint, fans, clothes, shoes, jewellery, cars and bikes, petrol pumps, phones, food delivery, banks and more. Ranked by the same <b>Strength 0–100</b> as 💪 Daily (from last evening's close): RS rating (half the score) + trend ●●●● + nearness to the 52-week high + the 1-month move. Green 75+, amber 50–74, red below 50. Coloured tags show when a company is also on one of your daily lists. "n/a" = a smaller company outside the ~900 stocks the evening run scores. A familiar brand is not a reason to buy: our tests found strong businesses alone did not beat MID 10. Info only.</p></div>`;
+    <p class="hint">Listed companies behind brands an ordinary person sees or uses every day: food, soap and toothpaste, paint, fans, clothes, shoes, jewellery, cars and bikes, petrol pumps, phones, food delivery, banks and more. Ranked by the same <b>Strength 0–100</b> as 💪 Daily (from last evening's close): RS rating (half the score) + trend ●●●● + nearness to the 52-week high + the 1-month move. Green 75+, amber 50–74, red below 50. Coloured tags show when a company is also on one of your daily lists. "n/a" = a smaller company outside the ~900 stocks the evening run scores. <b>Updates itself</b>: every evening the engine checks new NSE listings (IPOs) and consumer-sector stocks with Gemini and adds any everyday brand it finds (🆕 auto tag, with the date), so new names like LG Electronics India come in by themselves. A familiar brand is not a reason to buy: our tests found strong businesses alone did not beat MID 10. Info only.</p></div>`;
 }
 // ───── 💎 Strong shares: pass all 8 strict business + trend tests (strong_list.py → state/strong_list.csv), Gemini why/risk notes for the top 15 ─────
 let stFilt = LS.get('stFilt', 'best');
@@ -2547,7 +2597,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.17 · 10 Dec';
+const APPV = 'v12.18 · 10 Dec';
 function freshHtml() {
   const t = ist(), hm = ms => new Date(ms + 5.5 * 3600e3).toISOString().slice(11, 16);
   let pr;
