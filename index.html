@@ -69,6 +69,7 @@
   .kv { display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:14px; }
   .kv .k { font-size:11.5px; color:var(--mute); } .kv .v { font-size:22px; font-weight:720; letter-spacing:-.02em; font-variant-numeric:tabular-nums; } .kv .s { font-size:12.5px; font-variant-numeric:tabular-nums; }
   .hero { font-size:30px; font-weight:760; letter-spacing:-.03em; font-variant-numeric:tabular-nums; }
+  .imp { display:inline-block; margin-left:4px; padding:0 6px; border:1px solid; border-radius:7px; font-size:10.5px; line-height:16px; font-weight:600; white-space:nowrap; vertical-align:1px; }
   .pill { display:inline-block; padding:3px 8px; border-radius:999px; font-size:11px; font-weight:700; letter-spacing:.02em; white-space:nowrap; }
   .p-hold { background:color-mix(in srgb, var(--up) 15%, transparent); color:var(--up); }
   .p-blue { background:color-mix(in srgb, var(--acc) 16%, transparent); color:var(--acc); }
@@ -809,7 +810,7 @@ function renderReal(PF) {
 }
 const COLS = { status: r => RANK[r.st.k] * 1000 + (r.gap ?? 999), sym: r => r.sym, ltp: r => r.lv, today: r => r.today ?? -1e9, pnl: r => r.pnl ?? -1e12, pnlp: r => r.pnlp ?? -1e9, val: r => r.val ?? 0, gap: r => r.gap ?? 1e9 };
 function renderPort(p, x) {
-  const el = $('v-paper'), so = sortBy[p.id] || { k: 'pnlp', asc: false }, key = so.k, asc = so.asc, f = COLS[key] || COLS.pnlp, isN = p.id === 'nitin9', isMid = stx(p.id) || isN, isG = p.id.startsWith('growth');
+  const el = $('v-paper'), so = sortBy[p.id] || { k: 'pnlp', asc: false }, key = so.k === 'pnl' ? 'pnlp' : so.k, asc = so.asc, f = COLS[key] || COLS.pnlp, isN = p.id === 'nitin9', isMid = stx(p.id) || isN, isG = p.id.startsWith('growth');
   const rows = x.rows.slice().sort((a, b) => { const va = f(a), vb = f(b); const c = typeof va === 'string' ? va.localeCompare(vb) : va - vb; return (asc ? c : -c) || a.sym.localeCompare(b.sym); });
   const th = (k, l, c = '') => `<th data-s="${k}" class="${c} ${key === k ? 's' + (asc ? ' asc' : '') : ''}">${l}</th>`;
   const bySec = {}; for (const r of x.rows) if (r.val) bySec[sectorOf(r.sym)] = (bySec[sectorOf(r.sym)] || 0) + r.val;
@@ -826,7 +827,7 @@ function renderPort(p, x) {
     ${pendHtml(p)}
     ${promoHtml(p)}
     <div class="card c12"><h3>Holdings <span class="r mute">tap a row for charts · tap a header to sort</span></h3><div class="wrap"><table><thead><tr>
-      ${th('sym', 'Stock')}${th('ltp', 'Price')}${th('today', 'Today', 'hide-s x')}${th('pnl', 'P&amp;L')}${th('val', 'Value', 'hide-s x')}${isMid ? th('gap', isN ? 'To stop' : 'To exit') : ''}${th('status', 'Status', 'hide-s')}</tr></thead><tbody>
+      ${th('sym', 'Stock')}${th('ltp', 'Price')}${th('today', 'Today', 'hide-s x')}${th('pnlp', 'P&amp;L')}${th('val', 'Value', 'hide-s x')}${isMid ? th('gap', isN ? 'To stop' : 'To exit') : ''}${th('status', 'Status', 'hide-s')}</tr></thead><tbody>
       ${rows.map(r => `<tr data-s="${r.sym}"><td><span class="symb">${r.sym}</span>${lk(r.sym)}<small><span class="show-s pill p-${r.st.k}" style="font-size:9.5px;padding:1px 6px">${r.st.t}</span><span class="hide-s x">${f0(r.units)} @ ${f2(r.entry)} · ${isN && r.r ? `1R ₹${f2(r.r)} · <b>${((r.lv - r.entry) / r.r).toFixed(1)}R</b>${r.added ? ' · ➕' : ''}` : esc(sectorOf(r.sym))}</span></small></td>
         <td>${f2(r.lv)}<small>${pc(r.today)}</small></td>
         <td class="hide-s x">${pc(r.today)}<small>${rs(r.todayRs)}</small></td><td>${rs(r.pnl)}<small>${pc(r.pnlp)}</small></td>
@@ -1036,6 +1037,7 @@ function drawDrawer() {
       return `<div class="card" style="margin-top:14px"><h3>${pp.title} paper position <span class="r"><span class="pill p-${s2.k}">${s2.t}</span></span></h3><div class="kv">
         ${st('Units @ entry', f0(q.units) + ' @ ' + f2(q.entry), '<span class="mute">since ' + (q.since || '–') + '</span>')}${st('P&amp;L', rs(pv), q.entry && x.lv ? pc(100 * (x.lv / q.entry - 1)) : '')}
         ${q.exit ? st('Exit line', f2(q.exit), x.lv ? (100 * (x.lv / q.exit - 1)).toFixed(1) + '% away' : '') : ''}</div>${s2.why ? `<p class="hint">${esc(s2.why)}</p>` : ''}</div>`; }).join('')}
+    ${impCard(sym)}
     ${marksCard(sym)}
     ${verdictCard(sym)}
     ${guidanceHtml(sym)}
@@ -1140,6 +1142,8 @@ function renderMy(PF, bk = book, el = 'v-my') {
   const pap = bk === 'paper', all = myHoldings(false, bk), H = all.filter(h => h.qty > 0), val = H.reduce((s, h) => s + h.val, 0), cost = H.reduce((s, h) => s + h.cost, 0),
         day = H.reduce((s, h) => s + h.todayRs, 0), real = all.reduce((s, h) => s + h.real, 0), u = universe();
   const paperSyms = new Map(); for (const p of ports()) for (const r of p.rows) paperSyms.set(r.sym, [...(paperSyms.get(r.sym) || []), p.title]);
+  // 10 Dec 2026 (PARESH: "when i m clicking on P/L ascending its not happening"): holdings sort by any header; P&L sorts by P&L %
+  const myId = 'my_' + bk, { so: mso, rows: mrows } = sortRows(myId, H, { sym: h => h.sym, qty: h => h.qty, ltp: h => h.lv, today: h => h.today, pnlp: h => h.pnlp, val: h => h.val }, { k: 'val', asc: false });
   const pf = PF.find(p => p.id === mySel) || PF[0], port = ports().find(p => p.id === (pf && pf.id));
   const cap = LS.get('mycap', null) || Math.round(val || 100000);
   let plan = '';
@@ -1166,8 +1170,8 @@ function renderMy(PF, bk = book, el = 'v-my') {
         <div><div class="k">Booked P&amp;L</div><div class="v">${rs(real)}</div></div>
         ${pap ? `<div><div class="k">Same money in NIFTY 500</div><div class="v">${hasB ? rs(bval - cost) : '–'}</div><div class="s">${hasB ? `you ${val >= bval ? '<span class="up">beat</span>' : '<span class="dn">trail</span>'} it by ${pc(100 * (val / bval - 1))}` : ''}</div></div>
           ${PF.filter(p => p.id === 'mid10').map(p => `<div><div class="k">MID 10 paper, since its start</div><div class="v">${pc(p.total)}</div></div>`).join('')}` : `<div><div class="k">Stocks</div><div class="v">${H.length}</div></div>`}</div></div>
-    <div class="card c12"><h3>Holdings <span class="r mute">tap a row for charts</span></h3>${H.length ? `<div class="wrap"><table><thead><tr><th style="text-align:left">Stock</th><th>Qty @ avg</th><th>Price</th><th class="hide-s x">Today</th><th>P&amp;L</th><th class="hide-s">Value</th><th class="hide-s x">Paper</th></tr></thead><tbody>
-      ${H.sort((a, b) => b.val - a.val).map(h => { const pr = ports().flatMap(p => p.rows.filter(r => r.sym === h.sym).map(r => ({ p, r }))), s0 = pr.find(z => z.r.exit), stt = s0 ? status(s0.p.id, s0.r, h) : null;
+    <div class="card c12"><h3>Holdings <span class="r mute">tap a row for charts · tap a header to sort</span></h3>${H.length ? `<div class="wrap"><table><thead><tr>${sth(myId, mso, 'sym', 'Stock')}${sth(myId, mso, 'qty', 'Qty @ avg')}${sth(myId, mso, 'ltp', 'Price')}${sth(myId, mso, 'today', 'Today', 'hide-s x')}${sth(myId, mso, 'pnlp', 'P&amp;L')}${sth(myId, mso, 'val', 'Value', 'hide-s')}<th class="hide-s x">Paper</th></tr></thead><tbody>
+      ${mrows.map(h => { const pr = ports().flatMap(p => p.rows.filter(r => r.sym === h.sym).map(r => ({ p, r }))), s0 = pr.find(z => z.r.exit), stt = s0 ? status(s0.p.id, s0.r, h) : null;
         return `<tr data-s="${h.sym}"><td style="text-align:left"><span class="symb">${h.sym}</span>${lk(h.sym)}<small>${stt ? `<span class="pill p-${stt.k}" style="font-size:9.5px;padding:1px 6px">${stt.t}</span>` : esc(sectorOf(h.sym))}</small></td><td>${f0(h.qty)}<small>@ ${f2(h.avg)}</small></td><td>${f2(h.lv)}<small>${pc(h.today)}</small></td>
         <td class="hide-s x">${pc(h.today)}<small>${rs(h.todayRs)}</small></td><td>${rs(h.pnl)}<small>${pc(h.pnlp)}</small></td><td class="hide-s">₹${f0(h.val)}<small>${val ? (100 * h.val / val).toFixed(1) + '%' : ''}</small></td><td class="hide-s mute x" style="font-size:12px">${(paperSyms.get(h.sym) || ['–']).join(', ')}</td></tr>`; }).join('')}</tbody></table></div>`
       : `<div class="empty">${pap ? 'Pick any stocks below to paper trade them. Leave the price empty to buy at the live price.' : 'Add your Zerodha buys below. They stay on this device only, never in the cloud.'}</div>`}</div>
@@ -1186,6 +1190,7 @@ function renderMy(PF, bk = book, el = 'v-my') {
     ${H.length >= 2 ? (ANAH['my_' + bk] = H.map(h => ({ sym: h.sym, w: val ? 100 * h.val / val : 0 })), anaHtml('my_' + bk, null, val)) : ''}
     ${plan}
   </div>`;
+  $(el).querySelectorAll('th[data-ls]').forEach(h => h.onclick = e => { e.stopPropagation(); const [id, k] = h.dataset.ls.split('|'), cur = lSort[id]; lSort[id] = cur && cur.k === k ? { k, asc: !cur.asc } : { k, asc: k === 'sym' }; LS.set('lSort', lSort); renderMy(PF, bk, el); });
   $('tadd').onclick = async () => {
     const sym = $('tsym').value.trim().toUpperCase(), msg = $('tmsg'), amt = pap ? parseFloat($('tamt').value) : NaN; let qty = parseFloat($('tqty').value); if (!sym || !(qty > 0 || amt > 0)) { msg.textContent = 'Enter a symbol and a quantity' + (pap ? ' or ₹ amount.' : '.'); return; }
     let key = u.get(sym); if (!key) { msg.textContent = 'Looking up ' + sym + '…'; key = await masterKey(sym); }
@@ -1366,8 +1371,8 @@ function themesMini() {   // Heatmap: the top improving groups at a glance
     ${R.map(g => `<div style="padding:7px 0;border-top:1px solid var(--line)"><b>${esc(g.g)}</b> <span class="mute">#${g.rank5 ?? '–'}→#${g.rank}</span> <span class="up">▲${g.chg ?? 0}</span> <span class="pill ${g.steam === 'Holding' ? 'p-hold' : 'p-below'}" style="font-size:9.5px">${g.steam}</span>
       <div style="font-size:12px;margin-top:3px">${g.stocks.slice(0, 5).map(x => `<span class="symb" data-s="${esc(x.s)}" style="cursor:pointer">${esc(x.s)}</span><small class="mute"> ${x.rs}</small>`).join(' · ')}</div></div>`).join('')}</div>`;
 }
-async function loadLists(force) { loadRisk(force); loadSmart(force); loadThemes(force); await Promise.all(['fund_app.csv', 'universe_board.csv', 'quality_app.csv', 'quality_list.csv', 'watch150.csv', 'ipo_tracker.csv', 'patterns.csv', 'crash_auto.csv', 'alerts_log.csv', 'stock_checks.csv', 'bse_only_top.csv', 'growth_list.csv', 'guidance.csv', 'strong_list.csv', 'everyday_brands.csv', 'verdicts.csv', 'tight_setups.csv', 'nitin_setups.csv', 'eps_pe.csv', 'stock_groups.csv', 'industry_ranks.csv', 'badges.csv'].map(n => loadCsv(n, force)).concat([loadNew(force)],
-  [loadCsv('market_monitor.csv', force, 'state/', 70)], ['paper_nav_mid10.csv', 'paper_nav_mid10b.csv', 'paper_nav.csv', 'paper_nav_mid.csv', 'paper_nav_midsmall.csv', 'paper_nav_q10.csv'].map(n => loadCsv(n, force, '', 400)))); resolveKeys(); }
+async function loadLists(force) { loadRisk(force); loadSmart(force); loadThemes(force); await Promise.all(['fund_app.csv', 'universe_board.csv', 'quality_app.csv', 'quality_list.csv', 'watch150.csv', 'ipo_tracker.csv', 'patterns.csv', 'crash_auto.csv', 'alerts_log.csv', 'stock_checks.csv', 'bse_only_top.csv', 'growth_list.csv', 'guidance.csv', 'strong_list.csv', 'everyday_brands.csv', 'verdicts.csv', 'tight_setups.csv', 'nitin_setups.csv', 'eps_pe.csv', 'stock_groups.csv', 'industry_ranks.csv', 'badges.csv', 'improving.csv'].map(n => loadCsv(n, force)).concat([loadNew(force)],
+  [loadCsv('market_monitor.csv', force, 'state/', 70)], ['paper_nav_mid10.csv', 'paper_nav_mid10b.csv', 'paper_nav.csv', 'paper_nav_mid.csv', 'paper_nav_midsmall.csv', 'paper_nav_q10.csv'].map(n => loadCsv(n, force, '', 400)))); resolveKeys(); try { notifyImp(); } catch (e) {} }
 const listRows = n => (LISTS[n] || {}).rows || null;
 let keysTried = false;
 async function resolveKeys() {   // stocks on the lists that the live feed does not track yet: look their Upstox keys up once
@@ -1390,7 +1395,7 @@ const sth = (id, so, k, l, c = '') => `<th data-ls="${id}|${k}" class="${c} ${so
 const live = s => { const x = price(s, universe().get(s)); return { ...x, c: chg(x.ltp, x.cp) }; };
 // Lists regrouped (PARESH 10 Dec: "split list tab into 2-3 master tabs"): 3 master tabs, each with its own row of lists; the last list opened in each tab is remembered
 const LGROUPS = [
-  { id: 'mine', label: '📌 Mine & daily', sub: 'what I hold and watch', tabs: [['daily', '💪 Daily'], ['stocks', '🧭 All my stocks'], ['watch', '★ Watch'], ['all', '🌐 All ~900'], ['rate', '📊 Ratings']] },
+  { id: 'mine', label: '📌 Mine & daily', sub: 'what I hold and watch', tabs: [['daily', '💪 Daily'], ['imp', '↗ Improving'], ['stocks', '🧭 All my stocks'], ['watch', '★ Watch'], ['all', '🌐 All ~900'], ['rate', '📊 Ratings']] },
   { id: 'qual', label: '💎 Quality & growth', sub: 'businesses to own', tabs: [['multi', '🚀 Multibagger ideas'], ['strong', '💎 Strong'], ['growth', '🌱 Growth'], ['brands', '🛒 Everyday brands'], ['smart', '🧠 Superstars'], ['qual', '⭐ Quality', 'x']] },
   { id: 'ideas', label: '💡 Ideas & setups', sub: 'trades and themes', tabs: [['themes', '🔥 Themes'], ['tight', '🎯 Tight'], ['nitin', '🏹 Nitin 9'], ['verdict', '⚖️ Verdicts'], ['epspe', '📈 EPS↑ P/E↓'], ['setups', '📐 Setups'], ['top', '🎯 Top 150', 'x'], ['ipo', '🆕 IPOs', 'x']] }];
 function renderLists() {
@@ -1401,6 +1406,7 @@ function renderLists() {
   if (listSel === 'watch') { $('v-lists').innerHTML = `${seg}<div id="v-watch"></div>`; renderWatch(); bindLists(); return; }
   if (listSel === 'setups') { $('v-lists').innerHTML = `${seg}<div id="v-setups2"></div>`; renderSetups(); bindLists(); return; }
   if (listSel === 'daily') body = dailyHtml();
+  else if (listSel === 'imp') body = impHtml();
   else if (listSel === 'multi') body = multiHtml();
   else if (listSel === 'brands') body = brandsHtml();
   else if (listSel === 'stocks') body = stocksHtml();
@@ -1475,6 +1481,7 @@ function bindLists() {
   const smw = el.querySelector('#smwho'); if (smw) smw.onchange = () => { smWho = smw.value; LS.set('smWho', smWho); render(); };
   el.querySelectorAll('[data-ebf]').forEach(b => b.onclick = () => { ebFilt = b.dataset.ebf; LS.set('ebFilt', ebFilt); render(); });
   el.querySelectorAll('[data-df]').forEach(b => b.onclick = () => { dFilt = b.dataset.df; LS.set('dFilt', dFilt); render(); });
+  el.querySelectorAll('[data-if]').forEach(b => b.onclick = () => { iFilt = b.dataset.if; LS.set('iFilt', iFilt); render(); });
   el.querySelectorAll('[data-sf]').forEach(b => b.onclick = () => { sFilt = b.dataset.sf; LS.set('sFilt', sFilt); render(); });
   el.querySelectorAll('[data-rf]').forEach(b => b.onclick = () => { rFilt = b.dataset.rf; LS.set('rFilt', rFilt); render(); });
   el.querySelectorAll('[data-bf]').forEach(b => b.onclick = () => { bFilt = b.dataset.bf; LS.set('bFilt', bFilt); bAll = false; render(); });
@@ -2675,7 +2682,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.19 · 10 Dec';
+const APPV = 'v12.20 · 10 Dec';
 function freshHtml() {
   const t = ist(), hm = ms => new Date(ms + 5.5 * 3600e3).toISOString().slice(11, 16);
   let pr;
@@ -2774,7 +2781,7 @@ function guidanceHtml(sym) {
 const mySyms = () => new Set([...LS.get('watch', []), ...myHoldings(true).map(h => h.sym), ...myHoldings(true, 'paper').map(h => h.sym), ...ports().flatMap(p => p.rows.map(r => r.sym))]);
 const newsOf = (sym, days = 30) => (NEWS || []).filter(x => x.s === sym && x.t >= Date.now() - days * 864e5);
 const flagOf = sym => { const f = newsOf(sym).filter(x => x.lvl); return f.find(x => x.lvl === 'red') || f[0] || null; };
-const badge = sym => { const f = flagOf(sym); return (f ? `<span title="${esc(f.sub)}" style="margin-left:4px;font-size:11px">${f.lvl === 'red' ? '🔴' : '🟠'}</span>` : '') + marks(sym); };
+const badge = sym => { const f = flagOf(sym); return (f ? `<span title="${esc(f.sub)}" style="margin-left:4px;font-size:11px">${f.lvl === 'red' ? '🔴' : '🟠'}</span>` : '') + marks(sym) + impTag(sym); };
 // 🏷 warning marks from state/badges.csv (9 Dec 2026): ⚠️ ASM · ⛔/🔓 price band cut/raised · 📅 results soon · 🔑 promoter/insider · 📦 bulk/block deal
 const MARKS = [['asm', '⚠️'], ['band', b => /cut/.test(b) ? '⛔' : '🔓'], ['results', '📅'], ['sast', '🔑'], ['insider', '🔑'], ['deal', '📦']];
 function marks(sym) { const b = (byS('badges.csv') || new Map()).get(sym); if (!b) return ''; const seen = new Set();
@@ -2783,6 +2790,52 @@ function marksCard(sym) { const b = (byS('badges.csv') || new Map()).get(sym), r
   const L = b ? MARKS.filter(([k]) => b[k]).map(([k, i]) => `<div>${typeof i === 'function' ? i(b[k]) : i} ${esc(b[k])}</div>`) : [];
   if (r && r.rk1w) L.push(`<div>🏭 ${esc(r.grp)}: industry rank #${(+r.rk1w).toFixed(0)} this week, #${(+r.rk1m).toFixed(0)} over 1 month, #${(+r.rk3m).toFixed(0)} over 3 months (of ${r.of})</div>`);
   return L.length ? `<div class="card" style="margin-top:14px"><h3>🏷 Marks</h3><div style="font-size:13px;line-height:1.6">${L.join('')}</div><p class="hint">ASM = exchange surveillance (higher margins, often 100%). Price band = circuit limit. Info only.</p></div>` : ''; }
+// ───── ↗ Improving flag + verdict (PARESH 10 Dec 2026: "if any stock is improving it should tell", "make it everywhere else too, and get some verdict with it") ─────
+// state/improving.csv from the engine's improving.py each evening: 4 signs (RS / Strength rising, back above the 50-day, back above the 200-day,
+// weekly SuperTrend turned up). ↗ = 2 signs, ↗↗ = 3+ (EARLY = 1 sign, only on the stock card). Verdict from ⚖️ Verdicts; HOLD when you own it. Info only.
+const impOf = s => (byS('improving.csv') || new Map()).get(s);
+const ownSet = (() => { let at = 0, S = new Set(); return () => { if (Date.now() - at > 3000) { at = Date.now(); S = new Set([...myHoldings(true).map(h => h.sym), ...myHoldings(true, 'paper').map(h => h.sym), ...ports().filter(p => ['mid10', 'mid10b', 'growth10'].includes(p.id)).flatMap(p => p.rows.map(r => r.sym))]); } return S; }; })();
+const IMPV = { 'BUY ZONE': ['buy zone', 'var(--up)'], 'BUY ON PIVOT': ['buy on pivot', 'var(--up)'], WATCH: ['watch', 'var(--acc)'], EARLY: ['early', 'var(--warn)'], AVOID: ['avoid', 'var(--dn)'] };
+function impV(s, r = impOf(s)) {
+  if (!r) return null; const own = ownSet().has(s), v = r.verdict || 'WATCH';
+  if (own) return v === 'AVOID' ? { k: 'HOLD-X', t: 'hold, check exit', c: 'var(--dn)', why: 'you own it; the bounce is in a weak stock, so keep the exit rule in view (' + (r.verdict_why || '') + ')' }
+                                : { k: 'HOLD', t: 'hold', c: 'var(--up)', why: 'you own it and it is improving' + (v.startsWith('BUY') ? '; strong enough to add on a pivot' : '') };
+  const m = IMPV[v] || IMPV.WATCH; return { k: v, t: m[0], c: m[1], why: r.verdict_why || '' };
+}
+const impOn = r => r && (r.level === 'YES' || r.level === 'STRONG');
+function impTag(s) { const r = impOf(s); if (!impOn(r)) return ''; const v = impV(s, r);
+  return `<span class="imp" style="color:${v.c};border-color:${v.c}" title="Improving (${r.signs} of 4 signs): ${esc(r.why)} · Verdict: ${esc(v.t)}${v.why ? ' — ' + esc(v.why) : ''}">${r.level === 'STRONG' ? '↗↗' : '↗'} ${esc(v.t)}</span>`; }
+const IMPS = [['rs', 'RS rating rising'], ['str', 'Strength score rising'], ['ma50', 'back above the 50-day average'], ['ma200', 'back above the 200-day average'], ['st', 'weekly SuperTrend turned up']];
+function impCard(sym) { const r = impOf(sym); if (!r) return ''; const v = impV(sym, r), on = impOn(r), sg = (r.sig || '').split(' ');
+  const arrow = (a, b, c) => [a, b, c].map(x => x === '' || x == null ? '–' : (+x).toFixed(0)).join(' → ');
+  return `<div class="card" style="margin-top:14px"><h3>${on ? (r.level === 'STRONG' ? '↗↗ Improving strongly' : '↗ Improving') : '↗ Early sign of improving'} <span class="r"><span class="imp" style="color:${v.c};border-color:${v.c};font-size:12px">${esc(v.t)}</span></span></h3>
+    <div style="font-size:13px;line-height:1.7">${IMPS.map(([k, l]) => `<div>${sg.includes(k) ? '✅' : '<span class="mute">·</span>'} ${sg.includes(k) ? l : `<span class="mute">${l}</span>`}</div>`).join('')}</div>
+    <div style="font-size:13px;margin-top:6px">${esc(r.why)}</div>
+    <div class="mute" style="font-size:12.5px;margin-top:4px">RS 20 sessions ago → 5 ago → now: <b>${arrow(r.rs20, r.rs5, r.rs)}</b> · Strength: <b>${arrow(r.str20, r.str5, r.str)}</b></div>
+    <div style="font-size:13px;margin-top:6px"><b>Verdict: ${esc(v.t)}</b>${v.why ? ' — ' + esc(v.why) : ''}</div>
+    <p class="hint">↗ = 2 of 4 signs, ↗↗ = 3 or 4 (RS and Strength rising count as one sign), and the close must be above the 50-day average; 1 sign shows here only. Verdict comes from ⚖️ Verdicts (BUY = full uptrend, RS 80+, near the high; at a buy point = tight setup or base pivot). Evening data ${esc(r.date || '')}. Not backtested: it describes what changed, it is not a buy signal. Info only.</p></div>`; }
+// tell once a day when a stock you own, paper-trade or watch turns ↗ improving
+function notifyImp() { const R = listRows('improving.csv'); if (!R || !R.length) return; const d = R[0].date, k = LS.get('impSeen', null); if (k && k.d === d) return;
+  const S = mySyms(), on = R.filter(r => impOn(r) && S.has(r.symbol)).map(r => r.symbol), prev = new Set(k ? k.on : on), fresh = on.filter(s => !prev.has(s));
+  LS.set('impSeen', { d, on }); if (k && fresh.length) pushAlerts([`↗ Improving: ${fresh.slice(0, 6).map(s => s + ' (' + impV(s).t + ')').join(', ')}${fresh.length > 6 ? ' +' + (fresh.length - 6) : ''}`]); }
+let iFilt = LS.get('iFilt', 'all');
+function impHtml() {
+  const R = listRows('improving.csv'); if (!R) return '<div class="card empty">The ↗ Improving list arrives with the evening run.</div>';
+  const S = mySyms(), A = R.filter(impOn).map(r => { const v = impV(r.symbol, r), x = live(r.symbol); return { r, v, sym: r.symbol, lv: x.lv, c: x.c, n: +r.signs || 0, rs: num(r.rs), drs: num(r.rs) != null && num(r.rs20) != null ? num(r.rs) - num(r.rs20) : null, st: num(r.str), dst: num(r.str) != null && num(r.str20) != null ? num(r.str) - num(r.str20) : null }; });
+  const F = { all: () => true, mine: o => S.has(o.sym), strong: o => o.r.level === 'STRONG', buy: o => o.v.k.startsWith('BUY'), under: o => o.r.under === '1', avoid: o => o.v.k === 'AVOID' || o.v.k === 'HOLD-X' };
+  const L = { all: 'All', mine: '★ Mine', strong: '↗↗ Strong', buy: 'Buy zone / pivot', under: '💤 Lagging, turning up', avoid: 'Weak bounces' };
+  const R0 = A.filter(F[iFilt] || F.all), VO = { 'BUY ZONE': 6, 'BUY ON PIVOT': 5, HOLD: 4, WATCH: 3, EARLY: 2, 'HOLD-X': 1, AVOID: 0 };
+  const cols = { sym: o => o.sym, v: o => VO[o.v.k] ?? 0, n: o => o.n, rs: o => o.rs, drs: o => o.drs, st: o => o.st, dst: o => o.dst, ltp: o => o.lv, c: o => o.c };
+  const { so, rows } = sortRows('imp', R0, cols, { k: 'v', asc: false });
+  const d = v => v == null ? '' : `<small class="${v > 0 ? 'up' : v < 0 ? 'dn' : 'mute'}">${v > 0 ? '+' : ''}${v.toFixed(0)} in 20d</small>`;
+  return `<div class="card"><h3>↗ Improving stocks <span class="r mute">${A.length} of ~${(listRows('universe_board.csv') || []).length || 940} · evening ${esc((R[0] || {}).date || '')}</span></h3>
+    <div class="chips">${Object.keys(F).map(k => `<button data-if="${k}" class="${iFilt === k ? 'on' : ''}">${L[k]} ${A.filter(F[k]).length}</button>`).join('')}</div>
+    <div class="wrap"><table><thead><tr>${sth('imp', so, 'sym', 'Stock · what improved')}${sth('imp', so, 'v', 'Verdict')}${sth('imp', so, 'n', 'Signs', 'hide-s')}${sth('imp', so, 'rs', 'RS')}${sth('imp', so, 'st', 'Strength', 'hide-s')}${sth('imp', so, 'ltp', 'Price', 'hide-s')}</tr></thead><tbody>
+    ${rows.slice(0, 300).map(o => `<tr data-s="${o.sym}"><td style="text-align:left;min-width:160px;max-width:300px;white-space:normal"><span class="symb">${o.sym}</span>${lk(o.sym).replace(impTag(o.sym), '')}${o.r.under === '1' ? ' <span title="💎 strong business that was lagging">💤</span>' : ''}<div class="mute" style="font-size:11.5px;line-height:1.3;white-space:normal">${esc(o.r.why)}</div></td>
+      <td style="text-align:left"><span class="imp" style="color:${o.v.c};border-color:${o.v.c};margin:0">${esc(o.v.t)}</span><small style="white-space:normal;max-width:190px;text-align:left" class="hide-s">${esc(o.v.why)}</small></td><td class="hide-s">${o.r.level === 'STRONG' ? '↗↗' : '↗'} ${o.n}/4</td>
+      <td>${o.rs == null ? '–' : o.rs.toFixed(0)}${d(o.drs)}</td><td class="hide-s">${o.st == null ? '–' : o.st.toFixed(0)}${d(o.dst)}</td><td class="hide-s">${f2(o.lv)}<small>${pc(o.c)}</small></td></tr>`).join('') || '<tr><td colspan="6" class="mute">No stocks here today.</td></tr>'}</tbody></table></div>
+    <p class="hint"><b>Improving</b> = at least 2 of 4 signs since the last few sessions, with the close above the 50-day average: ① RS rating up 8+ in 5 sessions or 15+ in 20, or the 💪 Strength score up 8+ in 5 or 12+ in 20 (one sign) · ② back above the 50-day average in the last 5 sessions · ③ back above the 200-day average in the last 10 · ④ weekly SuperTrend(10,3) turned up in the last 2 weeks. ↗↗ = 3 or 4 signs. The same ↗ tag shows next to the stock in every list. <b>Verdict</b> (from ⚖️ Verdicts): <b>buy zone</b> = full uptrend, RS 80+, near the high and at a tight setup or pivot · <b>buy on pivot</b> = same but wait for the pivot · <b>watch</b> = turning up but short of a BUY · <b>early</b> = still below the 200-day average · <b>avoid</b> = a bounce in a weak stock (falling 200-day, weak RS, bad filing). A stock you own shows <b>hold</b> (or <b>hold, check exit</b> for a weak bounce). Not backtested, so it is a heads-up, not a buy signal; MID 10 / GROWTH 10 keep their own rules. Info only.</p></div>`;
+}
 // industry 1W / 1M / 3M rank (state/industry_ranks.csv from themes.py; groups from stock_groups.csv)
 const IRK = (() => { let R0 = null, M = new Map(); return () => { const R = listRows('industry_ranks.csv'); if (R && R !== R0) { R0 = R; M = new Map(R.map(r => [r.grp, r])); } return M; }; })();
 function indOf(s) { const g = ((byS('stock_groups.csv') || new Map()).get(s) || {}).grp; if (!g) return null; return IRK().get(g) || { grp: g }; }
