@@ -1303,9 +1303,11 @@ function csvParse(t) {
 }
 const LISTS = LS.get('lists', {});
 async function loadCsv(name, force, dir = 'state/', keep = 0) {
-  const c = LISTS[name]; if (!gh() || (!force && c && Date.now() - c.at < 3 * 3600e3)) return c && c.rows;
+  const c = LISTS[name]; if (!gh() || (!force && c && Date.now() - c.at < (c.rows ? 3 * 3600e3 : 5 * 60e3))) return c && c.rows;   // a failed read is retried after 5 min, not 3 h
   try { const r = await fetch(`https://api.github.com/repos/${REPO}/contents/${dir}${name}`, { headers: { Authorization: 'Bearer ' + gh(), Accept: 'application/vnd.github.raw+json' }, cache: 'no-store' });
-    if (!r.ok) { LISTS[name] = { at: Date.now(), rows: null }; return null; }
+    if (!r.ok) {   // never wipe a list we already have because GitHub said no this once (10 Dec 2026: lists vanished on PARESH's app)
+      if (r.status === 401 || r.status === 403) errMsg = `GitHub said ${r.status} when reading the lists${r.status === 401 ? ' (GitHub token expired or wrong: make a new read-only token and paste it in ⚙︎)' : ' (too many reads for now; showing the last saved lists)'}`;
+      if (c && c.rows) return c.rows; LISTS[name] = { at: Date.now(), rows: null }; return null; }
     let rows = csvParse(await r.text()); if (keep) rows = rows.slice(-keep);
     LISTS[name] = { at: Date.now(), rows }; LS.set('lists', LISTS); return LISTS[name].rows; } catch (e) { return c && c.rows; }
 }
@@ -2684,7 +2686,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.22 · 10 Dec';
+const APPV = 'v12.23 · 10 Dec';
 function freshHtml() {
   const t = ist(), hm = ms => new Date(ms + 5.5 * 3600e3).toISOString().slice(11, 16);
   let pr;
