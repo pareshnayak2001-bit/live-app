@@ -1,0 +1,1347 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stock system user manual</title><style>
+:root{--ink:#101828;--mute:#475467;--line:#e4e7ec;--acc:#2f6bff;--bg:#fff}
+*{box-sizing:border-box}body{margin:0;font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans","Apple Color Emoji","Noto Color Emoji",sans-serif;color:var(--ink);background:var(--bg)}
+main{max-width:1060px;margin:0 auto;padding:28px 22px 80px}
+h1{font-size:34px;line-height:1.2;margin:10px 0 6px}h2{font-size:25px;margin:46px 0 10px;padding-top:12px;border-top:3px solid var(--acc)}h3{font-size:19px;margin:28px 0 8px}
+a{color:var(--acc)}code{background:#f2f4f7;padding:1px 5px;border-radius:4px;font-size:.92em}
+blockquote{margin:14px 0;padding:10px 16px;background:#fffaeb;border-left:4px solid #eab308;border-radius:6px;color:#5f4b00}
+table{border-collapse:collapse;width:100%;margin:12px 0 18px;font-size:14.5px}th,td{border:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top}th{background:#f9fafb}
+figure{margin:18px 0 26px}figure.row{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+figure.row>div{position:relative}figure.row>div span{position:absolute;top:6px;left:6px;background:rgba(16,24,40,.75);color:#fff;font-size:11px;padding:1px 7px;border-radius:9px}
+figure.row>div span:empty{display:none}
+figure img{width:100%;display:block;border:1px solid var(--line);border-radius:10px;box-shadow:0 2px 10px rgba(16,24,40,.08)}
+.mac{flex:1 1 640px}.phone{flex:0 0 260px}.n1 .phone{flex:0 0 320px}.email{flex:0 1 560px}.tallcard{flex:0 0 330px}
+figcaption{flex-basis:100%;font-size:13.5px;color:var(--mute);margin-top:2px}
+.diagram svg{width:100%;height:auto;border:1px solid var(--line);border-radius:12px;background:#fff}
+.missing{color:#b42318}
+.cover{padding:30px 0 10px}.cover p{color:var(--mute)}
+@media (max-width:700px){main{padding:16px 14px 60px}.phone,.n1 .phone,.tallcard{flex:0 0 80%;margin:0 auto}h1{font-size:28px}table{font-size:13px;display:block;overflow-x:auto}}
+@media print{@page{size:A4;margin:12mm 11mm}body{font-size:11pt}main{max-width:none;padding:0}h2{break-before:page;border-top:none;margin-top:0}
+ h2#contents,h2:first-of-type{break-before:auto}h3,h4{break-after:avoid}figure.row>div{break-inside:avoid}table,tr{break-inside:avoid}
+ figure.row{flex-wrap:nowrap;gap:10px}figure.row figcaption{display:none}figure.row+p.cap{display:block}
+ .mac{flex:0 0 63%}.n1 .mac{flex:0 0 100%}.phone{flex:0 0 34%}.n1 .phone{flex:0 0 40%}.email{flex:0 0 75%}.tallcard{flex:0 0 48%}figure img{box-shadow:none}
+ .mac img{max-height:215mm;object-fit:contain;object-position:top left}.phone img{height:var(--ph,150mm);object-fit:cover;object-position:top}.n1 .phone img{height:auto;max-height:200mm}
+ .tallcard img{max-height:240mm;object-fit:cover;object-position:top}}
+p.cap{display:none}
+@media print{p.cap{display:block;font-size:9.5pt;color:#475467;margin:-14px 0 18px}}
+</style></head><body><main><h1 id="stock-system-user-manual">Stock system user manual</h1>
+<p><strong>For PARESH. App v12.20, written 10 Dec 2026.</strong>
+Everything you have, what each screen shows, what to do with it, and the logic behind every list, score and flag.
+Plain English. Pictures are from the real app (Mac and iPhone size) with the evening data of 9 Dec 2026.</p>
+<blockquote>
+<p><strong>About the pictures.</strong> Your own portfolio, funds and diary live only on your device, so the "My money" pictures
+use a few <strong>sample</strong> entries (SBC, SONACOMS, ACUTAAS, RPEL, SHILPAMED, a few index funds). They are not your real holdings.
+Live chart panels need your Upstox token, so most pictures were taken "after market close", where prices are the last close.</p>
+</blockquote>
+<hr />
+<h2 id="contents">Contents</h2>
+<ol>
+<li><a href="#1-the-whole-system-on-one-page">The whole system on one page</a></li>
+<li><a href="#2-the-rules-you-trade-with-real-money">The rules you trade with (real money)</a></li>
+<li><a href="#3-your-monthly-and-weekly-routine">Your monthly and weekly routine</a></li>
+<li><a href="#4-the-app-getting-started">The app: getting started</a></li>
+<li><a href="#5-today">Today</a></li>
+<li><a href="#6-heatmap">Heatmap</a></li>
+<li><a href="#7-paper-portfolios">Paper (portfolios)</a></li>
+<li><a href="#8-lists-mine-daily">Lists: 📌 Mine &amp; daily</a></li>
+<li><a href="#9-lists-quality-growth">Lists: 💎 Quality &amp; growth</a></li>
+<li><a href="#10-lists-ideas-setups">Lists: 💡 Ideas &amp; setups</a></li>
+<li><a href="#11-risk">Risk</a></li>
+<li><a href="#12-my-money">My money</a></li>
+<li><a href="#13-more">More</a></li>
+<li><a href="#14-the-stock-card-tap-any-stock">The stock card (tap any stock)</a></li>
+<li><a href="#15-little-marks-next-to-a-stock-name">Little marks next to a stock name</a></li>
+<li><a href="#16-the-evening-engine-what-runs-by-itself">The evening engine (what runs by itself)</a></li>
+<li><a href="#17-emails">Emails</a></li>
+<li><a href="#18-telegram-and-whatsapp">Telegram and WhatsApp</a></li>
+<li><a href="#19-google-sheets">Google Sheets</a></li>
+<li><a href="#20-every-score-explained-the-logic">Every score explained (the logic)</a></li>
+<li><a href="#21-what-was-tested-what-won-what-lost">What was tested, what won, what lost</a></li>
+<li><a href="#22-when-something-looks-wrong">When something looks wrong</a></li>
+<li><a href="#23-keeping-this-manual-up-to-date">Keeping this manual up to date</a></li>
+</ol>
+<hr />
+<h2 id="1-the-whole-system-on-one-page">1. The whole system on one page</h2>
+<figure class="diagram"><svg viewBox="0 0 900 430" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="14">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#667085"/></marker></defs>
+<g fill="#f2f4f7" stroke="#d0d5dd"><rect x="10" y="30" width="190" height="150" rx="12"/></g>
+<text x="105" y="56" text-anchor="middle" font-weight="700">Free data</text>
+<text x="105" y="82" text-anchor="middle" fill="#475467">NSE daily files</text><text x="105" y="102" text-anchor="middle" fill="#475467">NSE filings, deals</text>
+<text x="105" y="122" text-anchor="middle" fill="#475467">Screener pages</text><text x="105" y="142" text-anchor="middle" fill="#475467">AMFI fund NAVs</text><text x="105" y="162" text-anchor="middle" fill="#475467">News sites</text>
+<rect x="270" y="20" width="250" height="170" rx="12" fill="#eef4ff" stroke="#2f6bff"/>
+<text x="395" y="48" text-anchor="middle" font-weight="700" fill="#1d4ed8">Evening engine (GitHub)</text>
+<text x="395" y="74" text-anchor="middle">Weekdays 6:53 PM, 8:37 PM, 9:11 PM</text>
+<text x="395" y="98" text-anchor="middle" fill="#475467">rules, portfolios, lists,</text><text x="395" y="118" text-anchor="middle" fill="#475467">scores, alerts, AI checks</text>
+<text x="395" y="146" text-anchor="middle" fill="#475467">Gemini (free) for filings,</text><text x="395" y="166" text-anchor="middle" fill="#475467">guidance, promoter review</text>
+<rect x="600" y="20" width="290" height="70" rx="12" fill="#ecfdf3" stroke="#12b76a"/><text x="745" y="50" text-anchor="middle" font-weight="700">📧 Email</text><text x="745" y="72" text-anchor="middle" fill="#475467">8:40 PM market · 8:45 AM / 6:45 PM news</text>
+<rect x="600" y="105" width="290" height="70" rx="12" fill="#ecfdf3" stroke="#12b76a"/><text x="745" y="135" text-anchor="middle" font-weight="700">✈️ Telegram (+ WhatsApp)</text><text x="745" y="157" text-anchor="middle" fill="#475467">PORTFOLIO bot · NEWS bot · Ask bot</text>
+<rect x="600" y="190" width="290" height="60" rx="12" fill="#ecfdf3" stroke="#12b76a"/><text x="745" y="217" text-anchor="middle" font-weight="700">📊 Google Sheets</text><text x="745" y="237" text-anchor="middle" fill="#475467">🚀 tabs copied to your 3 sheets</text>
+<rect x="270" y="240" width="250" height="60" rx="12" fill="#fffaeb" stroke="#eab308"/><text x="395" y="266" text-anchor="middle" font-weight="700">Files in the repo (state/)</text><text x="395" y="286" text-anchor="middle" fill="#475467">live_app.json, lists, scores</text>
+<rect x="230" y="340" width="330" height="80" rx="12" fill="#f4f3ff" stroke="#7a5af8"/><text x="395" y="368" text-anchor="middle" font-weight="700">📱💻 Live app (phone + Mac)</text><text x="395" y="390" text-anchor="middle" fill="#475467">evening files + live Upstox prices</text><text x="395" y="408" text-anchor="middle" fill="#475467">your trades, funds, diary stay on the device</text>
+<rect x="10" y="345" width="190" height="70" rx="12" fill="#f2f4f7" stroke="#d0d5dd"/><text x="105" y="375" text-anchor="middle" font-weight="700">Upstox (live)</text><text x="105" y="397" text-anchor="middle" fill="#475467">9:15 AM to 3:30 PM</text>
+<rect x="640" y="345" width="250" height="70" rx="12" fill="#fef3f2" stroke="#f04438"/><text x="765" y="375" text-anchor="middle" font-weight="700">You (Zerodha Kite)</text><text x="765" y="397" text-anchor="middle" fill="#475467">place orders near the close</text>
+<g stroke="#667085" stroke-width="2" fill="none" marker-end="url(#a)">
+<path d="M200 105 H268"/><path d="M520 55 H598"/><path d="M520 140 H598"/><path d="M520 175 L598 215"/><path d="M395 190 V238"/><path d="M395 300 V338"/><path d="M200 380 H228"/><path d="M560 380 H638"/></g></svg>
+<figcaption>How the parts connect. Only the engine makes decisions; the app, email and Telegram show them.</figcaption></figure>
+
+<p><strong>One sentence:</strong> every weekday evening a free robot on GitHub downloads NSE's official end-of-day files, runs the rules,
+saves the results as small files, and then sends you an email and Telegram messages. The app on your phone and Mac reads
+those files and adds live prices from Upstox during market hours.</p>
+<table>
+<thead>
+<tr>
+<th>Part</th>
+<th>What it is</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Engine</strong></td>
+<td>Python programs that make every decision and every list</td>
+<td>GitHub repo <code>nse-engine</code> (runs on GitHub Actions, free)</td>
+</tr>
+<tr>
+<td><strong>Live app</strong></td>
+<td>The web app you install on the phone and Mac</td>
+<td>https://pareshnayak2001-bit.github.io/live-app/</td>
+</tr>
+<tr>
+<td><strong>Email</strong></td>
+<td>One market email each weekday evening + news brief morning and evening</td>
+<td>Your second Gmail</td>
+</tr>
+<tr>
+<td><strong>Telegram</strong></td>
+<td>PORTFOLIO bot (your stocks, rules, risk) and NEWS bot (news, filings, deals)</td>
+<td>Telegram</td>
+</tr>
+<tr>
+<td><strong>Google Sheets</strong></td>
+<td>The 🚀 portfolio tabs and market tabs, copied into your 3 sheets</td>
+<td>Google Drive</td>
+</tr>
+</tbody>
+</table>
+<p><strong>What costs money:</strong> nothing. GitHub Actions (public repo), Upstox Analytics Token, Gemini free key, Groq free key,
+Telegram, Gmail and Google Sheets are all free.</p>
+<p><strong>What is real money and what is not.</strong> Only two things are your real-money system: <strong>MID 10</strong> and <strong>GROWTH 10</strong>, 50/50.
+Everything else in the app (other paper portfolios, lists, setups, verdicts, flags) is <strong>information only</strong>: it was either tested and lost,
+or cannot be tested. The app marks the real ones with ✅.</p>
+<hr />
+<h2 id="2-the-rules-you-trade-with-real-money">2. The rules you trade with (real money)</h2>
+<p>Your stock money is split <strong>50% MID 10 and 50% GROWTH 10</strong>. MID 10 itself is held as two halves (A and B), each a quarter of the stock money.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><strong>MID 10 (half A)</strong></th>
+<th><strong>MID 10 B (half B)</strong></th>
+<th><strong>GROWTH 10</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Share of stock money</td>
+<td>25%</td>
+<td>25%</td>
+<td>50%</td>
+</tr>
+<tr>
+<td>Stocks</td>
+<td>10</td>
+<td>10</td>
+<td>10</td>
+</tr>
+<tr>
+<td>Universe</td>
+<td>Mid caps: size rank 101–250 by traded value, at least ₹5 Cr a day</td>
+<td>same</td>
+<td>Mid + small caps: size rank 101–500, at least ₹5 Cr a day</td>
+</tr>
+<tr>
+<td>How picked</td>
+<td>Top 10 by risk-adjusted momentum among calm uptrending stocks</td>
+<td>same</td>
+<td>The top 50 by momentum, then <strong>strong growers first</strong> (TTM EPS +50% and sales +30%, latest 4 quarters' EPS also up)</td>
+</tr>
+<tr>
+<td>New list</td>
+<td>First trading day of the month (evening)</td>
+<td>11th trading day of the month (evening)</td>
+<td>First trading day of the month (evening)</td>
+</tr>
+<tr>
+<td>Buy</td>
+<td>At the <strong>next trading day's close</strong> (3:20–3:29 PM)</td>
+<td>same</td>
+<td>same</td>
+</tr>
+<tr>
+<td>A held stock stays while</td>
+<td>It ranks in the top 20</td>
+<td>same</td>
+<td>It ranks in the top 20</td>
+</tr>
+<tr>
+<td>Exit during the month</td>
+<td>Weekly SuperTrend(10,3) turns down at a <strong>Friday close</strong></td>
+<td>same</td>
+<td>same, <strong>plus</strong> sell on a 5%+ one-day fall within 3 trading days of a results filing</td>
+</tr>
+</tbody>
+</table>
+<h3 id="21-which-stocks-can-be-picked-the-calm-trend-filters">2.1 Which stocks can be picked (the "Calm Trend" filters)</h3>
+<p>A stock must pass all of these to be ranked:</p>
+<ol>
+<li><strong>Liquid enough:</strong> price at least ₹50 and 20-day median traded value at least ₹5 Cr.</li>
+<li><strong>In an uptrend:</strong> price above the 200-day average, the 50-day average above the 200-day average, and price at least 75% of the 52-week high.</li>
+<li><strong>Not the wildest:</strong> the 10% most volatile stocks (1-year volatility) are dropped.</li>
+<li><strong>Listed at least ~6 months:</strong> new IPOs can enter after about 126 trading days (tested: helped).</li>
+<li><strong>Promoter filter:</strong> a NEW buy is skipped if promoter holding fell 1 point or more last quarter, or promoters net sold 1% or more in the last 90 days. The next-ranked stock comes in instead.
+   For GROWTH 10 only, a flagged stock gets a second look: first the share count is checked (new shares issued = dilution, not selling, so keep);
+   if promoters really sold, Gemini scores 8 conditions 0–10 and the stock is kept only at a total of 6.5+ with the "why they sold" score 5+.</li>
+</ol>
+<h3 id="22-how-they-are-ranked-momentum">2.2 How they are ranked (momentum)</h3>
+<p><strong>Risk-adjusted momentum, NSE style:</strong> for each stock take the 6-month return and the 12-month return, each divided by the stock's volatility,
+turn each into a z-score (how far above average it is among all candidates) and average the two. Highest = rank 1.
+In plain words: <em>the stocks that went up the most, the most smoothly, over the last 6 and 12 months.</em></p>
+<h3 id="23-how-much-of-each">2.3 How much of each</h3>
+<p>Equal amounts (10% of that half each). On a rebalance day a stock that <strong>stays</strong> on the list is only trimmed or topped up
+if it has drifted <strong>more than 25%</strong> away from its equal share (the "re-weight band"). This saves costs and tested better.</p>
+<h3 id="24-the-exit-weekly-supertrend103">2.4 The exit: weekly SuperTrend(10,3)</h3>
+<p>SuperTrend is a line under the price on the weekly chart (10 weeks of average true range × 3). While the weekly close is above it, the trend is up.</p>
+<ul>
+<li><strong>HOLD</strong>: price above the line.</li>
+<li><strong>WATCH</strong>: within 2% of the line, or below it before Friday.</li>
+<li><strong>SELL at close</strong>: it is Friday after 2:45 PM and the price is below the line. Sell at the close.</li>
+</ul>
+<p>The money from an exit waits until the next rebalance. The engine records the paper trade the same evening.
+The app shows "to exit %" and the exit line for every holding.</p>
+<p><em>Why SuperTrend and not a stop-loss?</em> It replaced the 20% trailing stop on 29 Nov after testing: 25.8%/yr against 24.2%, with the same worst fall.
+Tight stops (5–10%), partial profit taking and Minervini-style exits all lost (see section 21).</p>
+<h3 id="25-the-market-rule-breadth-with-gold">2.5 The market rule: breadth with gold</h3>
+<p>Every evening the engine counts how many of the 500 most-traded NSE stocks close above their own 200-day average.</p>
+<table>
+<thead>
+<tr>
+<th>Breadth</th>
+<th>What MID 10 / GROWTH 10 hold</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>40% or more</td>
+<td>100% stocks</td>
+</tr>
+<tr>
+<td>under 40%</td>
+<td>50% stocks, 50% <strong>GOLDBEES</strong></td>
+</tr>
+<tr>
+<td>under 25%</td>
+<td>100% GOLDBEES</td>
+</tr>
+</tbody>
+</table>
+<p>The engine re-ranks on the evening the reading crosses a line (and on rebalance days), and Telegram tells you.
+<em>Why:</em> in the 2015–2026 test this cut the worst fall from about −36% to −29% for almost no loss of return. It beat the "NIFTY below 200-day" rule everywhere.</p>
+<h3 id="26-emergencies-not-automatic-sells">2.6 Emergencies (not automatic sells)</h3>
+<p>Twice a day (about 11:33 AM and 2:27 PM) and every evening the engine checks your real-money stocks for:
+a fall of 12%+ in one day or 20%+ in 3 days, or a red-flag filing (fraud, forensic audit, SEBI/ED/CBI action, auditor resigns, default, insolvency, suspension, rating cut).
+You get a 🚨 Telegram. <strong>It does not sell.</strong> Read the news and decide; the weekly SuperTrend stays the rule because daily stops tested worse.</p>
+<h3 id="27-tested-results-after-tax-with-delisted-stocks">2.7 Tested results (after tax, with delisted stocks)</h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Per year</th>
+<th>Worst fall</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>MID 10 (two halves + band), 2015–now</td>
+<td>about 26.6%</td>
+<td>about −27%</td>
+</tr>
+<tr>
+<td>GROWTH 10, 2018–now</td>
+<td>about 32–33%</td>
+<td>about −28% to −29%</td>
+</tr>
+<tr>
+<td>NIFTY 500</td>
+<td>about 10–11%</td>
+<td>about −38%</td>
+</tr>
+</tbody>
+</table>
+<p>Stress test (9 Dec): the system beat 200 out of 200 random portfolios, still made about 25–27% a year with double costs, and lost only a little when buying 1–2 days late.
+Weak spots: rebound months right after big falls, and years like 2018 and 2022. <strong>Expect live returns lower than the backtest</strong> (a common rule of thumb is 5–8 points lower).
+GROWTH 10 was weaker in 2018–2020 in the fairest test, so keep sizes sensible.</p>
+<h3 id="28-the-whole-wealth-plan-around-the-stocks">2.8 The whole-wealth plan (around the stocks)</h3>
+<table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Target</th>
+<th>Band</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Stocks (MID 10 + GROWTH 10)</td>
+<td>40%</td>
+<td>35–45% (never above 45%)</td>
+</tr>
+<tr>
+<td>Indian equity mutual funds</td>
+<td>35%</td>
+<td>30–40%</td>
+</tr>
+<tr>
+<td>US funds</td>
+<td>10%</td>
+<td>5–15%</td>
+</tr>
+<tr>
+<td>Gold</td>
+<td>15%</td>
+<td>10–20%</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Until March 2028 the split is fixed <strong>with new money only</strong> (SIPs never stop, nothing is sold). After that, a yearly March check moves anything outside its ±5 band back to target.</li>
+<li><strong>Gold:</strong> a fixed weekly GOLDBEES buy every <strong>Monday</strong>. Waiting for a dip was tested and gave nothing.</li>
+<li><strong>Gold crash rule:</strong> if a month ends 20%+ below NIFTY 50's all-time high, half the gold moves into stocks and funds; when a month ends at a new high, it moves back. Telegram tells you.</li>
+<li>In March, Telegram also reminds you to book the ₹1.25 lakh tax-free long-term gains for each person.</li>
+</ul>
+<hr />
+<h2 id="3-your-monthly-and-weekly-routine">3. Your monthly and weekly routine</h2>
+<p><strong>First trading day of the month (evening, about 8:40 PM):</strong> the email and Telegram show the new MID 10 (half A) and GROWTH 10 lists.
+Open the app → <strong>My money → 🔁 Rebalance</strong>. It lists the orders: sells first, then buys, already netted for stocks that are in both portfolios.
+<strong>Next trading day, 3:20–3:29 PM:</strong> place the orders near the close in Kite. Tick each one, then <strong>Save ticked as trades</strong> (adds them to your real portfolio and the 📓 Diary).</p>
+<p><strong>11th trading day of the month:</strong> the same for MID 10 B (half B).</p>
+<p><strong>Every Friday from 2:45 PM:</strong> open <strong>Paper → ✅ My real portfolio</strong> (or Telegram). Any stock marked <strong>SELL at close</strong> is below its weekly SuperTrend: sell it before 3:30 PM.</p>
+<p><strong>Every Monday:</strong> the weekly GOLDBEES buy (or let the SIP in Kite do it) and log it in <strong>💰 Wealth</strong>.</p>
+<p><strong>Every evening (optional, 2 minutes):</strong> read the market email, glance at the PORTFOLIO Telegram for anything 🛑 or 🚨.</p>
+<p><strong>Every 2–3 months:</strong> download a fresh CAS and import it in <strong>📊 Funds</strong> so the fund numbers are exact.</p>
+<p><strong>March:</strong> the yearly band check and tax harvest (Telegram reminds you).</p>
+<hr />
+<h2 id="4-the-app-getting-started">4. The app: getting started</h2>
+<h3 id="41-install-it">4.1 Install it</h3>
+<p>Open https://pareshnayak2001-bit.github.io/live-app/ in Safari (iPhone) or Chrome (Mac).
+iPhone: Share → <strong>Add to Home Screen</strong>. Mac Chrome: the install icon in the address bar. It then opens like a normal app.
+Everything you type (trades, funds, diary, keys) is kept <strong>only on that device</strong>. Use <strong>Back up everything</strong> (in 💰 Wealth) to move it to another device.</p>
+<h3 id="42-settings">4.2 Settings ⚙︎</h3>
+<figure class="row n2" style="--ph:74mm"><div class="mac"><img src="img/mac_settings.jpg" alt="Settings: four keys, kept only on this device" loading="lazy"><span>Mac</span></div><div class="phone"><img src="img/phone_settings.jpg" alt="Settings: four keys, kept only on this device" loading="lazy"><span>iPhone</span></div><figcaption>Settings: four keys, kept only on this device</figcaption></figure>
+<p class="cap">Settings: four keys, kept only on this device</p>
+
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Needed for</th>
+<th>Where to get it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Upstox Analytics Token</td>
+<td>Live prices, live charts, market depth</td>
+<td>Upstox developer apps page (Analytics Token, valid 1 year, read-only)</td>
+</tr>
+<tr>
+<td>GitHub read-only token</td>
+<td>The evening data (portfolios, lists, levels)</td>
+<td>GitHub → Settings → Developer settings → Fine-grained token, read-only on <code>nse-engine</code></td>
+</tr>
+<tr>
+<td>Google Gemini key</td>
+<td>🔍 Analyse, 🔍 Fund check</td>
+<td>aistudio.google.com/apikey (free)</td>
+</tr>
+<tr>
+<td>Groq key (optional)</td>
+<td>Backup for Analyse when Gemini's free daily limit is used up</td>
+<td>console.groq.com/keys (free)</td>
+</tr>
+</tbody>
+</table>
+<p>Never paste these anywhere else and never send them in chat. <strong>Allow notifications</strong> lets the app ping you for your own price alerts while it is open.</p>
+<h3 id="43-the-top-bar-same-on-every-screen">4.3 The top bar (same on every screen)</h3>
+<figure class="row n1"><div class="phone"><img src="img/phone_today_vp.jpg" alt="The phone as it opens: top bar, ticker, freshness bar and the bottom tab bar" loading="lazy"><span>iPhone</span></div><figcaption>The phone as it opens: top bar, ticker, freshness bar and the bottom tab bar</figcaption></figure>
+<p class="cap">The phone as it opens: top bar, ticker, freshness bar and the bottom tab bar</p>
+
+<ul>
+<li><strong>Tabs:</strong> Today · Heatmap · Paper · Lists · Risk · My money · More. On the phone the bottom bar has Today, Paper, Lists, Mine, More; Heatmap and Risk are two big buttons at the top of <strong>More</strong>.
+  (In the other phone pictures the bottom bar is hidden so the whole page shows.)</li>
+<li><strong>Search stock ( / ):</strong> type any NSE or BSE symbol or company name; it opens the stock card. On the Mac press <code>/</code>.</li>
+<li><strong>Status dot:</strong> 🟢 LIVE (market open, ticking), ⚪ Market closed (prices are the last close), 🔴 Not connected (token missing or wrong).</li>
+<li><strong>⋯</strong> shows more columns (detail view). <strong>⟳</strong> refreshes prices, evening data and the app version. <strong>◐</strong> light/dark. <strong>⚙︎</strong> settings.</li>
+<li><strong>Ticker strip:</strong> NIFTY 50, BANK NIFTY, NIFTY 500, MIDCAP 150, SMALLCAP 250, INDIA VIX, GOLD.</li>
+<li><strong>Freshness bar:</strong> whether prices are live, the date of the evening data (should be today after about 9 PM, else yesterday), and the app version. Tap it to refresh.</li>
+</ul>
+<hr />
+<h2 id="5-today">5. Today</h2>
+<figure class="row n2" style="--ph:148mm"><div class="mac"><img src="img/mac_today.jpg" alt="Today: countdowns, the plain-English verdict, ideas most lists agree on, NIFTY, FII/DII, market regime and every portfolio" loading="lazy"><span>Mac</span></div><div class="phone"><img src="img/phone_today.jpg" alt="Today: countdowns, the plain-English verdict, ideas most lists agree on, NIFTY, FII/DII, market regime and every portfolio" loading="lazy"><span>iPhone</span></div><figcaption>Today: countdowns, the plain-English verdict, ideas most lists agree on, NIFTY, FII/DII, market regime and every portfolio</figcaption></figure>
+<p class="cap">Today: countdowns, the plain-English verdict, ideas most lists agree on, NIFTY, FII/DII, market regime and every portfolio</p>
+
+<p><strong>What it shows, top to bottom</strong></p>
+<ol>
+<li><strong>Countdowns:</strong> market opens/closes in, the Friday exit check, the next MID 10 rebalance, and your real portfolio's move today.</li>
+<li><strong>Today's verdict (plain English):</strong> the few things that matter today, in order:
+   bad news on a stock you hold or watch (from the AI filings check), whether any MID 10 stock needs action (HOLD / WATCH / SELL),
+   the breadth reading and what the market rule says, and the crash check. Tap a line to jump to the detail.</li>
+<li><strong>Ideas most lists agree on:</strong> stocks that appear on many separate lists at once (quality, momentum, patterns, engine top 20, EPS↑P/E↓).
+   "8 checks" = it passed 8 separate checks. <strong>Watch list, not buy signals.</strong></li>
+<li><strong>NIFTY 50 today:</strong> intraday chart (needs Upstox, during market hours).</li>
+<li><strong>FII / DII cash:</strong> the last 8 days of foreign and domestic institution buying (+) and selling (−) in ₹ Cr, from NSE.</li>
+<li><strong>Market regime gauge:</strong> % of stocks above their 200-day average and what MID 10's rule is right now (100% stocks / 50% gold / all gold).</li>
+<li><strong>One card per portfolio:</strong> value, today's move, since start vs NIFTY 500, and how many stocks are HOLD / WATCH / SELL.</li>
+</ol>
+<p><strong>What to do:</strong> if the verdict line says all HOLD and the crash check is calm, nothing. If it names a SELL or 🚨, open Paper → ✅ My real portfolio.</p>
+<figure class="row n1"><div class="mac"><img src="img/mac_today_full.jpg" alt="Detail view (⋯): extra columns and numbers on the same screen" loading="lazy"><span>Mac</span></div><figcaption>Detail view (⋯): extra columns and numbers on the same screen</figcaption></figure>
+<p class="cap">Detail view (⋯): extra columns and numbers on the same screen</p>
+
+<hr />
+<h2 id="6-heatmap">6. Heatmap</h2>
+<figure class="row n2" style="--ph:148mm"><div class="mac"><img src="img/mac_heat.jpg" alt="Heatmap: improving themes, sector rotation map, NSE sector indices and the tile map" loading="lazy"><span>Mac</span></div><div class="phone"><img src="img/phone_heat.jpg" alt="Heatmap: improving themes, sector rotation map, NSE sector indices and the tile map" loading="lazy"><span>iPhone</span></div><figcaption>Heatmap: improving themes, sector rotation map, NSE sector indices and the tile map</figcaption></figure>
+<p class="cap">Heatmap: improving themes, sector rotation map, NSE sector indices and the tile map</p>
+
+<ol>
+<li><strong>🔥 Improving themes:</strong> industry groups whose strength rank is rising (see 🔥 Themes in section 10), with their top stocks. "Holding" = the move is keeping its steam.</li>
+<li><strong>Sector rotation:</strong> each sector is a dot. Right = beat the market over 30 days; up = beating it in the last 10 days.
+   The four corners are <strong>Leading</strong> (strong and still pulling ahead), <strong>Weakening</strong> (strong but slowing), <strong>Lagging</strong> (weak and still slipping), <strong>Improving</strong> (weak but turning up).
+   Sectors usually move clockwise: Improving → Leading → Weakening → Lagging. Below it: where today's new 52-week highs cluster.</li>
+<li><strong>NSE sector indices:</strong> the same idea for NSE's official sector indices (RRG chart), or small charts.</li>
+<li><strong>Heatmap tiles:</strong> every stock as a tile, grouped by sector, coloured by today's move (or by distance from the 50-day / 200-day average).
+   Buttons at the top switch the universe: all 500, one portfolio, candidates, watchlist or your stocks. Tap a tile for the stock card.</li>
+</ol>
+<p><strong>Logic:</strong> sector strength uses all ~900 stocks the engine tracks. Info only: a sector-leadership filter was tested on MID 10 on 28 Nov and did not help.</p>
+<hr />
+<h2 id="7-paper-portfolios">7. Paper (portfolios)</h2>
+<p>The Paper tab has one button per portfolio. ✅ = part of the real-money system.</p>
+<h3 id="71-my-real-portfolio-mid-10-growth-10-together">7.1 ✅ My real portfolio (MID 10 + GROWTH 10 together)</h3>
+<figure class="row n2" style="--ph:91mm"><div class="mac"><img src="img/mac_paper_real.jpg" alt="✅ My real portfolio: the one combined list you should own, with weights" loading="lazy"><span>Mac</span></div><div class="phone"><img src="img/phone_paper_real.jpg" alt="✅ My real portfolio: the one combined list you should own, with weights" loading="lazy"><span>iPhone</span></div><figcaption>✅ My real portfolio: the one combined list you should own, with weights</figcaption></figure>
+<p class="cap">✅ My real portfolio: the one combined list you should own, with weights</p>
+
+<p>This is <strong>the list you actually hold</strong>: 50% MID 10 and 50% GROWTH 10, with MID 10 split into halves A and B.
+Type your <strong>Stock money ₹</strong> once and it shows the rupees and shares per stock.
+<strong>BOTH</strong> = in both portfolios, so the weights are added. Flags show which portfolio each stock comes from.
+Weights follow the paper portfolios' current values; a portfolio still waiting for its first buy is shown at equal weight.
+Sell rules stay per portfolio (weekly SuperTrend; GROWTH also the results-day fall).</p>
+<h3 id="72-mid-10-mid-10-b-growth-10-real-money-rules-run-as-paper">7.2 MID 10, MID 10 B, GROWTH 10 (real-money rules, run as paper)</h3>
+<figure class="row n2" style="--ph:126mm"><div class="mac"><img src="img/mac_paper_mid10.jpg" alt="MID 10: value, P&amp;L vs NIFTY 500, holdings with distance to the exit line, and a chart vs NIFTY 500" loading="lazy"><span>Mac</span></div><div class="phone"><img src="img/phone_paper_mid10.jpg" alt="MID 10: value, P&amp;L vs NIFTY 500, holdings with distance to the exit line, and a chart vs NIFTY 500" loading="lazy"><span>iPhone</span></div><figcaption>MID 10: value, P&amp;L vs NIFTY 500, holdings with distance to the exit line, and a chart vs NIFTY 500</figcaption></figure>
+<p class="cap">MID 10: value, P&amp;L vs NIFTY 500, holdings with distance to the exit line, and a chart vs NIFTY 500</p>
+
+<ul>
+<li><strong>Value now / Total P&amp;L / Today / Winners / Status:</strong> the paper portfolio started with ₹10 lakh on its start date.</li>
+<li><strong>Holdings table:</strong> price and today's move, P&amp;L since entry, <strong>To exit</strong> (how far above the weekly SuperTrend line, and the line itself), status HOLD / WATCH / SELL. Tap a header to sort, tap a row for the stock card.</li>
+<li><strong>Paper vs NIFTY 500 chart:</strong> % since start, evening closes.</li>
+<li><strong>Risk analytics:</strong> volatility, beta, worst fall, value-at-risk, diversification, and a back-test of today's weights against NIFTY 500 (needs Upstox for one year of prices).</li>
+</ul>
+<p>MID 10 B shows "Not bought yet" until its first list (made 15 Dec, bought at the 16 Dec close).</p>
+<figure class="row n2" style="--ph:148mm"><div class="mac"><img src="img/mac_paper_growth10.jpg" alt="GROWTH 10: same layout; the promoter review and the results-day rule apply here" loading="lazy"><span>Mac</span></div><div class="phone"><img src="img/phone_paper_growth10.jpg" alt="GROWTH 10: same layout; the promoter review and the results-day rule apply here" loading="lazy"><span>iPhone</span></div><figcaption>GROWTH 10: same layout; the promoter review and the results-day rule apply here</figcaption></figure>
+<p class="cap">GROWTH 10: same layout; the promoter review and the results-day rule apply here</p>
+
+<h3 id="73-the-other-paper-portfolios-information-only">7.3 The other paper portfolios (information only)</h3>
+<table>
+<thead>
+<tr>
+<th>Portfolio</th>
+<th>What it is</th>
+<th>Why it is only paper</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GROWTH 20</td>
+<td>GROWTH 10 with 20 stocks (kept while in the top 40)</td>
+<td>You chose 50/50 MID 10 / GROWTH 10</td>
+</tr>
+<tr>
+<td>MID+SMALL 20</td>
+<td>Calm Trend, size rank 101–500, 20 stocks</td>
+<td>The earlier candidate; MID 10 tested better</td>
+</tr>
+<tr>
+<td>MOMENTUM 20</td>
+<td>The original Calm Trend rule, all stocks ≥ ₹10 Cr/day, NIFTY-below-200-day = half cash</td>
+<td>The first system (Nov); kept as a reference</td>
+</tr>
+<tr>
+<td>NITIN 9</td>
+<td>A swing-trading book in Nitin R's style (max 9 stocks)</td>
+<td>Lost money in its final 2024–now test</td>
+</tr>
+<tr>
+<td>⭐ My list</td>
+<td>Your own paper trades (from My money → My paper list)</td>
+<td>Yours</td>
+</tr>
+</tbody>
+</table>
+<figure class="row n2" style="--ph:108mm"><div class="mac"><img src="img/mac_paper_nitin9.jpg" alt="NITIN 9: the swing paper book" loading="lazy"><span>Mac</span></div><div class="phone"><img src="img/phone_paper_nitin9.jpg" alt="NITIN 9: the swing paper book" loading="lazy"><span>iPhone</span></div><figcaption>NITIN 9: the swing paper book</figcaption></figure>
+<p class="cap">NITIN 9: the swing paper book</p>
+
+<hr />
+<h2 id="8-lists-mine-daily">8. Lists: 📌 Mine &amp; daily</h2>
+<p>The Lists tab has <strong>three master tabs</strong>, each with its own row of lists. The app remembers the last list you opened in each.</p>
+<figure class="row n1"><div class="phone"><img src="img/phone_list_daily.jpg" alt="On the phone the three master tabs sit at the top" loading="lazy"><span>iPhone</span></div><figcaption>On the phone the three master tabs sit at the top</figcaption></figure>
+<p class="cap">On the phone the three master tabs sit at the top</p>
+
+<h3 id="81-daily">8.1 💪 Daily</h3>
+<figure class="row n2" style="--ph:148mm"><div class="mac"><img src="img/mac_list_daily.jpg" alt="💪 Daily: every stock you see on the daily lists, once, strongest first" loading="lazy"><span>Mac</span></div><div class="phone"><img src="img/phone_list_daily.jpg" alt="💪 Daily: every stock you see on the daily lists, once, strongest first" loading="lazy"><span>iPhone</span></div><figcaption>💪 Daily: every stock you see on the daily lists, once, strongest first</figcaption></figure>
+<p class="cap">💪 Daily: every stock you see on the daily lists, once, strongest first</p>
+
+<p><strong>What:</strong> every stock from your daily lists in one table: real and paper holdings, the next 10 in line for MID 10, your portfolio/paper/watch,
+💎 Strong / 🏛 Leaders, the top 5 of each improving theme, Top 150 🟢/🔵, BUY verdicts, tight setups that are ready or triggered, and Nitin setups.
+Each appears once, with coloured tags saying where it came from.</p>
+<p><strong>Logic, the Strength score 0–100:</strong>
+RS rating × 50/99 (up to 50) + trend 20 (5 points each for price above the 50-, 150- and 200-day averages and a rising 200-day)
++ near the 52-week high 20 (20 at the high, 0 at 30% below) + 1-month move 10 (0 at −20%, 10 at +30%).</p>
+<p>The filter buttons at the top (Strength 90+, Real money, Mine, Next for MID 10, Top 150, BUY verdicts, On 3+ lists) narrow it down. Info only.</p>
+<h3 id="82-improving">8.2 ↗ Improving</h3>
+<figure class="row n2" style="--ph:83mm"><div class="mac"><img src="img/pf_improving_flag_mac_improving.jpg" alt="↗ Improving (picture from the build on 10 Dec; the first real evening data arrives with the 10 Dec evening run)" loading="lazy"><span>Mac</span></div><div class="phone"><img src="img/pf_improving_flag_phone_improving.jpg" alt="↗ Improving (picture from the build on 10 Dec; the first real evening data arrives with the 10 Dec evening run)" loading="lazy"><span>iPhone</span></div><figcaption>↗ Improving (picture from the build on 10 Dec; the first real evening data arrives with the 10 Dec evening run)</figcaption></figure>
+<p class="cap">↗ Improving (picture from the build on 10 Dec; the first real evening data arrives with the 10 Dec evening run)</p>
+
+<p><strong>What:</strong> stocks that are <strong>turning up</strong>, from all ~940 stocks the engine tracks, each with a one-word verdict.</p>
+<p><strong>Logic, four signs</strong> (checked every evening):</p>
+<ol>
+<li><strong>Momentum rising:</strong> RS rating up 8+ points in 5 sessions or 15+ in 20 sessions, or the Strength score up 8+ in 5 or 12+ in 20 (these two count as one sign).</li>
+<li><strong>Back above the 50-day average</strong> in the last 5 sessions.</li>
+<li><strong>Back above the 200-day average</strong> in the last 10 sessions.</li>
+<li><strong>Weekly SuperTrend turned up</strong> in the last 2 completed weeks.</li>
+</ol>
+<p><strong>↗</strong> = 2 signs, <strong>↗↗</strong> = 3 or more. A flag also needs today's close above the 50-day average, and with fewer than 3 signs it is held back while RS is still falling (down 5+ in 5 sessions).
+One sign = "early", shown only on the stock card.</p>
+<p><strong>Verdict next to it:</strong> BUY ZONE (verdict BUY at a buy point), BUY ON PIVOT (BUY, not at a buy point yet), WATCH (uptrend but misses something), EARLY (still under the 200-day), AVOID (a bounce in a weak stock).
+For a stock you already own it says <strong>HOLD</strong>, or <strong>HOLD, CHECK EXIT</strong> where the verdict would be AVOID.
+The app also pings you when one of your own stocks turns up. Not backtested: info only.</p>
+<h3 id="83-all-my-stocks">8.3 🧭 All my stocks</h3>
+<figure class="row n1"><div class="mac"><img src="img/mac_list_stocks.jpg" alt="🧭 All my stocks: everything you own, hold on paper or watch, with all the numbers in one place" loading="lazy"><span>Mac</span></div><figcaption>🧭 All my stocks: everything you own, hold on paper or watch, with all the numbers in one place</figcaption></figure>
+<p class="cap">🧭 All my stocks: everything you own, hold on paper or watch, with all the numbers in one place</p>
+
+<p>Every stock you own (real), hold on paper, or watch, in one long table with price, trend, RS, fundamentals and tags. Includes the 💤 "strong business, but underperforming" mark.</p>
+<h3 id="84-watch">8.4 ★ Watch</h3>
+<figure class="row n2" style="--ph:117mm"><div class="mac"><img src="img/mac_list_watch.jpg" alt="★ Watch: your watchlist and price alerts" loading="lazy"><span>Mac</span></div><div class="phone"><img src="img/phone_list_watch.jpg" alt="★ Watch: your watchlist and price alerts" loading="lazy"><span>iPhone</span></div><figcaption>★ Watch: your watchlist and price alerts</figcaption></figure>
+<p class="cap">★ Watch: your watchlist and price alerts</p>
+
+<p>Add a symbol to watch, or set a price alert (above / below). Alerts fire while the app is open (with notifications allowed). The ★ on any stock card adds it here too.</p>
+<h3 id="85-all-900">8.5 🌐 All ~900</h3>
+<figure class="row n1"><div class="mac"><img src="img/mac_list_all.jpg" alt="🌐 All ~900: the all-stocks board (NIFTY Total Market + recent IPOs)" loading="lazy"><span>Mac</span></div><figcaption>🌐 All ~900: the all-stocks board (NIFTY Total Market + recent IPOs)</figcaption></figure>
+<p class="cap">🌐 All ~900: the all-stocks board (NIFTY Total Market + recent IPOs)</p>
+
+<p>The engine's all-stocks board: every stock in NIFTY Total Market (NIFTY 500 + Microcap 250) plus recent IPOs and the engine's own lists.
+Sort by any column: returns (5 days, 1 month, 100 days), RS rating, distance from the 52-week high, trend, volume.</p>
+<p><strong>RS rating (1–99):</strong> IBD style. 12-month return with the latest 3 months counted twice, then ranked against all stocks: 99 = stronger than 99% of stocks.</p>
+<h3 id="86-ratings">8.6 📊 Ratings</h3>
+<figure class="row n1"><div class="mac"><img src="img/mac_list_rate.jpg" alt="📊 Ratings: fundamentals + technicals, best first, with Screener-style colours" loading="lazy"><span>Mac</span></div><figcaption>📊 Ratings: fundamentals + technicals, best first, with Screener-style colours</figcaption></figure>
+<p class="cap">📊 Ratings: fundamentals + technicals, best first, with Screener-style colours</p>
+
+<p><strong>Rating 0–100 = 50% fundamentals + 50% technicals</strong>, each a percentile within this list (higher = better).
+- Fundamentals: ROCE 20, 3-year profit growth 15, EPS growth (TTM vs a year ago) 15, low PEG 10, low P/E 5, low debt/equity 10, promoter holding 10, FII+DII buying last quarter 10, price vs Graham value 5.
+- Technicals: the all-stocks board score (100/30/10-day returns, 200-day average, 52-week high, volume).
+Name colour: <strong>green</strong> strong on both, <strong>amber</strong> mixed, <strong>red</strong> weak. Cells: greener = better than most of the list.
+The <strong>Screens</strong> buttons (Earnings Momentum, VCP Trend Template, Darvas, Quality Compounder, Hidden Gem, Fast growers, Strong business + bullish) are ready-made filters on the same table.
+Data: Screener's public company pages, refreshed every 14 days.</p>
+<hr />
+<h2 id="9-lists-quality-growth">9. Lists: 💎 Quality &amp; growth</h2>
+<h3 id="91-multibagger-ideas">9.1 🚀 Multibagger ideas</h3>
+<figure class="row n2" style="--ph:148mm"><div class="mac"><img src="img/mac_list_multi.jpg" alt="🚀 Multibagger ideas: small and mid companies passing most of the 10 classic tests" loading="lazy"><span>Mac</span></div><div class="phone"><img src="img/phone_list_multi.jpg" alt="🚀 Multibagger ideas: small and mid companies passing most of the 10 classic tests" loading="lazy"><span>iPhone</span></div><figcaption>🚀 Multibagger ideas: small and mid companies passing most of the 10 classic tests</figcaption></figure>
+<p class="cap">🚀 Multibagger ideas: small and mid companies passing most of the 10 classic tests</p>
+
+<p><strong>10 tests</strong> (●=passed, ○=missed):</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Test</th>
+<th>Rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Small/mid</td>
+<td>Market value ₹300–25,000 Cr (room to grow many times)</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Sales growing</td>
+<td>Sales up 15%+/yr over 3 years, or the latest quarter up 20%+</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Profit jumping</td>
+<td>TTM EPS up 25%+ and the latest quarter's profit higher than a year ago</td>
+</tr>
+<tr>
+<td>4</td>
+<td>3-yr profit</td>
+<td>Profit up 20%+/yr over 3 years</td>
+</tr>
+<tr>
+<td>5</td>
+<td>High ROCE</td>
+<td>18%+ (latest or 3-year average)</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Low debt</td>
+<td>Debt/equity 0.5 or less</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Real cash</td>
+<td>Operating cash flow at least 60% of profit</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Promoter in</td>
+<td>Promoter holds 35%+ and did not cut 1+ point last quarter</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Fair price</td>
+<td>PEG ≤ 2 (P/E no more than 2× the EPS growth)</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Uptrend</td>
+<td>Price above the 200-day average</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Candidate</strong> = passes size, sales, profit and uptrend, and 8 of 10 overall. "Nearly there" = one short. Ranked by Strength. Only stocks trading ₹1 Cr+ a day. <strong>Untested idea list.</strong></p>
+<h3 id="92-strong">9.2 💎 Strong</h3>
+<figure class="row n2" style="--ph:148mm"><div class="mac"><img src="img/mac_list_strong.jpg" alt="💎 Strong shares, 🏛 Leaders, near misses and 💤 underperformers" loading="lazy"><span>Mac</span></div><div class="phone"><img src="img/phone_list_strong.jpg" alt="💎 Strong shares, 🏛 Leaders, near misses and 💤 underperformers" loading="lazy"><span>iPhone</span></div><figcaption>💎 Strong shares, 🏛 Leaders, near misses and 💤 underperformers</figcaption></figure>
+<p class="cap">💎 Strong shares, 🏛 Leaders, near misses and 💤 underperformers</p>
+
+<p><strong>💎 STRONG</strong> only if <strong>all 8</strong> pass (no data = fail):
+1. ROCE ≥ 20% and 3-year average ≥ 18% (banks/finance: ROE ≥ 15%)
+2. Debt/equity ≤ 0.5 (finance skipped)
+3. Profit growth ≥ 20%/yr over 3 and 5 years
+4. TTM EPS +20% on a year and the latest quarter's profit not below the same quarter last year
+5. Operating cash flow ≥ 70% of profit over 3 years (finance skipped)
+6. Promoter holding not cut by more than 1 point last quarter
+7. Price above the 200-day average
+8. P/E positive and at most 2× its own 5-year median (else PEG ≤ 2.5)</p>
+<p><strong>🏛 LEADER</strong> (L&amp;T-type big steady companies): market value ≥ ₹50,000 Cr, ROCE or ROE ≥ 15%, profit growth ≥ 10%/yr over 3 years, EPS not falling, cash flow ≥ 60% of profit, debt/equity ≤ 1.5, promoter not cutting, above the 200-day average.
+<strong>Near miss</strong> = 7 of 8. <strong>💤 Underperformer</strong> = the business tests pass but growth, EPS, trend, valuation or RS lags: a watch list for a turn.
+<strong>Order "best first"</strong> = 50% business percentile + 50% RS. Gemini writes a short "why strong / main risk" note for the top 15. 🏆 = excellent business (below).</p>
+<h3 id="93-growth">9.3 🌱 Growth</h3>
+<figure class="row n2" style="--ph:148mm"><div class="mac"><img src="img/mac_list_growth.jpg" alt="🌱 Growth: fast growers from all NSE stocks trading ₹1 Cr+ a day" loading="lazy"><span>Mac</span></div><div class="phone"><img src="img/phone_list_growth.jpg" alt="🌱 Growth: fast growers from all NSE stocks trading ₹1 Cr+ a day" loading="lazy"><span>iPhone</span></div><figcaption>🌱 Growth: fast growers from all NSE stocks trading ₹1 Cr+ a day</figcaption></figure>
+<p class="cap">🌱 Growth: fast growers from all NSE stocks trading ₹1 Cr+ a day</p>
+
+<p>Listed when TTM EPS is up 30%+ on a year, sales grow fast (3-year sales growth 20%+ or the latest quarter 25%+ above last year's) and TTM profit is positive.
+Each row says what the company does, growth numbers, valuation, whether the chart is bullish (above the 200-day), and <strong>good business</strong> (ROCE 15%+, debt/equity ≤ 0.5, cash flow ≥ half of profit).
+🏆 <strong>Excellent business</strong> = the strict RPEL-like bar (high ROCE, very low debt, long profit growth). 🎙 = management guidance from the latest earnings call. Info only.</p>
+<h3 id="94-everyday-brands">9.4 🛒 Everyday brands</h3>
+<figure class="row n2" style="--ph:148mm"><div class="mac"><img src="img/mac_list_brands.jpg" alt="🛒 Everyday brands: listed companies behind brands you see every day, strongest first" loading="lazy"><span>Mac</span></div><div class="phone"><img src="img/phone_list_brands.jpg" alt="🛒 Everyday brands: listed companies behind brands you see every day, strongest first" loading="lazy"><span>iPhone</span></div><figcaption>🛒 Everyday brands: listed companies behind brands you see every day, strongest first</figcaption></figure>
+<p class="cap">🛒 Everyday brands: listed companies behind brands you see every day, strongest first</p>
+
+<p>Listed companies behind household brands (FMCG, autos, retail, telecom, apps, banks...). Same Strength score as 💪 Daily, with brand names and daily-list tags.
+<strong>Updates itself:</strong> a hand-made seed list plus, every evening, Gemini checks new listings and consumer-sector stocks ("is this an everyday consumer brand in India?"). 🆕 auto = added by that check. Info only.</p>
+<h3 id="95-superstars">9.5 🧠 Superstars</h3>
+<figure class="row n2" style="--ph:148mm"><div class="mac"><img src="img/mac_list_smart.jpg" alt="🧠 Superstars: what famous investors and big funds hold and change" loading="lazy"><span>Mac</span></div><div class="phone"><img src="img/phone_list_smart.jpg" alt="🧠 Superstars: what famous investors and big funds hold and change" loading="lazy"><span>iPhone</span></div><figcaption>🧠 Superstars: what famous investors and big funds hold and change</figcaption></figure>
+<p class="cap">🧠 Superstars: what famous investors and big funds hold and change</p>
+
+<p>What 18 well-known Indian investors and 22 big foreign funds (Norway, GIC, ADIA, Vanguard, BlackRock, Fidelity...) hold above 1% in each company, from NSE's quarterly shareholding filings, plus bulk/block deals and SAST disclosures.
+Limits: holdings below 1% are not disclosed, so "NEW" can mean "crossed 1%". Tested as a filter: no gain. Info only.</p>
+<h3 id="96-quality-shown-in-detail-view">9.6 ⭐ Quality (shown in detail view ⋯)</h3>
+<figure class="row n1"><div class="mac"><img src="img/mac_list_qual.jpg" alt="⭐ Quality list: good companies by strict and broad rules" loading="lazy"><span>Mac</span></div><figcaption>⭐ Quality list: good companies by strict and broad rules</figcaption></figure>
+<p class="cap">⭐ Quality list: good companies by strict and broad rules</p>
+
+<p><strong>STRICT:</strong> profit positive every year and fell in at most 1 of 5 years, 3-year average ROCE ≥ 15% (ROE for banks), debt/equity ≤ 0.5, 3-year profit growth ≥ 8%/yr, sales growth ≥ 5%/yr, cash flow ≥ 70% of profit.
+<strong>BROAD:</strong> profit positive every year, ROCE ≥ 12%, debt/equity ≤ 1, profit and sales growing, cash flow ≥ 50% of profit.
+Tested: momentum on this list made 17.9%/yr vs MID 10's 22.9% (same test). Info only.</p>
+<hr />
+<h2 id="10-lists-ideas-setups">10. Lists: 💡 Ideas &amp; setups</h2>
+<h3 id="101-themes">10.1 🔥 Themes</h3>
+<figure class="row n2" style="--ph:148mm"><div class="mac"><img src="img/mac_list_themes.jpg" alt="🔥 Strong themes: industry groups ranked, and their strongest stocks" loading="lazy"><span>Mac</span></div><div class="phone"><img src="img/phone_list_themes.jpg" alt="🔥 Strong themes: industry groups ranked, and their strongest stocks" loading="lazy"><span>iPhone</span></div><figcaption>🔥 Strong themes: industry groups ranked, and their strongest stocks</figcaption></figure>
+<p class="cap">🔥 Strong themes: industry groups ranked, and their strongest stocks</p>
+
+<p>About 50 NSE industry groups (e.g. Auto Components, Capital Markets, Pharma).
+<strong>Score 0–100</strong> = 40% median RS rating of the group + 30% share of its stocks above their 50-day average + 30% share within 10% of their 52-week high. Rank 1 = strongest.
+<strong>Improving</strong> = rank up 3+ places in 5 sessions or score +4; <strong>Weakening</strong> = the reverse; else Steady.
+<strong>Holding / Fading</strong> = whether the move still has steam (the median stock not down more than 1% in 2 sessions and the 50-day share not down more than 5 points).
+Under each group: its stocks by RS with tags. Info only (sector tilt did not improve MID 10).</p>
+<h3 id="102-tight-manas-arora-style">10.2 🎯 Tight (Manas Arora style)</h3>
+<figure class="row n2" style="--ph:74mm"><div class="mac"><img src="img/mac_list_tight.jpg" alt="🎯 Tight setups: READY, TRIGGERED, FORMING, plus the paper book" loading="lazy"><span>Mac</span></div><div class="phone"><img src="img/phone_list_tight.jpg" alt="🎯 Tight setups: READY, TRIGGERED, FORMING, plus the paper book" loading="lazy"><span>iPhone</span></div><figcaption>🎯 Tight setups: READY, TRIGGERED, FORMING, plus the paper book</figcaption></figure>
+<p class="cap">🎯 Tight setups: READY, TRIGGERED, FORMING, plus the paper book</p>
+
+<p>A leader that ran hard and is now resting in a tight, quiet range just under its highs. <strong>All must hold</strong> (end of day):
+liquid (₹5 Cr+/day, price ≥ 50) · RS ≥ 80 · price &gt; 50-day &gt; 200-day, 200-day rising · within 15% of the 52-week high ·
+the 60-day high was 8+ sessions ago and the pullback is 6–30% · last 5 sessions' range ≤ 7% and recent daily ranges shrinking ·
+volume quieter than its 50-day average · pivot (5-day high) to stop (5-day low) is 1.5–7%.
+🎯 <strong>READY</strong> = set up tonight, buy-stop above the pivot tomorrow. ✅ <strong>TRIGGERED</strong> = crossed the pivot today. 🔁 <strong>FORMING</strong> = all but the tightness.
+<strong>Paper book:</strong> ₹10 lakh, 1% risk per trade, max 10 open, exit on a close below the 50-day average.
+Tested: 19.5%/yr, −35% worst fall, only 28% of trades win; loses to MID 10 and GROWTH 10, so <strong>paper only</strong>.</p>
+<h3 id="103-nitin-9">10.3 🏹 Nitin 9</h3>
+<figure class="row n2" style="--ph:85mm"><div class="mac"><img src="img/mac_list_nitin.jpg" alt="🏹 Nitin 9 setups: tight bases and post-results gap holds" loading="lazy"><span>Mac</span></div><div class="phone"><img src="img/phone_list_nitin.jpg" alt="🏹 Nitin 9 setups: tight bases and post-results gap holds" loading="lazy"><span>iPhone</span></div><figcaption>🏹 Nitin 9 setups: tight bases and post-results gap holds</figcaption></figure>
+<p class="cap">🏹 Nitin 9 setups: tight bases and post-results gap holds</p>
+
+<p>Two set-ups: <strong>🎯 TIGHT</strong> (the tight base above) and <strong>📣 GAP+</strong> (a big up day on very heavy volume 3–15 sessions ago, every low since then above that day's low, price above the 50-day, RS 70+, close within 5% of the high since the jump).
+Buy-stop at the pivot next day (skipped if it opens 4%+ above it), stop at the 5-day low, stop to breakeven quickly, one add to winners, exit below a trailing average, time stop.
+Tested: plain Nitin style about 0%/yr; the tuned version made 19.3%/yr but <strong>lost 8.1%/yr in the final 2024–now test</strong>. Paper only.</p>
+<h3 id="104-verdicts">10.4 ⚖️ Verdicts</h3>
+<figure class="row n2" style="--ph:148mm"><div class="mac"><img src="img/mac_list_verdict.jpg" alt="⚖️ Verdicts: BUY / WATCH / AVOID for ~940 stocks, with the reasons" loading="lazy"><span>Mac</span></div><div class="phone"><img src="img/phone_list_verdict.jpg" alt="⚖️ Verdicts: BUY / WATCH / AVOID for ~940 stocks, with the reasons" loading="lazy"><span>iPhone</span></div><figcaption>⚖️ Verdicts: BUY / WATCH / AVOID for ~940 stocks, with the reasons</figcaption></figure>
+<p class="cap">⚖️ Verdicts: BUY / WATCH / AVOID for ~940 stocks, with the reasons</p>
+
+<ul>
+<li><strong>AVOID</strong> if any red flag: below a falling 200-day average · RS under 30 · a serious bad filing in the last 30 days · TTM EPS down 25%+ while below the 50-day average.</li>
+<li><strong>BUY</strong> if all: uptrend template (price &gt; 50 &gt; 150 &gt; 200-day, 200-day rising) · RS 80+ · within 15% of the 52-week high · not stretched (under 25% above the 50-day) · earnings not shrinking · promoters did not cut 2+ points · no red flag.
+  <strong>"at a buy point"</strong> = a 🎯 tight setup is ready/triggered, or a base pivot is within 3%.</li>
+<li><strong>WATCH</strong>: everything else, with what is missing.
+When the Breadth Ledger reads weak, BUY says "small size: weak market".
+Tested (2015–now, monthly): BUY-type charts made +6.2% on average over the next 3 months vs AVOID +3.0%. A mild edge; info only.</li>
+</ul>
+<h3 id="105-eps-pe">10.5 📈 EPS↑ P/E↓</h3>
+<figure class="row n2" style="--ph:148mm"><div class="mac"><img src="img/mac_list_epspe.jpg" alt="📈 EPS up, P/E down: earnings rising faster than the price" loading="lazy"><span>Mac</span></div><div class="phone"><img src="img/phone_list_epspe.jpg" alt="📈 EPS up, P/E down: earnings rising faster than the price" loading="lazy"><span>iPhone</span></div><figcaption>📈 EPS up, P/E down: earnings rising faster than the price</figcaption></figure>
+<p class="cap">📈 EPS up, P/E down: earnings rising faster than the price</p>
+
+<p>Passes when TTM EPS rose in each of the last 2 quarters, is up 15%+ on a year, and the P/E is 10%+ lower than a year ago ("near" = 2 of 3).
+Skipped: any loss-making quarter in the last 5, P/E above 100 now or 150 a year ago. Tested: no edge. Info only.</p>
+<h3 id="106-setups-chart-patterns">10.6 📐 Setups (chart patterns)</h3>
+<figure class="row n1"><div class="mac"><img src="img/mac_list_setups.jpg" alt="📐 Setups: chart patterns found every evening, with a scorecard" loading="lazy"><span>Mac</span></div><figcaption>📐 Setups: chart patterns found every evening, with a scorecard</figcaption></figure>
+<p class="cap">📐 Setups: chart patterns found every evening, with a scorecard</p>
+
+<p>Liquid stocks only (₹5 Cr+/day, price ≥ 50). Patterns: <strong>VCP setup</strong> (shrinking pullbacks in a base, volume drying up) · <strong>Volume breakout</strong> (above the 60-day high on 1.5× volume) ·
+<strong>Cup &amp; handle</strong> · <strong>Flat base</strong> (25 days within 15% after an advance) · <strong>3 weeks tight</strong> (3 weekly closes within 1.5%) · <strong>NR7 / inside day</strong> · <strong>Squeeze</strong> (range &lt; 55% of normal near the high) ·
+<strong>Near resistance · Shakeout 200 EMA · Gap filling · IPO setup · Accumulation · Highest volume (year / quarter) · Flag / pennant · Weekly inside bar.</strong>
+<strong>Screen scorecard</strong> (2015–now, 3-month return vs NIFTY 500): only momentum-type screens show a small edge (near 52-week high +2.8%, weekly &amp; monthly RSI &gt; 60 +2.8%, near resistance +2.4%, accumulation +2.0%).
+Inside bar, NR7, volume surge, gap-up, gap filling, shakeout, biggest volume day and 3 weeks tight showed none. VCP breakouts as a system made 8.6%/yr. Look at charts, not signals.</p>
+<h3 id="107-top-150-and-ipos-shown-in-detail-view">10.7 🎯 Top 150 and 🆕 IPOs (shown in detail view ⋯)</h3>
+<figure class="row n1"><div class="mac"><img src="img/mac_list_top.jpg" alt="🎯 Top 150: the email&#x27;s momentum watch list (mid + small caps)" loading="lazy"><span>Mac</span></div><figcaption>🎯 Top 150: the email&#x27;s momentum watch list (mid + small caps)</figcaption></figure>
+<p class="cap">🎯 Top 150: the email&#x27;s momentum watch list (mid + small caps)</p>
+
+<p><strong>Top 150</strong> = the 150 highest-momentum mid and small caps (the same list as the email's WATCH section). 🟢 = passes the MID 10 filters, 🔵 = strong momentum.</p>
+<figure class="row n1"><div class="mac"><img src="img/mac_list_ipo.jpg" alt="🆕 IPOs: every mainboard IPO of the last 12 months" loading="lazy"><span>Mac</span></div><figcaption>🆕 IPOs: every mainboard IPO of the last 12 months</figcaption></figure>
+<p class="cap">🆕 IPOs: every mainboard IPO of the last 12 months</p>
+
+<p><strong>IPOs:</strong> issue price, listing gain, gain since listing, high, and an IPO-base breakout flag. New listings can enter MID 10 / GROWTH 10 only after ~6 months.</p>
+<hr />
+<h2 id="11-risk">11. Risk</h2>
+<figure class="row n2" style="--ph:94mm"><div class="mac"><img src="img/mac_risk.jpg" alt="Risk: one card with the crash check, then four drawers" loading="lazy"><span>Mac</span></div><div class="phone"><img src="img/phone_risk.jpg" alt="Risk: one card with the crash check, then four drawers" loading="lazy"><span>iPhone</span></div><figcaption>Risk: one card with the crash check, then four drawers</figcaption></figure>
+<p class="cap">Risk: one card with the crash check, then four drawers</p>
+
+<p><strong>The crash check card</strong>, one line per input, each marked by whether the system acts on it:</p>
+<table>
+<thead>
+<tr>
+<th>Line</th>
+<th>What it is</th>
+<th>Acts?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Market breadth (MID 10 rule)</td>
+<td>% of the 500 most-traded stocks above their 200-day average</td>
+<td>✅ Yes: the gold rule (section 2.5)</td>
+</tr>
+<tr>
+<td>Stress score</td>
+<td>0–100, see below</td>
+<td>ℹ️ Info only</td>
+</tr>
+<tr>
+<td>Early warning (narrow rally)</td>
+<td>NIFTY within 5% of its high while under 50% of stocks are above their 200-day, 3 days in a row</td>
+<td>ℹ️ Early, often wrong</td>
+</tr>
+<tr>
+<td>India VIX jump</td>
+<td>A sudden jump in VIX</td>
+<td>ℹ️ Info only</td>
+</tr>
+<tr>
+<td>Money running to safety</td>
+<td>Gold, dollar and bond yields all jumping</td>
+<td>ℹ️ Info only</td>
+</tr>
+<tr>
+<td>Old crash sheet BUY/SELL</td>
+<td>Your old CRASH ENGINE sheet's signal</td>
+<td>❌ Unreliable: ignore (worse than chance since 2017, 83% false alarms)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Stress score 0–100</strong> = the average of 5 percentiles, each against its own history since 2005, smoothed over 5 days:
+NIFTY vs its 200-day average, NIFTY's 20-day swings, the US VIX, the rupee's 3-month move, and emerging markets vs their 200-day.
+LOW under 50, NORMAL 50–65, ELEVATED 65–80, HIGH 80+. It describes stress now; it does not predict a fall.</p>
+<figure class="row n1"><div class="mac"><img src="img/mac_risk_open.jpg" alt="The drawers open: stress score in detail and the Breadth Ledger" loading="lazy"><span>Mac</span></div><figcaption>The drawers open: stress score in detail and the Breadth Ledger</figcaption></figure>
+<p class="cap">The drawers open: stress score in detail and the Breadth Ledger</p>
+
+<p><strong>Drawers:</strong> 📈 stress score in detail (5 inputs and the 1-year line) · 📊 market breadth (📒 Breadth Ledger, % above 10/20/50/200-day averages, up/down 4% days, new highs/lows, Stockbee monitor) · 🗂 old crash sheet (last 20 days, reference only) · 📉 1-year charts (NIFTY 500 vs its 200/500-day, VIX, gold, crude).</p>
+<p><strong>📒 Breadth Ledger</strong> labels the market each day (Broad strength / Healthy / Soft / Broad weakness) from breadth readings. The label tested with no edge; it only tints BUY verdicts.</p>
+<hr />
+<h2 id="12-my-money">12. My money</h2>
+<p>Six buttons: Real (Zerodha) · My paper list · 💰 Wealth · 📊 Funds · 🔁 Rebalance · 📓 Diary. All of it is stored <strong>only on this device</strong>.</p>
+<h3 id="121-real-zerodha">12.1 Real (Zerodha)</h3>
+<figure class="row n2" style="--ph:148mm"><div class="mac"><img src="img/mac_my_real.jpg" alt="Real (Zerodha): your own trades, holdings, P&amp;L, and &quot;match a paper portfolio&quot; (sample entries)" loading="lazy"><span>Mac</span></div><div class="phone"><img src="img/phone_my_real.jpg" alt="Real (Zerodha): your own trades, holdings, P&amp;L, and &quot;match a paper portfolio&quot; (sample entries)" loading="lazy"><span>iPhone</span></div><figcaption>Real (Zerodha): your own trades, holdings, P&amp;L, and &quot;match a paper portfolio&quot; (sample entries)</figcaption></figure>
+<p class="cap">Real (Zerodha): your own trades, holdings, P&amp;L, and &quot;match a paper portfolio&quot; (sample entries)</p>
+
+<ul>
+<li><strong>Add a trade:</strong> symbol, buy/sell, date, quantity, price (empty = live price), and an optional "why" (saved to 📓 Diary).</li>
+<li><strong>Holdings:</strong> quantity and average, price, P&amp;L, value. Tap a header to sort. <strong>Trades</strong> lists every trade with ✕ to delete.</li>
+<li><strong>Back up to a file / Restore from a file:</strong> do this now and then.</li>
+<li><strong>Match a paper portfolio:</strong> type the money you follow it with and it shows target shares vs what you have, with BUY n / SELL n.</li>
+<li><strong>Risk analytics:</strong> the same fund-style risk numbers as on the paper portfolios.</li>
+</ul>
+<h3 id="122-my-paper-list">12.2 My paper list</h3>
+<p>Your own pretend trades, same layout. Good for trying an idea without money.</p>
+<h3 id="123-wealth">12.3 💰 Wealth</h3>
+<figure class="row n2" style="--ph:148mm"><div class="mac"><img src="img/mac_my_wealth.jpg" alt="💰 Wealth: the 40/35/10/15 plan, gold this week, where new money goes, and what you hold (sample entries)" loading="lazy"><span>Mac</span></div><div class="phone"><img src="img/phone_my_wealth.jpg" alt="💰 Wealth: the 40/35/10/15 plan, gold this week, where new money goes, and what you hold (sample entries)" loading="lazy"><span>iPhone</span></div><figcaption>💰 Wealth: the 40/35/10/15 plan, gold this week, where new money goes, and what you hold (sample entries)</figcaption></figure>
+<p class="cap">💰 Wealth: the 40/35/10/15 plan, gold this week, where new money goes, and what you hold (sample entries)</p>
+
+<ul>
+<li><strong>Whole wealth bars:</strong> stocks / Indian funds / US / gold vs target and band. Red = outside the ±5 band ("fix it with new money below, don't sell").</li>
+<li><strong>Gold this week:</strong> the Monday GOLDBEES buy, whether it is logged, and the gap to 15%. The gold crash rule status.</li>
+<li><strong>Where this month's new money goes:</strong> type your monthly amount and weekly gold; it fills the biggest gaps first.</li>
+<li><strong>What you hold:</strong> each fund (units × NAV from AMFI's free daily file), each stock and ETF from Real (Zerodha).</li>
+<li><strong>Add a fund or holding:</strong> search AMFI by name, pick the part of the plan, value or units, SIP amount and day.</li>
+<li><strong>Total over time:</strong> one point each day you open the page. <strong>Refresh NAVs · Back up everything · Restore / import.</strong></li>
+</ul>
+<h3 id="124-funds">12.4 📊 Funds</h3>
+<figure class="row n2" style="--ph:148mm"><div class="mac"><img src="img/mac_my_funds.jpg" alt="📊 Funds: your mutual funds from the CAS, fund check, monthly money, by person and fund house (sample entries)" loading="lazy"><span>Mac</span></div><div class="phone"><img src="img/phone_my_funds.jpg" alt="📊 Funds: your mutual funds from the CAS, fund check, monthly money, by person and fund house (sample entries)" loading="lazy"><span>iPhone</span></div><figcaption>📊 Funds: your mutual funds from the CAS, fund check, monthly money, by person and fund house (sample entries)</figcaption></figure>
+<p class="cap">📊 Funds: your mutual funds from the CAS, fund check, monthly money, by person and fund house (sample entries)</p>
+
+<ul>
+<li><strong>Update from a new CAS:</strong> download the free CAMS + KFintech Consolidated Account Statement (Detailed) from camsonline.com, pick the PDF and type its password. It is read <strong>on your phone or Mac only</strong>; the password is used once and not saved.
+  A CAMS statement only lists folios registered with the email you asked with: ask once per email, or get one statement per PAN from MF Central.</li>
+<li><strong>Your mutual funds:</strong> value, money put in, your return (XIRR) and what the same money would be in a NIFTY 50 index fund.</li>
+<li><strong>🔍 Fund check:</strong> Gemini (or Groq) judges each fund: returns vs its category and NIFTY, expense ratio, manager, overlap, and says keep / watch / switch. Only fund names and % weights are sent, never ₹ amounts or folios.</li>
+<li><strong>Monthly money:</strong> the SIP calendar, missed SIPs and how the month splits across the plan.</li>
+<li><strong>By person and fund house, Returns fund by fund, Tax:</strong> FIFO gains and the ₹1.25 lakh yearly tax-free harvest per person.</li>
+</ul>
+<h3 id="125-rebalance">12.5 🔁 Rebalance</h3>
+<figure class="row n2" style="--ph:120mm"><div class="mac"><img src="img/mac_my_rebal.jpg" alt="🔁 Rebalance: the exact orders for rebalance day (sample entries)" loading="lazy"><span>Mac</span></div><div class="phone"><img src="img/phone_my_rebal.jpg" alt="🔁 Rebalance: the exact orders for rebalance day (sample entries)" loading="lazy"><span>iPhone</span></div><figcaption>🔁 Rebalance: the exact orders for rebalance day (sample entries)</figcaption></figure>
+<p class="cap">🔁 Rebalance: the exact orders for rebalance day (sample entries)</p>
+
+<p>Type your stock money once. It shows the next rebalance dates (MID 10 B and MID 10 A + GROWTH 10), then <strong>Orders to place</strong>: sells first (frees the cash), then buys,
+each with "have → target" shares and a Kite link. Holdings within 25% of their target are left alone. Tick each order you placed and press <strong>Save ticked as trades</strong>.
+Place orders near the close (3:20–3:29 PM) on the buy day, like the paper portfolio.</p>
+<h3 id="126-diary">12.6 📓 Diary</h3>
+<figure class="row n2" style="--ph:88mm"><div class="mac"><img src="img/mac_my_diary.jpg" alt="📓 Diary: why you bought or sold, review dates, and a score of your calls (sample entries)" loading="lazy"><span>Mac</span></div><div class="phone"><img src="img/phone_my_diary.jpg" alt="📓 Diary: why you bought or sold, review dates, and a score of your calls (sample entries)" loading="lazy"><span>iPhone</span></div><figcaption>📓 Diary: why you bought or sold, review dates, and a score of your calls (sample entries)</figcaption></figure>
+<p class="cap">📓 Diary: why you bought or sold, review dates, and a score of your calls (sample entries)</p>
+
+<p>Write why you bought, sold, watched or skipped a stock, how sure you were (1–5 ★), a review date, and an optional target and stop.
+<strong>Your score:</strong> after 30 days a buy or "watching" note counts as right if the stock beat NIFTY 500 since; a sell or "not buying" note is right if it did worse.
+Over time this shows whether your own ideas beat the system.</p>
+<hr />
+<h2 id="13-more">13. More</h2>
+<figure class="row n2" style="--ph:148mm"><div class="mac"><img src="img/mac_more.jpg" alt="More: top candidates, alerts today, FII/DII and the evening email&#x27;s tables" loading="lazy"><span>Mac</span></div><div class="phone"><img src="img/phone_more.jpg" alt="More: top candidates, alerts today, FII/DII and the evening email&#x27;s tables" loading="lazy"><span>iPhone</span></div><figcaption>More: top candidates, alerts today, FII/DII and the evening email&#x27;s tables</figcaption></figure>
+<p class="cap">More: top candidates, alerts today, FII/DII and the evening email&#x27;s tables</p>
+
+<p>On the phone, More starts with two big buttons: <strong>▦ Heatmap</strong> and <strong>🚨 Risk</strong>.
+- <strong>Top candidates:</strong> last evening's ranking (★ = a paper holding; 20D HIGH tag; above the 50-day ✓). Buys happen only on rebalance day, by the rules.
+- <strong>Alerts today:</strong> the same alerts as Telegram, while the app is open.
+- <strong>FII / DII cash</strong> history.
+- <strong>From the evening email:</strong> paper portfolios vs NIFTY 500 and the MID 10 / GROWTH 10 checks (distance to exit, deals, promoter changes, notes).</p>
+<hr />
+<h2 id="14-the-stock-card-tap-any-stock">14. The stock card (tap any stock)</h2>
+<figure class="row n2"><div class="tallcard"><img src="img/mac_drawer_SONACOMS.jpg" alt="The stock card for SONACOMS, top to bottom (after market close, so no live chart)" loading="lazy"><span>Mac (side panel)</span></div><div class="tallcard"><img src="img/phone_drawer_SONACOMS.jpg" alt="The stock card for SONACOMS, top to bottom (after market close, so no live chart)" loading="lazy"><span>iPhone</span></div><figcaption>The stock card for SONACOMS, top to bottom (after market close, so no live chart)</figcaption></figure>
+<p class="cap">The stock card for SONACOMS, top to bottom (after market close, so no live chart)</p>
+<figure class="row n1"><div class="mac"><img src="img/pf_live_app_v4_mac_drawer1y.jpg" alt="The chart with 1 year of daily candles, averages and SuperTrend (needs the Upstox token)" loading="lazy"><span>Mac</span></div><figcaption>The chart with 1 year of daily candles, averages and SuperTrend (needs the Upstox token)</figcaption></figure>
+<p class="cap">The chart with 1 year of daily candles, averages and SuperTrend (needs the Upstox token)</p>
+
+<p>Tap any stock anywhere (or search for it). Top to bottom:</p>
+<ol>
+<li><strong>Header:</strong> sector, which portfolios hold it, "you hold N", ★ watch, price and today's move.</li>
+<li><strong>Chart:</strong> 1D (5-minute candles with VWAP), 3M, 6M, 1Y, 2Y daily candles with volume, 50/200-day averages and the weekly SuperTrend line; RSI. Day range, VWAP, 52-week high, vs 200-day average. Live market depth when the market is open.</li>
+<li><strong>🔍 Analysis (Gemini):</strong> tap <strong>Analyse</strong>. A verdict (BUY / WATCH / AVOID, or HOLD / ADD / SELL if you own it), the business, results, valuation, chart, levels, news and deals, fit with MID 10 / GROWTH 10 / 💎 / 🏆, risks, a plan, and a <strong>peers table</strong> with 2–4 industry numbers taken only from earnings calls. Cached per stock per day.</li>
+<li><strong>Your position</strong> (if you own it) and <strong>paper positions</strong> with the exit line.</li>
+<li><strong>Marks:</strong> industry rank this week / 1 month / 3 months, ASM, price-band changes, results date, deals.</li>
+<li><strong>⚖️ Verdict</strong> with every check ✓ / ✗, the ↗ Improving signs, and the EPS↑P/E↓ numbers.</li>
+<li><strong>🎙 Management guidance:</strong> tone, outlook, guidance numbers and one thing to watch, from the latest earnings-call transcript (AI summary, link to read it).</li>
+<li><strong>🧠 Superstar investors</strong> holding it.</li>
+<li><strong>Position size:</strong> capital, risk per trade %, stop → how many shares, and what you lose if the stop hits. (MID 10 itself uses equal weights.)</li>
+<li><strong>Price alerts</strong>, and links to TradingView, Screener, NSE and the Kite chart.</li>
+</ol>
+<figure class="row n1"><div class="mac"><img src="img/pf_gemini_analyse_mac_shilpamed.jpg" alt="🔍 Analyse on the Mac (from 9 Dec, with a Gemini key)" loading="lazy"><span></span></div><figcaption>🔍 Analyse on the Mac (from 9 Dec, with a Gemini key)</figcaption></figure>
+<p class="cap">🔍 Analyse on the Mac (from 9 Dec, with a Gemini key)</p>
+
+<hr />
+<h2 id="15-little-marks-next-to-a-stock-name">15. Little marks next to a stock name</h2>
+<table>
+<thead>
+<tr>
+<th>Mark</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>TV · SC</td>
+<td>Open in TradingView · Screener</td>
+</tr>
+<tr>
+<td>🔴</td>
+<td>Serious bad news: a red-flag filing or headline (fraud, default, auditor quits...), or the AI filings check rated it badly (severity 3). Hover or tap to read it</td>
+</tr>
+<tr>
+<td>🟠</td>
+<td>Milder warning news: a bad filing of lower severity, a pledge, an insolvency case, or a negative headline</td>
+</tr>
+<tr>
+<td>⚠️</td>
+<td>Under exchange surveillance (ASM): higher margins, often 100%</td>
+</tr>
+<tr>
+<td>⛔ / 🔓</td>
+<td>Price band (circuit limit) cut / raised in the last 7 days</td>
+</tr>
+<tr>
+<td>📅</td>
+<td>Results board meeting in the next 14 days</td>
+</tr>
+<tr>
+<td>🔑</td>
+<td>Promoter buy/sale disclosure (last 30 days) or insider-trading filing (last 14 days)</td>
+</tr>
+<tr>
+<td>📦</td>
+<td>Bulk or block deal in the last 10 trading days</td>
+</tr>
+<tr>
+<td>↗ / ↗↗</td>
+<td>Improving (2 / 3+ signs)</td>
+</tr>
+<tr>
+<td>🏆</td>
+<td>Excellent business (strict bar)</td>
+</tr>
+<tr>
+<td>💎 / 🏛 / 💤</td>
+<td>Strong / Leader / strong business but underperforming</td>
+</tr>
+<tr>
+<td>🆕</td>
+<td>New listing, or added automatically to a list</td>
+</tr>
+<tr>
+<td>★</td>
+<td>On your watchlist, or a paper holding (in More)</td>
+</tr>
+</tbody>
+</table>
+<p>All marks come from free NSE public files. Info only; nothing trades on them.</p>
+<hr />
+<h2 id="16-the-evening-engine-what-runs-by-itself">16. The evening engine (what runs by itself)</h2>
+<p>Everything runs on GitHub Actions in the repo <code>nse-engine</code> (public, so Actions minutes are unlimited). Times are IST. GitHub sometimes starts a few minutes late; backups cover it.</p>
+<table>
+<thead>
+<tr>
+<th>When</th>
+<th>Job</th>
+<th>What it makes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Weekdays 6:53 PM</td>
+<td><strong>NSE engine</strong> (main run)</td>
+<td>Downloads NSE's end-of-day bhavcopy and index closes, fills yesterday's paper orders, values every portfolio, makes new lists on rebalance days, market monitor, alerts, all app files</td>
+</tr>
+<tr>
+<td>Weekdays 8:37 PM</td>
+<td>NSE engine (second run)</td>
+<td>Same, then sends the <strong>market email</strong></td>
+</tr>
+<tr>
+<td>Weekdays 9:11 PM</td>
+<td>NSE engine (backup)</td>
+<td>Only if the earlier runs were skipped or NSE was late</td>
+</tr>
+<tr>
+<td>Saturday 10:07 AM</td>
+<td>Fundamentals refresh</td>
+<td>Screener pages for the top momentum stocks and holdings</td>
+</tr>
+<tr>
+<td>Every 3 hours + market hours</td>
+<td><strong>Collector</strong></td>
+<td>NSE announcements, corporate actions, board meetings, bulk/block deals; AI check of new filings (Gemini)</td>
+</tr>
+<tr>
+<td>11:33 AM, 2:27 PM</td>
+<td><strong>Intraday emergency check</strong></td>
+<td>🚨 if a real-money stock falls 12%+ today or 20%+ in 3 days, or files a red flag</td>
+</tr>
+<tr>
+<td>8:45 AM, 6:45 PM (with backups)</td>
+<td><strong>News brief email</strong></td>
+<td>Financial + general news, FII/DII</td>
+</tr>
+<tr>
+<td>10:47 PM</td>
+<td><strong>Management guidance</strong></td>
+<td>Earnings-call summaries for the top ~150 strong stocks</td>
+</tr>
+<tr>
+<td>Sunday 9:17 AM</td>
+<td><strong>Smart money</strong></td>
+<td>Big investors' and funds' quarterly holdings, SAST, deals</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Inside one evening run (order):</strong> update data → paper portfolios (MID 10, MID 10 B, GROWTH 10/20, MID+SMALL 20, MOMENTUM 20, QUALITY 10) → market monitor →
+alerts → wealth plan → watch lists (IPOs, VCP, Top 150) → quality list → fund ratings → growth list → strong list → themes → patterns → badges →
+tight setups → Nitin 9 → verdicts → improving → everyday brands → crash risk → app file (<code>state/live_app.json</code>) → sheets → email → Telegram.</p>
+<p><strong>Start a run yourself:</strong> GitHub → <code>nse-engine</code> → <strong>Actions</strong> → "NSE engine" (or "News brief email") → <strong>Run workflow</strong> (leave "force" unticked).</p>
+<hr />
+<h2 id="17-emails">17. Emails</h2>
+<h3 id="171-the-market-email-weekdays-about-840-pm">17.1 The market email (weekdays about 8:40 PM)</h3>
+<p>One email a day, under Gmail's 102 KB clip limit, with simple charts and colour on every table:
+the market signal and breadth chart, the 🚀 MID 10 / GROWTH 10 holdings with exit distances, today's exit hits or rebalance orders, the stock check table
+(results dates, deals, promoter changes), a scoreboard of all paper portfolios, 🐋 big deals, the weekly sector map and monthly scorecard, and the wealth section.</p>
+<figure class="row n1"><div class="email"><img src="img/mac_email_daily.jpg" alt="The market email (preview from 29 Nov; sections added since then use the same style)" loading="lazy"><span>Email</span></div><figcaption>The market email (preview from 29 Nov; sections added since then use the same style)</figcaption></figure>
+<p class="cap">The market email (preview from 29 Nov; sections added since then use the same style)</p>
+
+<figure class="row n1"><div class="email"><img src="img/mac_email_wealth.jpg" alt="The wealth section of the email" loading="lazy"><span>Email</span></div><figcaption>The wealth section of the email</figcaption></figure>
+<p class="cap">The wealth section of the email</p>
+
+<h3 id="172-news-brief-845-am-and-645-pm">17.2 News brief (8:45 AM and 6:45 PM)</h3>
+<p><strong>Part 1 – Markets:</strong> Zee Business, CNBC, ET, Business Standard, Mint, filtered to what matters to you (your portfolios and watch list, NSE Ltd and new IPOs, your mutual funds, macro), overnight global cues and NSE filings for your stocks, plus FII/DII.
+<strong>Part 2 – General news:</strong> India and world top stories. English only.</p>
+<figure class="row n1"><div class="email"><img src="img/mac_email_news.jpg" alt="News brief (preview from 1 Dec)" loading="lazy"><span>Email</span></div><figcaption>News brief (preview from 1 Dec)</figcaption></figure>
+<p class="cap">News brief (preview from 1 Dec)</p>
+
+<hr />
+<h2 id="18-telegram-and-whatsapp">18. Telegram and WhatsApp</h2>
+<p>You have <strong>two bots</strong>:</p>
+<p><strong>PORTFOLIO bot</strong> (your money): MID 10 / GROWTH 10 rebalance lists and fills · 🛑 a holding within 5%, then 2%, of its exit line · SELL at Friday close ·
+📅 results dates and the evening-before reminder · 🟢 promoter/big-investor buying and ⚠️ promoter selling or pledges · 💰 bulk/block deals in your stocks ·
+🚨 mid-week emergencies · the market rule switching (breadth / gold) · crash and risk changes · wealth plan (gold crash rule, March check) · a message if a run fails.</p>
+<p><strong>NEWS bot:</strong> 🔴 bad company filings (AI check) on your stocks, and severe ones anywhere · 🧠 smart-money events · 🐋 big bulk/block deals of the day (₹100 Cr+, with how much of the FII figure they explain) ·
+a digest after each news email · new 🎙 management guidance summaries · Nitin R and Manas Arora X posts · RedboxGlobal posts.</p>
+<p><strong>Ask bot:</strong> a separate Telegram bot you can ask "why is X in MID 10?" or "market mood?" (answers from the engine's files with Gemini).</p>
+<p><strong>WhatsApp:</strong> a copy of the key portfolio alerts and the news digest to your own WhatsApp through the free CallMeBot service (once its two secrets are set).</p>
+<hr />
+<h2 id="19-google-sheets">19. Google Sheets</h2>
+<p>The engine writes its 🚀 portfolio tabs (MID 10, MID 10 B, GROWTH 10, GROWTH 20, MID+SMALL 20, MOMENTUM 20, QUALITY 10), 🚨 MARKET MONITOR,
+💰 WEALTH INPUT / PLAN, 🧠 SMART MONEY, ⭐ QUALITY LIST, 🌱 GROWTH LIST and others into the main NIFTY ML PRO sheet, and copies the portfolio tabs into your other two sheets every day.
+It also writes NSE close/high/low/volume history into your ALL NSE STOCKS, HIGH, low and Volume tabs, and fills the CRASH ENGINE sheet's '🤖 VIX+Variance (auto)' tab.
+Your own tabs are never touched. The app has replaced the sheets for daily use; the sheets stay as a record.</p>
+<hr />
+<h2 id="20-every-score-explained-the-logic">20. Every score explained (the logic)</h2>
+<table>
+<thead>
+<tr>
+<th>Score / flag</th>
+<th>Range</th>
+<th>Formula in short</th>
+<th>Tested?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Momentum rank</strong> (MID 10 / GROWTH 10)</td>
+<td>rank</td>
+<td>avg z-score of (6-month return ÷ volatility) and (12-month return ÷ volatility)</td>
+<td>✅ the live rule</td>
+</tr>
+<tr>
+<td><strong>RS rating</strong></td>
+<td>1–99</td>
+<td>12-month return with the last 3 months counted twice, ranked vs all stocks</td>
+<td>Top 20 by RS lost to MID 10 (19.3 vs 26.6%/yr)</td>
+</tr>
+<tr>
+<td><strong>Strength</strong></td>
+<td>0–100</td>
+<td>RS 50 + trend 20 + near 52-week high 20 + 1-month move 10</td>
+<td>Not tested (info)</td>
+</tr>
+<tr>
+<td><strong>Rating</strong></td>
+<td>0–100</td>
+<td>50% fundamentals + 50% technicals percentiles</td>
+<td>Not tested (info)</td>
+</tr>
+<tr>
+<td><strong>Verdict</strong></td>
+<td>BUY / WATCH / AVOID</td>
+<td>see 10.4</td>
+<td>Mild edge (+6.2% vs +3.0% over 3 months)</td>
+</tr>
+<tr>
+<td><strong>↗ Improving</strong></td>
+<td>↗ / ↗↗</td>
+<td>2 / 3+ of four turning-up signs</td>
+<td>Not tested (info)</td>
+</tr>
+<tr>
+<td><strong>💎 Strong</strong></td>
+<td>pass/fail</td>
+<td>all 8 business + trend tests</td>
+<td>Business filters lost to momentum</td>
+</tr>
+<tr>
+<td><strong>🏆 Excellent business</strong></td>
+<td>pass/fail</td>
+<td>strict ROCE, low debt, long profit growth (RPEL-like)</td>
+<td>Lost (10.7%/yr strict)</td>
+</tr>
+<tr>
+<td><strong>🚀 Multibagger</strong></td>
+<td>0–10 tests</td>
+<td>see 9.1</td>
+<td>Not tested (info)</td>
+</tr>
+<tr>
+<td><strong>🔥 Theme score</strong></td>
+<td>0–100</td>
+<td>40% median RS + 30% above 50-day + 30% near high</td>
+<td>Sector filter did not help</td>
+</tr>
+<tr>
+<td><strong>📈 EPS↑P/E↓</strong></td>
+<td>pass/near</td>
+<td>3 tests</td>
+<td>No edge</td>
+</tr>
+<tr>
+<td><strong>🎯 Tight / 🏹 Nitin</strong></td>
+<td>setups</td>
+<td>see 10.2–10.3</td>
+<td>Lost (paper only)</td>
+</tr>
+<tr>
+<td><strong>Stress score</strong></td>
+<td>0–100</td>
+<td>5 percentiles vs history</td>
+<td>Describes, does not predict</td>
+</tr>
+<tr>
+<td><strong>Breadth</strong></td>
+<td>%</td>
+<td>stocks above 200-day</td>
+<td>✅ the gold rule</td>
+</tr>
+<tr>
+<td><strong>Breadth Ledger</strong></td>
+<td>label</td>
+<td>breadth readings</td>
+<td>No edge</td>
+</tr>
+<tr>
+<td><strong>Weekly SuperTrend</strong></td>
+<td>line</td>
+<td>ATR(10) × 3 on weekly bars</td>
+<td>✅ the exit</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Words used everywhere:</strong>
+<strong>TTM</strong> = the last 12 months (four quarters). <strong>EPS</strong> = profit per share. <strong>P/E</strong> = price ÷ EPS. <strong>PEG</strong> = P/E ÷ growth. <strong>ROCE</strong> = profit before interest and tax ÷ money used in the business.
+<strong>Debt/equity</strong> = borrowings ÷ shareholders' money. <strong>50-/200-day average</strong> = average close of the last 50/200 days. <strong>52-week high</strong> = the highest price in a year.
+<strong>Size rank</strong> = rank by traded value (1 = most traded); 101–250 ≈ mid caps, 251–500 ≈ small caps. <strong>Breadth</strong> = how many stocks are going up together.
+<strong>Pivot</strong> = the price that, if crossed, starts a breakout trade. <strong>Backtest</strong> = replaying a rule on past prices; "after tax" includes 20% short-term / 12.5% long-term tax and 0.3% costs per side.</p>
+<hr />
+<h2 id="21-what-was-tested-what-won-what-lost">21. What was tested, what won, what lost</h2>
+<p>Every idea was tested on 2015 (or 2018) to now, after costs and tax, with delisted stocks, and had to win in <strong>both halves</strong> of the period without a deeper worst fall. Most lost.</p>
+<h3 id="kept-they-won">Kept (they won)</h3>
+<table>
+<thead>
+<tr>
+<th>Idea</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Momentum + uptrend + skip the wildest 10% (Calm Trend)</td>
+<td>The base of everything</td>
+</tr>
+<tr>
+<td>Mid caps only (size rank 101–250), 10 stocks</td>
+<td>Best balance of return and fall (vs 5/8/12/15/20/30 stocks, vs small/large)</td>
+</tr>
+<tr>
+<td>Breadth rule with gold (40% / 25%)</td>
+<td>Worst fall −36% → −29%, same return</td>
+</tr>
+<tr>
+<td>Weekly SuperTrend exit</td>
+<td>25.8%/yr vs 24.2% with the 20% trailing stop</td>
+</tr>
+<tr>
+<td>IPOs allowed after 6 months</td>
+<td>Small gain</td>
+</tr>
+<tr>
+<td>Promoter filter</td>
+<td>Small gain, avoids trouble</td>
+</tr>
+<tr>
+<td>Two halves (day 1 and day 11) + 25% re-weight band</td>
+<td>26.6%/yr vs 25.9%, worst fall −27% vs −32%</td>
+</tr>
+<tr>
+<td>GROWTH 10 (growers first inside the top 50)</td>
+<td>32–33%/yr since 2018 (weaker 2018–20)</td>
+</tr>
+<tr>
+<td>Results-day 5% fall exit (GROWTH)</td>
+<td>33.6% vs 32.5%, both halves better</td>
+</tr>
+</tbody>
+</table>
+<h3 id="lost-kept-only-as-information-or-dropped">Lost (kept only as information, or dropped)</h3>
+<table>
+<thead>
+<tr>
+<th>Idea</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Large caps (any mix)</td>
+<td>11–12%/yr alone, 19–22% mixed; no lower fall</td>
+</tr>
+<tr>
+<td>Fixed stop-losses 5–10%, trailing 15%, breakeven stops, partial profits, Minervini/Manas exits</td>
+<td>12–22%/yr vs 26.6%</td>
+</tr>
+<tr>
+<td>Anti-chase (skip stocks far above the 20-week average)</td>
+<td>13–19% vs 21%</td>
+</tr>
+<tr>
+<td>Quality / fundamentals filters (ROCE, Piotroski, EPS up 4 quarters, cheap P/E)</td>
+<td>All lowered returns</td>
+</tr>
+<tr>
+<td>Excellent business (RPEL-like), quality watchlist, strong-business-first</td>
+<td>10.7–29%, survivorship-flattered</td>
+</tr>
+<tr>
+<td>VCP / early breakouts</td>
+<td>Best 8.6%/yr</td>
+</tr>
+<tr>
+<td>Sector leadership tilt</td>
+<td>19.6% vs 21.1%</td>
+</tr>
+<tr>
+<td>Rising-rank (rank climbers)</td>
+<td>25.3% vs 25.5%</td>
+</tr>
+<tr>
+<td>RS rating top 20</td>
+<td>19.3% vs 26.6%</td>
+</tr>
+<tr>
+<td>Order flow (F&amp;O OI build-up, FII futures, PCR)</td>
+<td>No gain</td>
+</tr>
+<tr>
+<td>Big-investor / smart-money filter, index-list filter</td>
+<td>No gain</td>
+</tr>
+<tr>
+<td>ChartsMaze entry filters (accumulation, highest-volume day, results-soon delay)</td>
+<td>25–29% vs 29.2% (MID 10), 29.5–32% vs 32.6% (GROWTH 10)</td>
+</tr>
+<tr>
+<td>Earnings recovery (low-quality turnarounds)</td>
+<td>20%/yr, 4% in 2018–20</td>
+</tr>
+<tr>
+<td>BTST, intraday gap trades, RSI(2), Manas-style intraday</td>
+<td>Nothing after costs (best 0.7%/yr)</td>
+</tr>
+<tr>
+<td>Tight setups book</td>
+<td>19.5%/yr, −35%</td>
+</tr>
+<tr>
+<td>Nitin 9 swing book</td>
+<td>Lost 8.1%/yr in the final test</td>
+</tr>
+<tr>
+<td>Gold dip-timing</td>
+<td>No gain: fixed Monday buy</td>
+</tr>
+<tr>
+<td>Whole-wealth switching (trend, rotation, dry powder)</td>
+<td>All lost to the fixed 40/35/10/15 split</td>
+</tr>
+<tr>
+<td>Old CRASH ENGINE sheet signal</td>
+<td>Worse than chance since 2017</td>
+</tr>
+<tr>
+<td>Volume expansion, delivery %, split/bonus first, buffer/vol-sizing/refill</td>
+<td>None adopted</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Advice that stands:</strong> stop adding tests; review after 3–6 months of live results. Re-test earnings/news ideas when 3–6 months of the collector's data exist.</p>
+<hr />
+<h2 id="22-when-something-looks-wrong">22. When something looks wrong</h2>
+<table>
+<thead>
+<tr>
+<th>You see</th>
+<th>Why</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>🔴 Not connected</td>
+<td>Upstox token missing or expired (it lasts 1 year)</td>
+<td>Make a new Analytics Token, paste in ⚙︎</td>
+</tr>
+<tr>
+<td>"GitHub said 401"</td>
+<td>GitHub token wrong or expired</td>
+<td>New fine-grained read-only token on <code>nse-engine</code></td>
+</tr>
+<tr>
+<td>Evening data shows yesterday after 9:30 PM</td>
+<td>The evening run was late or skipped</td>
+<td>Wait for the 9:11 PM backup, or Actions → NSE engine → Run workflow</td>
+</tr>
+<tr>
+<td>Charts empty</td>
+<td>Outside market hours (1D), or no Upstox token</td>
+<td>Pick 3M/1Y, or add the token</td>
+</tr>
+<tr>
+<td>Analyse says limit reached</td>
+<td>Gemini free tier is about 20 requests a day</td>
+<td>Add the free Groq key as backup, or try tomorrow</td>
+</tr>
+<tr>
+<td>No email</td>
+<td>Run skipped, or the email went to the second Gmail</td>
+<td>Check Actions, then Gmail's spam</td>
+</tr>
+<tr>
+<td>A stock is on the list but you think it should not be</td>
+<td>Promoter, IPO, liquidity or volatility filter</td>
+<td>Telegram Ask bot: "why is X in MID 10?"</td>
+</tr>
+<tr>
+<td>Data moved to a new phone</td>
+<td>Device-only storage</td>
+<td>💰 Wealth → Back up everything, then Restore on the new device</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="23-keeping-this-manual-up-to-date">23. Keeping this manual up to date</h2>
+<p>This manual lives in the <code>live-app</code> repository as <code>manual/MANUAL.md</code>, with the pictures in <code>manual/img/</code>.
+The web version is at https://pareshnayak2001-bit.github.io/live-app/manual/ and the PDF is <code>manual/Stock_System_Manual.pdf</code>.
+When the app changes, ask Claude to "update the manual": it re-takes the screenshots and rebuilds the web page and the PDF.</p>
+<p><em>Info only, not investment advice. The rules are the mechanical result of backtests; past results do not promise future returns.</em></p></main></body></html>
