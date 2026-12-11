@@ -217,7 +217,7 @@ const LS = { get: (k, d) => { try { const v = localStorage.getItem(k); return v 
                try { localStorage.setItem(k, j); return true; } catch (e) { return false; } } };
 // your own data (trades, paper list, watchlist, alerts, wealth, diary) is ALSO copied into IndexedDB, a second store on the
 // same device that browsers clear far less often; if localStorage ever loses it, it comes back from there on the next open.
-const MINE = ['mytrades', 'mypaper', 'paperUndo', 'watch', 'palerts', 'keyx', 'wealth', 'wealthHist', 'diary', 'realCap'];
+const MINE = ['mytrades', 'mypaper', 'paperUndo', 'watch', 'palerts', 'keyx', 'wealth', 'wealthHist', 'diary', 'realCap', 'scoreb'];
 const IDB = { db: null, open() { return this.db || (this.db = new Promise(res => { try { const r = indexedDB.open('liveapp', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch (e) { res(null); } })); },
   async put(k, v) { const d = await this.open(); if (!d) return; try { d.transaction('kv', 'readwrite').objectStore('kv').put(v, k); } catch (e) {} },
   async get(k) { const d = await this.open(); if (!d) return undefined; return new Promise(res => { try { const q = d.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(undefined); } catch (e) { res(undefined); } }); } };
@@ -234,7 +234,7 @@ const inApp = () => (window.matchMedia && matchMedia('(display-mode: standalone)
 // is kept; a delete or edit on one device reaches the others; if two devices edited the same thing differently, this
 // device's version wins and the other is kept under ⚙︎ → "kept copies" (also in the Backup file). Every sync is a commit,
 // so GitHub keeps every old version too. The public app repo never sees your data.
-const SYNC_KEYS = { mytrades: 'list', mypaper: 'list', palerts: 'list', diary: 'list', watch: 'set', keyx: 'map', wealthHist: 'map', rbTicks: 'map', wealth: 'wealth', realCap: 'scalar' };
+const SYNC_KEYS = { mytrades: 'list', mypaper: 'list', palerts: 'list', diary: 'list', watch: 'set', keyx: 'map', wealthHist: 'map', rbTicks: 'map', wealth: 'wealth', realCap: 'scalar', scoreb: 'map' };
 const SYNC_FILE = 'appdata.json', SYNC_ASK = { mytrades: 'real trades', mypaper: 'paper trades', diary: 'diary notes' };
 const syncRepo = () => (LS.get('tSyncRepo', '') || '').trim().replace(/^https?:\/\/github\.com\//, '').replace(/\/+$/, '').replace(/\.git$/, '');
 const syncTok = () => LS.get('tSync', '') || '';
@@ -1166,6 +1166,7 @@ function drawDrawer() {
   $('drawer').scrollTop = scroll;
   $('dclose').onclick = closeDrawer; bindSize(sym);
   if ($('gemgo')) $('gemgo').onclick = () => { if (GBUSY[sym] && GBUSY[sym][0] !== '⚠') return; delete GBUSY[sym]; gemAsk(sym, true); };
+  if (GA[sym]) bindDeep(sym);
   if ($('peerall')) $('peerall').onclick = () => { PEERALL[sym] = !PEERALL[sym]; drawDrawer(); };
   $('dstar').onclick = () => { toggleWatch(sym); drawDrawer(); };
   $('dadd').onclick = () => { const v = parseFloat($('dav').value); if (!isNaN(v)) { addAlert(sym, $('dak').value, v); drawDrawer(); } };
@@ -1511,7 +1512,7 @@ const sth = (id, so, k, l, c = '') => `<th data-ls="${id}|${k}" class="${c} ${so
 const live = s => { const x = price(s, universe().get(s)); return { ...x, c: chg(x.ltp, x.cp) }; };
 // Lists regrouped (PARESH 10 Dec: "split list tab into 2-3 master tabs"): 3 master tabs, each with its own row of lists; the last list opened in each tab is remembered
 const LGROUPS = [
-  { id: 'mine', label: '📌 Mine & daily', sub: 'what I hold and watch', tabs: [['daily', '💪 Daily'], ['imp', '↗ Improving'], ['stocks', '🧭 All my stocks'], ['watch', '★ Watch'], ['all', '🌐 All ~900'], ['rate', '📊 Ratings']] },
+  { id: 'mine', label: '📌 Mine & daily', sub: 'what I hold and watch', tabs: [['daily', '💪 Daily'], ['score', '🏁 Scoreboard'], ['imp', '↗ Improving'], ['stocks', '🧭 All my stocks'], ['watch', '★ Watch'], ['all', '🌐 All ~900'], ['rate', '📊 Ratings']] },
   { id: 'qual', label: '💎 Quality & growth', sub: 'businesses to own', tabs: [['multi', '🚀 Multibagger ideas'], ['cheap', '🪙 Cheap growers'], ['strong', '💎 Strong'], ['growth', '🌱 Growth'], ['brands', '🛒 Everyday brands'], ['smart', '🧠 Superstars'], ['qual', '⭐ Quality', 'x']] },
   { id: 'ideas', label: '💡 Ideas & setups', sub: 'trades and themes', tabs: [['themes', '🔥 Themes'], ['tight', '🎯 Tight'], ['nitin', '🏹 Nitin 9'], ['verdict', '⚖️ Verdicts'], ['epspe', '📈 EPS↑ P/E↓'], ['setups', '📐 Setups'], ['top', '🎯 Top 150', 'x'], ['ipo', '🆕 IPOs', 'x']] }];
 function renderLists() {
@@ -1523,6 +1524,7 @@ function renderLists() {
   if (listSel === 'setups') { $('v-lists').innerHTML = `${seg}<div id="v-setups2"></div>`; renderSetups(); bindLists(); return; }
   if (listSel === 'daily') body = dailyHtml();
   else if (listSel === 'imp') body = impHtml();
+  else if (listSel === 'score') body = scoreHtml();
   else if (listSel === 'multi') body = multiHtml();
   else if (listSel === 'brands') body = brandsHtml();
   else if (listSel === 'stocks') body = stocksHtml();
@@ -1590,6 +1592,8 @@ function bindLists() {
   el.querySelectorAll('[data-lsel]').forEach(b => b.onclick = () => { listSel = b.dataset.lsel; LS.set('listSel2', listSel); const g = LGROUPS.find(g => g.tabs.some(t => t[0] === listSel)); if (g) LS.set('lgrp_' + g.id, listSel); render(); });
   el.querySelectorAll('[data-lgrp]').forEach(b => b.onclick = () => { const g = LGROUPS.find(g => g.id === b.dataset.lgrp), last = LS.get('lgrp_' + g.id, g.tabs[0][0]); listSel = g.tabs.some(t => t[0] === last) ? last : g.tabs[0][0]; LS.set('listSel2', listSel); render(); });
   el.querySelectorAll('[data-mbf]').forEach(b => b.onclick = () => { mbFilt = b.dataset.mbf; LS.set('mbFilt', mbFilt); render(); });
+  el.querySelectorAll('[data-sbf]').forEach(b => b.onclick = () => { sbFilt = b.dataset.sbf; LS.set('sbFilt', sbFilt); render(); });
+  el.querySelectorAll('[data-sbdel]').forEach(b => b.onclick = e => { e.stopPropagation(); const k = b.dataset.sbdel; if (!confirm(`Remove ${k} from the scoreboard?`)) return; const sb = SB(); delete sb[k]; LS.set('scoreb', sb); render(); });
   const sb = el.querySelector('.subtabs'), st = sb && sb.querySelector('button.on'); if (st && sb.scrollWidth > sb.clientWidth) sb.scrollLeft = st.offsetLeft - sb.clientWidth / 2 + st.offsetWidth / 2;
   el.querySelectorAll('[data-stf]').forEach(b => b.onclick = () => { stFilt = b.dataset.stf; LS.set('stFilt', stFilt); render(); });
   el.querySelectorAll('[data-thf]').forEach(b => b.onclick = () => { thFilt = b.dataset.thf; LS.set('thFilt', thFilt); render(); });
@@ -2681,14 +2685,16 @@ async function gemFacts(sym) {
   const key = keyOf(sym) || (await masterKey(sym)); const x = key ? price(sym, key) : {};
   await Promise.all(['fund_app.csv', 'growth_list.csv', 'universe_board.csv', 'strong_list.csv', 'verdicts.csv', 'guidance.csv', 'stock_checks.csv'].map(n => loadCsv(n)));
   const daily = key ? ((CC[key + '|daily'] || {}).c || await candles(key, 'daily')) : null, t = techOf(daily, x.lv);
-  const row = n => (listRows(n) || []).find(r => r.symbol === sym), F = row('fund_app.csv'), G = row('growth_list.csv'), B = row('universe_board.csv'), S = row('strong_list.csv'), V = row('verdicts.csv'), GU = row('guidance.csv'), C = row('stock_checks.csv');
+  const row = n => (listRows(n) || []).find(r => r.symbol === sym), F0 = row('fund_app.csv'), G = row('growth_list.csv'), B = row('universe_board.csv'), S = row('strong_list.csv'), V = row('verdicts.csv'), GU = row('guidance.csv'), C = row('stock_checks.csv');
+  const D = await loadDeep(sym), Dage = D && D.at ? (Date.now() - Date.parse(D.at)) / 864e5 : 99;
+  const F = D && D.f && Object.keys(D.f).length && (!F0 || !hasDeep(F0) || Dage < 14) ? { ...(F0 || {}), ...D.f, symbol: sym } : F0;
   const pick = (r, ks) => r ? ks.filter(k => r[k] !== '' && r[k] != null).map(k => `${k}=${String(r[k]).slice(0, 300)}`).join('; ') : '';
   const r2 = v => v == null ? '–' : (+v).toFixed(v > 100 ? 0 : 2), p1 = v => v == null ? '–' : (v > 0 ? '+' : '') + v.toFixed(1) + '%';
   const held = heldIn(sym), mine = myHoldings().find(h => h.sym === sym), pend = Object.entries(PEND).filter(([, v]) => v && v.t.includes(sym)).map(([k]) => k);
   const L = [`Stock: ${sym} (NSE), sector: ${sectorOf(sym)}. Today (India): ${ist().date}.`,
     `Price now ₹${r2(x.lv)}${x.cp && x.ltp ? ` (${p1(100 * (x.ltp / x.cp - 1))} today)` : ''}.`];
   if (t) L.push(`Chart: 50-day avg ₹${r2(t.a50)} (price ${p1(100 * (t.last / t.a50 - 1))}); 200-day avg ₹${r2(t.a200)}${t.a200 ? ` (price ${p1(100 * (t.last / t.a200 - 1))}, 200-day ${t.a200up ? 'rising' : 'falling'})` : ''}; 52-week high ₹${r2(t.hi)} (${p1(100 * (t.last / t.hi - 1))}), low ₹${r2(t.lo)}; weekly SuperTrend(10,3) ${t.st ? (t.st[1] ? 'UP, exit line ₹' : 'DOWN, line ₹') + r2(t.st[0]) : '–'}; RSI(14) ${t.rsi == null ? '–' : t.rsi.toFixed(0)}; returns 1m ${p1(t.r1m)}, 3m ${p1(t.r3m)}, 6m ${p1(t.r6m)}, 1y ${p1(t.r1y)}; 20-day volume ${t.vol ? t.vol.toFixed(1) + 'x' : '–'} the 50-day; swing supports ₹${t.sup.map(r2).join(', ₹') || '–'}; swing resistances ₹${t.res.map(r2).join(', ₹') || '–'}.`);
-  if (F) L.push('Fundamentals (Screener, ₹ Cr; *_g = growth % yoy, qs_g/qp_g = latest quarter sales/profit growth, pg3/sg3 = 3-yr profit/sales CAGR, cfo_np = cash flow/profit, prom = promoter %, rs = relative strength 1-99, rating 0-100, excel=1 means 🏆): ' + pick(F, ['about', 'mcap', 'pe', 'peg', 'bv', 'dy', 'roce', 'roe', 'roce3', 'de', 'sales', 'profit', 'eps', 'eps_g', 'qs_g', 'qp_g', 'pg3', 'pg5', 'sg3', 'sg5', 'cfo_np', 'prom', 'prom_chg', 'fii', 'fii_chg', 'dii', 'dii_chg', 'rs', 'rating', 'excel']));
+  if (F) L.push('Fundamentals (Screener, ₹ Cr; *_g = growth % yoy, qs_g/qp_g = latest quarter sales/profit growth, pg3/sg3 = 3-yr profit/sales CAGR, cfo_np = cash flow/profit, prom = promoter %, rs = relative strength 1-99, rating 0-100, excel=1 means 🏆; *_hist = period:value oldest first; qs_yoy/qp_yoy = latest period vs a year ago (use these, half-year aware); half=1 means it reports half-years (SME); fcf = operating + investing cash flow; wc_days = working-capital days; sh_g2 = share count growth % over 2 years): ' + pick(F, ['about', 'mcap', 'pe', 'peg', 'bv', 'dy', 'roce', 'roe', 'roce3', 'de', 'sales', 'profit', 'eps', 'eps_g', 'qs_g', 'qp_g', 'pg3', 'pg5', 'sg3', 'sg5', 'cfo_np', 'prom', 'prom_chg', 'fii', 'fii_chg', 'dii', 'dii_chg', 'rs', 'rating', 'excel', 'ind', 'shares_cr', 'opm', 'opm_q', 'opm_q_prev', 'q_date', 'qs_yoy', 'qp_yoy', 'qs_hist', 'qp_hist', 's_hist', 'p_hist', 'cfo_hist', 'fcf_hist', 'debt', 'debt_prev', 'bs_date', 'wc_days', 'wc_days_prev', 'debtor_days', 'inv_days', 'sh_g2', 'eqcap_raises', 'half']));
   else if (G) L.push('Fundamentals: ' + pick(G, ['about', 'mcap', 'pe', 'eps_g', 'qs_g', 'qp_g', 'sg3', 'pg3', 'roce', 'de', 'cfo_np', 'rs', 'excel']));
   if (G) L.push(`On our 🌱 Growth list (fast grower${+G.good_biz ? ', good business' : ''}${+G.excel ? ', 🏆 excellent' : ''}).`);
   if (B) L.push('Momentum board: ' + pick(B, ['score', 'rs', 'r5', 'r30', 'r100', 'vs200', 'off_high', 'bigvol', 'cr_day', 'why']));
@@ -2705,41 +2711,37 @@ async function gemFacts(sym) {
   if (F) { const lg = v => Math.log(Math.max(1, num(v) || 1)), sec = sectorOf(sym);
     const cand = (listRows('fund_app.csv') || []).filter(r => r.symbol !== sym && (F.ind ? r.ind === F.ind : sectorOf(r.symbol) === sec) && num(r.mcap)).sort((a, b) => Math.abs(lg(a.mcap) - lg(F.mcap)) - Math.abs(lg(b.mcap) - lg(F.mcap))).slice(0, 30);
     if (cand.length) L.push(`${F.ind ? 'Same-industry stocks (Screener industry ' + F.ind + ')' : 'Same-sector stocks'} we have data for (symbol ₹mcap Cr), for picking peers: ${cand.map(r => r.symbol + ' ' + Math.round(num(r.mcap))).join(', ')}.`); }
-  const KP = (listRows('guidance.csv') || []).filter(r => r.kpis && (r.symbol === sym || sectorOf(r.symbol) === sectorOf(sym))).slice(0, 40);
+  const sec0 = sectorOf(sym), indOfS = sy => ((listRows('fund_app.csv') || []).find(r => r.symbol === sy) || {}).ind;
+  const KP = (listRows('guidance.csv') || []).filter(r => r.kpis && (r.symbol === sym || (F && F.ind ? indOfS(r.symbol) === F.ind : sec0 && !/^(other|–|-)?$/i.test(sec0) && sectorOf(r.symbol) === sec0))).slice(0, 40);
   if (KP.length) L.push('Industry numbers from the latest earnings calls (our evening run reads them): ' + KP.map(r => `${r.symbol} (${r.call}): ${r.kpis}`).join(' | '));
   const inS = id => ports().some(pp => pp.id === id && pp.rows.some(r => r.sym === sym)) || (PEND[id] && PEND[id].t.includes(sym));
   L.push(`Live systems today: MID 10 ${inS('mid10') || inS('mid10b') ? 'HOLDS or is buying it' : 'does NOT hold it and it is not on its next buy list'}; GROWTH 10 ${inS('growth10') ? 'HOLDS or is buying it' : 'does NOT hold it and it is not on its next buy list'}.`);
   L.push(`In our systems now: ${held.length ? 'held in paper ' + held.join(', ') : 'not held in any paper portfolio'}${pend.length ? '; on the next buy list of ' + pend.join(', ') : ''}. ${mine ? `PARESH OWNS it (avg ₹${r2(mine.avg)}, ${p1(mine.pnlp)}).` : 'PARESH does not own it.'}`);
-  return { text: L.join('\n'), t, owns: !!mine };
-}
-function gemPrompt(sym, f) {
-  return `You are a careful Indian stock analyst writing for PARESH, a retail investor (rules-based momentum system, long-term view). Analyse ${sym} (NSE) using the facts below${'\n'}and Google Search for the latest news, results and promoter/deal activity (last 3 months). Use plain, short English; Indian ₹ and Cr; no hype. NUMBERS: use only numbers given in the facts below (or, if you have Google Search results, numbers from them with their date); never estimate, annualise or recall figures from memory; if a number is not given, leave it out or say it is not known.
-${f.owns ? 'He already holds it: verdict must be HOLD, ADD or SELL.' : 'He does not hold it: verdict must be BUY, WATCH or AVOID.'} Be honest; WATCH/HOLD is fine. Real money only follows MID 10 / GROWTH 10 rules, so say clearly if it fits them.
-
-OUR SYSTEMS:
-${GSYS}
-
-FACTS FROM OUR APP (trust these over memory):
-${f.text}
-
-Reply with ONLY one JSON object, no markdown fences:
-{"verdict":"BUY|WATCH|AVOID|HOLD|ADD|SELL","summary":"one sentence, max 25 words, why",
-"business":"what the company does and its edge, max 35 words","results":"latest quarter and trend with numbers, max 40 words",
-"valuation":"P/E, PEG vs growth and history, cheap/fair/expensive, max 30 words","chart":"trend vs 50/200-day, 52w high, SuperTrend, max 35 words",
-"levels":{"support":"₹x, ₹y","resistance":"₹x, ₹y","buy_above":"₹x (a breakout level), or \"\" if not a buy","stop":"₹x (why)"},
-"news":"latest news, promoter buying/selling, pledges, bulk/block deals, with dates, max 45 words",
-"fit":{"mid10":"yes only if MID 10 holds it or is buying it (see Live systems), else no + which rule it fails","growth10":"yes only if GROWTH 10 holds it or is buying it, else no + which rule it fails","strong":"💎 yes/no + reason","excellent":"🏆 yes/no + reason"},
-"risks":["max 3 short risks"],"plan":"what to do now, max 30 words",
-"peers":{"kpis":["2-4 short names of the industry-specific numbers that matter most for THIS industry, with unit, e.g. Order book ₹Cr, Capacity use %, Order book/Sales x for capital goods and rail; AUM ₹Cr, NIM %, GNPA % for lenders; ARPU ₹ for telecom; same-store sales % for retail; volume growth % for FMCG; US sales % for pharma"],
- "rows":[{"sym":"NSE symbol","name":"short name","kpi":["value WITH its period, e.g. ₹25,600 Cr (Sep-26), ONLY if it is in the earnings-call industry numbers above (or Google Search results); else \"\""],"pe":0,"roce":0,"mcap":0,"de":0,"prom":0}],
- "verdict":"how ${sym} compares with these peers on growth, quality, the industry numbers and valuation, and which peer looks best, max 45 words"}}
-For peers: first row must be ${sym} itself, then the 4-6 closest LISTED Indian peers that make the SAME products for the same customers (like Screener's peer list, e.g. for a rail wagon maker: other wagon/rolling-stock makers), never a company just because its market cap is similar; the same-sector list above is only a help, any NSE/BSE stock is fine. kpis must be industry operating numbers (never P/E, ROCE, ROE, EPS, debt, market cap or holdings: the app shows those itself). Fill pe/roce (%)/mcap (₹ Cr)/de/prom (%) only from Google Search results, else null.`;
+  if (D && (D.ann || []).length) L.push('NSE filings, last 12 months (from our deep-data run): ' + D.ann.slice(0, 14).map(a => `${a.d}: ${a.s.slice(0, 160)}`).join(' | '));
+  if (D && D.guidance && !GU) L.push(`Management guidance (${D.guidance.call}): ${D.guidance.tone}. ${D.guidance.outlook} ${D.guidance.numbers || ''} Watch: ${D.guidance.watch || '-'}`);
+  const lc = daily && daily.length ? String(daily.at(-1)[0]).slice(0, 10) : '', mo = d => d ? new Date(d + 'T12:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '';
+  const pxWhen = inMarket() && x.ltp ? `live ${ist().txt.slice(0, 5)}, ${mo(ist().date)}` : lc ? `${mo(lc)} close` : mo(ist().date);
+  const lv0 = x.lv || (t && t.last) || null;
+  return { text: L.join('\n'), t, owns: !!mine, F, D, chk: deepChecks(sym, F, D, t, daily, lv0), px: lv0, pxWhen };
 }
 async function gemAsk(sym, force) {
   const key = gem(); if (!key && !grq()) { closeDrawer(); showSetup(true); window.scrollTo(0, 0); return; }
-  const day = ist().date; if (!force && GA[sym] && GA[sym].day === day) return;
+  const day = ist().date; if (!force && GA[sym] && GA[sym].day === day && GA[sym].a && GA[sym].a.hides) return;
   GBUSY[sym] = 'Collecting the numbers…'; drawDrawer();
   try {
+    // no cash-flow / debt detail for this stock yet (the evening run covers ~950 stocks): ask GitHub to read its Screener page and filings
+    await loadCsv('fund_app.csv'); let note = '';
+    const F0 = (listRows('fund_app.csv') || []).find(r => r.symbol === sym), D0 = await loadDeep(sym, true);
+    if (!hasDeep(F0) && !(D0 && D0.f && hasDeep(D0.f) && Date.now() - Date.parse(D0.at) < 20 * 864e5)) {
+      if (await deepRequest(sym)) {
+        const t0 = Date.now(), was = D0 && D0.at;
+        while (Date.now() - t0 < 240e3) {
+          GBUSY[sym] = `Getting ${sym}'s Screener data, cash flow and NSE filings via GitHub… ${Math.round((Date.now() - t0) / 1e3)} s (about 1–2 minutes)`; if (drawerSym === sym) drawDrawer();
+          await new Promise(r => setTimeout(r, 12e3)); const D = await loadDeep(sym, true); if (D && D.at !== was) break;
+        }
+        if (!(DEEP[sym] && DEEP[sym].j && DEEP[sym].j.at !== (D0 && D0.at))) note = 'GitHub has not finished reading this stock\'s Screener data yet, so cash flow, debt and working capital may be missing. Tap ⟳ Fresh Screener data later, then ↻ Ask again.';
+      } else note = 'No cash-flow / debt / working-capital detail for this stock yet. Your app\'s GitHub token can only read, so the app could not fetch it. Either tap ⟳ Fresh Screener data (opens GitHub: Run workflow, type the symbol), or give the token "Actions: Read and write" once (GitHub → Settings → Developer settings → Fine-grained tokens → your nse-engine token).';
+    }
     const f = await gemFacts(sym), prompt = gemPrompt(sym, f), models = key ? gemOrder(await gemModels(key)) : [];
     let out = null, err = '';
     // Google Search needs a paid key on today's free tier: try it once a day with one model, else answer from the app's own data
@@ -2769,7 +2771,10 @@ async function gemAsk(sym, force) {
     }
     if (!out && grq()) out = await groqAsk(grq(), prompt, day, m => { GBUSY[sym] = `Gemini's free limit is used up; asking Groq… ${m}`; drawDrawer(); });
     if (!out) throw new Error('Gemini did not answer (' + err + '). Free keys allow about 20 answers a day per model and reset each day; try again in a minute.');
-    GA[sym] = out; const ks = Object.keys(GA).sort((a, b) => GA[b].at - GA[a].at); ks.slice(40).forEach(k => delete GA[k]); LS.set('gana', GA);
+    Object.assign(out, { chk: f.chk, px: f.px, pxWhen: f.pxWhen, F: { q_date: f.F && f.F.q_date }, note });
+    if (!out.a || typeof out.a !== 'object') throw new Error('The AI answer had no verdict; try again.');
+    if (!out.a.hides) out.a.hides = [];
+    GA[sym] = out; sbSave(sym, out); const ks = Object.keys(GA).sort((a, b) => GA[b].at - GA[a].at); ks.slice(40).forEach(k => delete GA[k]); LS.set('gana', GA);
     delete GBUSY[sym];
   } catch (e) { GBUSY[sym] = '⚠ ' + e.message; }
   if (drawerSym === sym) drawDrawer();
@@ -2790,26 +2795,181 @@ function peerTable(sym, P, grounded) {   // peers + industry numbers from Gemini
     ${rows.map(r => { const g = (listRows('guidance.csv') || []).find(x => x.symbol === r.sy); return g && g.kpis ? `<div style="font-size:12px;margin-top:4px">🎙 <b>${s(r.name)}</b> (${s(g.call)} call): ${s(g.kpis)}</div>` : ''; }).join('')}
     ${P.verdict ? `<div style="margin-top:6px">⚖️ ${s(P.verdict)}</div>` : ''}<div class="mute" style="font-size:11px;margin-top:3px">Shaded columns: the numbers this industry is judged on, taken from each company's latest earnings call (our evening run reads them${grounded ? '' : '; – = not read yet, more fill in each night'}), never guessed. Other columns from our Screener data; ~ = Gemini's figure where we have none. Tap a peer to open it.</div></div>`;
 }
+// ───── 🔍 Deep verdict (11 Dec 2026, PARESH: "give verdict for shares we search, like this"). The AI gets the deep checks below
+// (cash flow, working capital, debt, equity raises, margin vs peers, liquidity, run-up, valuation) worked out by the app from
+// Screener data, never from memory. For a stock the evening run doesn't cover, the app asks GitHub for its data first
+// (deep.yml → state/deep/<SYM>.json, ~1-2 min). The result is saved on the 🏁 Scoreboard (synced with ☁︎). Info only.
+const DEEP = {};
+async function loadDeep(sym, force) {
+  if (!force && DEEP[sym] && Date.now() - DEEP[sym].got < 10 * 60e3) return DEEP[sym].j;
+  let j = null;
+  try { const r = gh() ? await fetch(`https://api.github.com/repos/${REPO}/contents/state/deep/${encodeURIComponent(sym)}.json?t=${Date.now()}`, { headers: { Authorization: 'Bearer ' + gh(), Accept: 'application/vnd.github.raw+json' }, cache: 'no-store' })
+      : await fetch(`https://raw.githubusercontent.com/${REPO}/main/state/deep/${encodeURIComponent(sym)}.json?t=${Date.now()}`, { cache: 'no-store' });
+    if (r.ok) j = await r.json(); } catch (e) {}
+  DEEP[sym] = { got: Date.now(), j }; return j;
+}
+async function deepRequest(sym) {   // start deep.yml for this stock; needs the app's GitHub token to allow "Actions: Read and write"
+  if (!gh()) return false;
+  try { const r = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/deep.yml/dispatches`, { method: 'POST', headers: { Authorization: 'Bearer ' + gh(), Accept: 'application/vnd.github+json' }, body: JSON.stringify({ ref: 'main', inputs: { symbol: sym } }) });
+    return r.ok; } catch (e) { return false; }
+}
+const hasDeep = F => !!(F && (F.fcf_hist || F.wc_days != null && F.wc_days !== '' || F.debt != null && F.debt !== ''));
+const ser = s => String(s || '').split(';').filter(Boolean).map(z => { const i = z.lastIndexOf(':'); return [z.slice(0, i), num(z.slice(i + 1))]; });
+function liqOf(daily) { if (!daily || daily.length < 5) return null; const d = daily.slice(-20); return d.reduce((s, c) => s + c[4] * c[5], 0) / d.length / 1e7; }   // ₹ Cr a day, 20-day average
+function opmPeers(sym, F) {   // median operating margin of the same Screener industry (fund_app.csv), for "margin vs peers"
+  if (!F || !F.ind) return null;
+  const v = (listRows('fund_app.csv') || []).filter(r => r.symbol !== sym && r.ind === F.ind && num(r.opm) != null).map(r => num(r.opm)).sort((a, b) => a - b);
+  return v.length >= 3 ? { med: v[Math.floor(v.length / 2)], n: v.length, ind: F.ind } : null;
+}
+function deepChecks(sym, F, D, t, daily, lv) {
+  const n = k => F ? num(F[k]) : null, out = [], add = (lvl, txt) => out.push({ lvl, txt }), r1 = v => v == null ? '–' : (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(1));
+  const fn = n('fcf_neg'), fy = n('fcf_yrs');
+  if (fn != null && fy) add(fn >= Math.ceil(fy * 0.6) ? 2 : fn ? 1 : 0, `Free cash flow (operating − investing) negative in ${fn} of the last ${fy} years; latest ${n('fcf') < 0 ? '−' : ''}₹${r1(Math.abs(n('fcf')))} Cr (${F.cf_date || 'last year'}).`);
+  else if (n('cfo_np') != null) add(n('cfo_np') < 0.5 ? 2 : n('cfo_np') < 0.8 ? 1 : 0, `Operating cash flow was ${(100 * n('cfo_np')).toFixed(0)}% of profit over 3 years.`);
+  const cfoL = ser(F && F.cfo_hist).at(-1); if (cfoL && cfoL[1] != null && cfoL[1] < 0) add(2, `Operating cash flow ${cfoL[0]}: −₹${r1(-cfoL[1])} Cr (cash went out, not in).`);
+  if (n('wc_days') != null) { const a = n('wc_days_prev'), b = n('wc_days'); add(a != null && b > a * 1.25 && b - a >= 20 ? 2 : b > 120 ? 1 : 0, `Working-capital days ${a != null ? a.toFixed(0) + ' → ' : ''}${b.toFixed(0)}${a != null ? ' (2 years)' : ''}${n('debtor_days') != null ? `; debtor days ${n('debtor_days_prev') != null ? n('debtor_days_prev').toFixed(0) + ' → ' : ''}${n('debtor_days').toFixed(0)}` : ''}.`); }
+  if (n('debt') != null) { const d = n('debt'), p = n('debt_prev'); add(n('de') > 1 ? 2 : (p != null && d > p * 1.3 && d - p > 5) || n('de') > 0.5 ? 1 : 0, `Debt ₹${r1(d)} Cr${p != null ? ` (was ₹${r1(p)} Cr)` : ''}${n('de') != null ? `, debt/equity ${n('de').toFixed(2)}` : ''}.`); }
+  const raises = ((D && D.ann) || []).filter(a => /preferential|warrant|qip|qualified institution|rights issue|private placement|fund rais|raising of funds/i.test(a.s));
+  const sg = n('sh_g2'), er = n('eqcap_raises');
+  if (sg != null || raises.length || er) add(sg > 15 || raises.length >= 2 ? 2 : sg > 5 || raises.length || er >= 2 ? 1 : 0, `Share count ${sg != null ? (sg > 0 ? '+' : '') + sg.toFixed(0) + '% in 2 years' : 'change not known'}${er ? `; share capital grew in ${er} of the last 5 years` : ''}${raises.length ? `; ${raises.length} fund-raising filings in 12 months (latest ${raises[0].d})` : ''}. (Bonus/split also raise the count.)`);
+  const op = opmPeers(sym, F), om = n('opm_q') ?? n('opm');
+  if (om != null) add(op && om > op.med * 1.4 && om - op.med > 5 ? 1 : n('opm_q_prev') != null && om < n('opm_q_prev') - 3 ? 1 : 0, `Operating margin ${r1(om)}%${n('opm_q_prev') != null ? ` (a year ago ${r1(n('opm_q_prev'))}%)` : ''}${op ? `; ${op.ind} median ${r1(op.med)}% (${op.n} peers)${om > op.med * 1.4 && om - op.med > 5 ? ': far above peers, ask why' : ''}` : ''}.`);
+  const lq = liqOf(daily);
+  if (lq != null) add(lq < 1 ? 2 : lq < 5 ? 1 : 0, `Trades about ₹${lq < 10 ? lq.toFixed(1) : lq.toFixed(0)} Cr a day (20-day average)${lq < 1 ? ': illiquid, hard to exit' : lq < 5 ? ': thin' : ''}.`);
+  if (t && t.r1y != null) { const m = 1 + t.r1y / 100; add(m >= 3 ? 2 : m >= 1.8 ? 1 : 0, `Price ${m >= 2 ? 'about ' + m.toFixed(1) + 'x' : (t.r1y > 0 ? '+' : '') + t.r1y.toFixed(0) + '%'} in a year${t.hi ? `, ${(100 * (t.last / t.hi - 1)).toFixed(0)}% from the 52-week high` : ''}.`); }
+  if (n('prom_chg') != null && n('prom_chg') <= -1) add(2, `Promoters cut holding by ${(-n('prom_chg')).toFixed(1)} pts last quarter (now ${r1(n('prom'))}%).`);
+  // valuation the app can work out itself (no estimates): trailing P/E and run-rate P/E (latest quarter or half-year × 4 or × 2)
+  const sh = n('shares_cr') || (n('mcap') && n('price') ? n('mcap') / n('price') : null), eps = n('eps'), half = n('half') === 1;
+  const qp = ser(F && F.qp_hist), lastP = qp.at(-1), rr = lastP && sh ? lastP[1] * (half ? 2 : 4) / sh : null;
+  const val = { pe: lv && eps > 0 ? lv / eps : n('pe'), eps, rrEps: rr, rrPe: lv && rr > 0 ? lv / rr : null, rrOf: lastP ? lastP[0] : '', half, sh, mcap: lv && sh ? lv * sh : n('mcap') };
+  const dates = { q: F && F.q_date, cf: F && F.cf_date, bs: F && F.bs_date, got: D && D.at ? D.at : null };
+  return { flags: out, val, lq, dates, raises };
+}
+const DGRP = { buy: ['🟢 Buy', 'p-hold', 0], wait: ['🟡 Good business, wait', 'p-watch', 1], watch: ['🔵 Watch', 'p-blue', 2], avoid: ['🔴 Avoid', 'p-sell', 3] };
+const grpOf = a => { const g = String((a && a.group) || '').toLowerCase(), v = String((a && a.verdict) || '').toUpperCase();
+  return DGRP[g] ? g : /BUY|ADD/.test(v) ? 'buy' : /WAIT/.test(v) ? 'wait' : /AVOID|SELL/.test(v) ? 'avoid' : 'watch'; };
+const SB = () => LS.get('scoreb', {});
+function sbSave(sym, g) {   // keep the newest verdict per stock on the scoreboard (synced through ☁︎ like trades and notes)
+  const a = g.a || {}, s = SB(), pl = a.plan || {}, x = price(sym, keyOf(sym));
+  s[sym] = { sym, g: grpOf(a), v: String(a.verdict || ''), sc: num(a.score), line: String(a.headline || a.summary || '').slice(0, 220), px: num(g.px) || x.lv || null, d: g.day, at: g.at,
+    zones: (pl.tranches || []).map(z => [num(z.lo), num(z.hi), String(z.part || ''), String(z.when || '').slice(0, 140)]).filter(z => z[0] || z[1] || z[3]).slice(0, 4),
+    size: String(pl.size || '').slice(0, 80), exits: (a.exits || []).slice(0, 4).map(e => String(e).slice(0, 120)), m: g.m };
+  LS.set('scoreb', s); if (typeof syncSoon === 'function') syncSoon();
+}
+function gemPrompt(sym, f) {
+  const sb = Object.values(SB()).filter(e => e.sym !== sym).sort((a, b) => (DGRP[a.g] || [0, 0, 9])[2] - (DGRP[b.g] || [0, 0, 9])[2] || (b.sc || 0) - (a.sc || 0)).slice(0, 25);
+  return `You are a careful, sceptical Indian stock analyst writing for PARESH, a retail investor (rules-based momentum system, long-term view). Give a deep verdict on ${sym} (NSE) from the facts below. Plain, short English; Indian ₹ and Cr; no hype.
+NUMBERS: use only numbers in the facts below (or Google Search results, with their date). Never recall figures from memory. Forward EPS is the ONE place you may estimate: build it from the numbers given (latest results, run-rate, management guidance), count dilution (use the share count given; add pending warrants/convertibles only if the filings mention them) and state the assumption in a few words, marked "est.". If something is not known, say "not known".
+${f.owns ? 'He already holds it: verdict must be HOLD, ADD or SELL.' : 'He does not hold it: verdict must be BUY, GOOD BUSINESS, WAIT, WATCH or AVOID.'} GOOD BUSINESS, WAIT = real growth and quality but the price already counts on it, or the cash flow has to prove itself first. Be honest; real money only follows MID 10 / GROWTH 10 rules.
+
+OUR SYSTEMS:
+${GSYS}
+
+FACTS FROM OUR APP (trust these over memory):
+${f.text}
+
+THINGS THE HEADLINE MAY HIDE (worked out by the app from Screener data; level 2 = red flag, 1 = watch, 0 = fine):
+${f.chk.flags.map(x => `[${x.lvl}] ${x.txt}`).join('\n') || 'none worked out (no detailed data for this stock)'}
+Valuation the app worked out: trailing P/E ${f.chk.val.pe ? f.chk.val.pe.toFixed(1) : 'not known'} (TTM EPS ₹${f.chk.val.eps ?? '–'}); run-rate EPS ₹${f.chk.val.rrEps ? f.chk.val.rrEps.toFixed(2) : '–'} (latest ${f.chk.val.half ? 'half-year × 2' : 'quarter × 4'}, ${f.chk.val.rrOf || '–'}) = P/E ${f.chk.val.rrPe ? f.chk.val.rrPe.toFixed(1) : '–'}; shares ${f.chk.val.sh ? f.chk.val.sh.toFixed(2) + ' Cr' : 'not known'}.
+
+HIS SCOREBOARD SO FAR (other stocks he analysed; place ${sym} among them):
+${sb.map(e => `${e.sym}: ${(DGRP[e.g] || ['?'])[0]} (score ${e.sc ?? '–'}, ${e.d}) ${e.line}`).join('\n') || 'empty'}
+
+Reply with ONLY one JSON object, no markdown fences:
+{"verdict":"BUY|GOOD BUSINESS, WAIT|WATCH|AVOID|HOLD|ADD|SELL","group":"buy|wait|watch|avoid","score":0-100 (how attractive to buy now: business quality, growth, cash flow, valuation, trend),
+"headline":"one sentence: the verdict and the single biggest reason, max 25 words (e.g. The growth is real, but the price already counts on it.)",
+"good":["3-6 short points: growth with numbers and period, margins, orders/dealers/capacity, policy tailwinds, quality investors buying, management guidance"],
+"hides":["3-8 short points the headline hides: cash flow, working capital, debt, equity raises/dilution, margin vs peers (too high can be a warning), supply limits, liquidity, run-up; use the app's checks above, with numbers"],
+"valuation":{"trailing":"P/E on TTM, max 20 words","forward":"est. EPS for this FY and next (with dilution) and the P/E on each, with the assumption, max 40 words","view":"cheap|fair|expensive|very expensive + why, max 20 words"},
+"plan":{"tranches":[{"part":"⅓","lo":number,"hi":number,"when":"condition, e.g. on a pullback to support / after FY results if revenue ≥ ₹x Cr and operating cash flow positive"}],"size":"max position as % of his portfolio, e.g. 1-2% (smaller for illiquid/SME/loss-making)","note":"max 25 words"},
+"exits":["2-4 measurable exit triggers: growth below x%, margin below y%, another equity raise, weekly close below ₹z, promoter selling"],
+"scoreboard":"where it sits among his scoreboard stocks and why, naming 1-3 of them if any, max 30 words",
+"business":"what the company does and its edge, max 30 words","results":"latest quarter/half-year and trend with numbers and period, max 35 words","chart":"trend vs 50/200-day, 52w high, SuperTrend, max 30 words",
+"levels":{"support":"₹x, ₹y","resistance":"₹x, ₹y","buy_above":"₹x breakout level or \\"\\"","stop":"₹x (why)"},
+"fit":{"mid10":"yes only if MID 10 holds it or is buying it (see Live systems), else no + which rule it fails","growth10":"yes only if GROWTH 10 holds it or is buying it, else no + the rule","strong":"💎 yes/no + reason","excellent":"🏆 yes/no + reason"},
+"peers":{"kpis":["2-4 industry operating numbers with unit (order book ₹Cr, capacity use %, AUM ₹Cr, NIM %, ARPU ₹, volume growth %…)"],
+ "rows":[{"sym":"NSE symbol","name":"short name","kpi":["value WITH period, ONLY if in the earnings-call numbers above, else \\"\\""],"pe":null,"roce":null,"mcap":null,"de":null,"prom":null}],
+ "verdict":"how ${sym} compares with these peers on growth, margin, quality and valuation, max 40 words"}}
+Buy zones: below the price unless it is a clear buy now; use the swing supports, 50/200-day averages and a fair P/E on the forward EPS; 2-3 tranches, the last can be "after next results" with conditions (lo/hi may then be null). For AVOID, give the zones at which it would become interesting.
+Peers: first row is ${sym} itself, then 4-6 listed Indian companies making the SAME products for the same customers. kpis never P/E, ROCE, EPS, debt, market cap or holdings. pe/roce/mcap/de/prom only from Google Search, else null.`;
+}
+const SRC_KEEP = /result|preferential|warrant|qip|allotment|fund rais|raising|transcript|presentation|order|acquisition|rating/i;
+function srcList(sym, g, D, F) {
+  const L = [[`https://www.screener.in/company/${encodeURIComponent(sym)}/${D && /consolidated/.test(D.screener || '') ? 'consolidated/' : ''}`, `Screener (fundamentals${F && F.q_date ? ', results to ' + F.q_date : ''})`]];
+  const GU = (listRows('guidance.csv') || []).find(r => r.symbol === sym) || (D && D.guidance);
+  if (GU && GU.source) L.push([GU.source, `Earnings call ${GU.call || ''}`.trim()]);
+  ((D && D.ann) || []).filter(a => a.u && SRC_KEEP.test(a.s)).slice(0, 5).forEach(a => L.push([a.u, `${a.d}: ${a.s.slice(0, 70)}`]));
+  newsOf(sym, 120).filter(nw => nw.u || nw.link).slice(0, 3).forEach(nw => L.push([nw.u || nw.link, `${String(nw.d || '').slice(0, 11)}: ${String(nw.sub || '').slice(0, 60)}`]));
+  (g.src || []).forEach(w => L.push([w.u, w.t || 'web']));
+  const seen = new Set(); return L.filter(([u]) => u && /^https:\/\//.test(u) && !seen.has(u) && seen.add(u)).slice(0, 10);
+}
 function gemCard(sym) {
   const g = GA[sym], b = GBUSY[sym], a = g && g.a, s = v => esc(String(v == null ? '' : v));
-  const head = `<h3>🔍 Analysis <span class="r mute">${g && /^Groq/.test(g.m) ? 'Groq' : 'Google Gemini'}${g ? ' · ' + dmyhm(g.at) : ''}</span></h3>`;
-  if (!a) return `<div class="card" style="margin-top:14px">${head}${b ? `<div class="${b[0] === '⚠' ? 'dn' : 'mute'}" style="font-size:13px">${s(b)}</div>` : ''}
-    ${!b || b[0] === '⚠' ? `<button class="btn pri" id="gemgo">🔍 Analyse ${s(sym)}</button>` : ''}
-    <p class="hint">${gem() || grq() ? 'Business, results, valuation, chart levels, news and whether it fits MID 10 / GROWTH 10, in plain English. Takes 10–40 seconds.' : 'Needs your free Google Gemini key once: tap the button, paste it in Settings.'}</p></div>`;
-  const vc = { BUY: 'p-hold', ADD: 'p-hold', HOLD: 'p-blue', WATCH: 'p-watch', AVOID: 'p-sell', SELL: 'p-sell' }[String(a.verdict).toUpperCase()] || 'p-watch';
-  const sec = (t, v) => v ? `<div style="margin-top:9px"><b>${t}</b><div>${s(v)}</div></div>` : '';
-  const lv = a.levels || {}, fit = a.fit || {}, yn = v => /^\s*(yes|✅|💎 yes|🏆 yes)/i.test(String(v)) ? '✅' : '✗';
+  const head = `<h3>🔍 Deep verdict <span class="r mute">${g && /^Groq/.test(g.m) ? 'Groq' : 'Google Gemini'}${g ? ' · ' + dmyhm(g.at) : ''}</span></h3>`;
+  if (!a || !a.hides) return `<div class="card" style="margin-top:14px">${head}${b ? `<div class="${b[0] === '⚠' ? 'dn' : 'mute'}" style="font-size:13px">${s(b)}</div>` : ''}
+    ${!b || b[0] === '⚠' ? `<button class="btn pri" id="gemgo">🔍 Deep verdict for ${s(sym)}</button>` : ''}
+    <p class="hint">${gem() || grq() ? 'What\'s good, what the headline hides (cash flow, working capital, debt, equity raises, margin vs peers, liquidity), valuation, a staged buy plan, exit triggers and its place on your 🏁 Scoreboard. Takes 20–60 seconds (1–2 minutes more the first time for a stock the evening run doesn\'t cover).' : 'Needs your free Google Gemini key once: tap the button, paste it in Settings.'}</p></div>`;
+  const grp = grpOf(a), G = DGRP[grp], C = g.chk || { flags: [], val: {}, dates: {} }, lv = a.levels || {}, fit = a.fit || {}, V = a.valuation || {}, PL = a.plan || {};
+  const sec = (t, v) => v ? `<div style="margin-top:10px"><b>${t}</b><div>${v}</div></div>` : '';
+  const ul = (arr, dot = '•') => (arr || []).map(z => `<div style="padding-left:14px;text-indent:-14px">${dot} ${s(z)}</div>`).join('');
+  const yn = v => /^\s*(yes|✅|💎 yes|🏆 yes)/i.test(String(v)) ? '✅' : '✗', fz = v => num(v) == null ? '' : '₹' + f0(num(v));
+  const x = price(sym, keyOf(sym)), nowP = x.lv || num(g.px), dz = z => nowP && num(z.hi || z.lo) ? (100 * (nowP / num(z.hi || z.lo) - 1)) : null;
+  const D = (DEEP[sym] || {}).j, F = g.F || {}, srcs = srcList(sym, g, D, F), dd = C.dates || {};
+  const flagC = ['p-hold', 'p-watch', 'p-sell'], flagI = ['✓', '!', '✗'];
   return `<div class="card" style="margin-top:14px">${head}
-    <div style="display:flex;gap:8px;align-items:flex-start"><span class="pill ${vc}" style="font-size:13px">${s(a.verdict)}</span><div style="font-weight:650;font-size:14px">${s(a.summary)}</div></div>
-    <div style="font-size:13px;line-height:1.5">${sec('🏢 Business', a.business)}${sec('📊 Results', a.results)}${sec('💰 Valuation', a.valuation)}${peerTable(sym, a.peers, g.grounded)}${sec('📈 Chart', a.chart)}
-    <div style="margin-top:9px"><b>🎯 Levels</b><div class="kv" style="margin-top:4px">${[['Support', lv.support], ['Resistance', lv.resistance], ['Buy above', lv.buy_above], ['Stop', lv.stop]].filter(z => z[1]).map(([k, v]) => `<div><div class="k">${k}</div><div class="v" style="font-size:13.5px">${s(v)}</div></div>`).join('')}</div></div>
-    ${sec('📰 News, promoters, deals', a.news)}
-    <div style="margin-top:9px"><b>🧩 Fits our systems</b>${[['MID 10', fit.mid10], ['GROWTH 10', fit.growth10], ['💎 Strong', fit.strong], ['🏆 Excellent', fit.excellent]].filter(z => z[1]).map(([k, v]) => `<div>${yn(v)} <b>${k}</b>: ${s(String(v).replace(/^\s*(💎|🏆)?\s*(yes|no)\s*[,:;.–-]?\s*/i, ''))}</div>`).join('')}</div>
-    ${(a.risks || []).length ? `<div style="margin-top:9px"><b>⚠ Risks</b>${a.risks.slice(0, 3).map(r => `<div>• ${s(r)}</div>`).join('')}</div>` : ''}
-    ${sec('👉 What to do', a.plan)}</div>
-    ${g.src.length ? `<div class="mute" style="font-size:11.5px;margin-top:9px">Sources: ${g.src.map(w => `<a href="${esc(w.u)}" target="_blank" rel="noopener">${s(w.t || 'link')}</a>`).join(' · ')}</div>` : ''}
-    <div style="display:flex;gap:8px;align-items:center;margin-top:10px"><button class="btn" id="gemgo">${b && b[0] !== '⚠' ? s(b) : '↻ Ask again'}</button>${b && b[0] === '⚠' ? `<span class="dn" style="font-size:12px">${s(b)}</span>` : ''}</div>
-    <p class="hint">AI opinion from the app's numbers${g.grounded ? ' + Google Search' : ' (no web search this time)'} · ${s(g.m)} · kept for today. It can be wrong: check the chart and filings. Real money follows MID 10 / GROWTH 10 only.</p></div>`;
+    <div style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap"><span class="pill ${G[1]}" style="font-size:13px">${s(a.verdict || G[0])}</span>${num(a.score) != null ? `<span class="pill p-blue" style="font-size:12px">score ${num(a.score)}</span>` : ''}
+      <div style="font-weight:650;font-size:14.5px;flex:1 1 220px">${s(a.headline || a.summary)}</div></div>
+    <div class="mute" style="font-size:12px;margin-top:4px">At ₹${f2(g.px)} (${s(g.pxWhen || g.day)}). Data: results to ${s(dd.q || '–')}${dd.cf ? ', cash flow to ' + s(dd.cf) : ''}${dd.bs ? ', balance sheet ' + s(dd.bs) : ''}${dd.got ? ' · Screener read ' + s(String(dd.got).slice(0, 10)) : ''}.</div>
+    <div style="font-size:13px;line-height:1.5">
+    ${sec('✅ What\'s good', ul(a.good))}
+    <div style="margin-top:10px"><b>🔎 What the headline hides</b>${ul(a.hides)}
+      ${C.flags.length ? `<div style="margin-top:6px;display:flex;flex-direction:column;gap:3px">${C.flags.map(f => `<div style="font-size:12px"><span class="pill ${flagC[f.lvl]}" style="font-size:10px;padding:0 6px">${flagI[f.lvl]}</span> ${s(f.txt)}</div>`).join('')}</div><div class="mute" style="font-size:11px;margin-top:2px">Checks above worked out by the app from Screener and price data (not AI).</div>` : ''}</div>
+    <div style="margin-top:10px"><b>💰 Valuation</b>
+      <div class="kv" style="margin-top:4px">${[['Trailing P/E', C.val.pe ? C.val.pe.toFixed(1) + 'x' : '–', C.val.eps ? 'TTM EPS ₹' + f2(C.val.eps) : ''], ['Run-rate P/E', C.val.rrPe ? C.val.rrPe.toFixed(1) + 'x' : '–', C.val.rrOf ? `${C.val.half ? 'half-year × 2' : 'quarter × 4'} (${C.val.rrOf})` : ''], ['Market cap', C.val.mcap ? '₹' + f0(C.val.mcap) + ' Cr' : '–', '']].map(([k, v, t]) => `<div><div class="k">${k}</div><div class="v" style="font-size:14px">${v}</div>${t ? `<div class="s mute">${s(t)}</div>` : ''}</div>`).join('')}</div>
+      ${V.trailing ? `<div>${s(V.trailing)}</div>` : ''}${V.forward ? `<div>🔮 ${s(V.forward)}</div>` : ''}${V.view ? `<div><b>${s(V.view)}</b></div>` : ''}</div>
+    <div style="margin-top:10px"><b>🪜 Plan</b>${(PL.tranches || []).length ? `<div class="wrap" style="margin-top:4px"><table style="font-size:12.5px"><thead><tr><th style="text-align:left">Part</th><th>Buy zone</th><th>Price now vs zone</th><th style="text-align:left">When</th></tr></thead><tbody>
+      ${PL.tranches.slice(0, 4).map(z => { const d = dz(z); return `<tr><td style="text-align:left"><b>${s(z.part)}</b></td><td style="white-space:nowrap">${num(z.lo) || num(z.hi) ? fz(z.lo) + (num(z.hi) && num(z.hi) !== num(z.lo) ? '–' + f0(num(z.hi)) : '') : '<span class="mute">later</span>'}</td><td>${d == null ? '–' : d <= 0 ? '<span class="up">in zone</span>' : `<span class="mute">${d.toFixed(0)}% above</span>`}</td><td style="text-align:left;white-space:normal;min-width:160px">${s(z.when)}</td></tr>`; }).join('')}</tbody></table></div>` : ''}
+      ${PL.size ? `<div>📏 Size: <b>${s(PL.size)}</b></div>` : ''}${PL.note ? `<div>${s(PL.note)}</div>` : ''}
+      ${(PL.tranches || []).some(z => num(z.hi) || num(z.lo)) ? `<button class="btn" id="dzal" style="margin-top:6px;padding:4px 10px;font-size:12px">🔔 Alert me at the buy zones</button>` : ''}</div>
+    ${(a.exits || []).length ? `<div style="margin-top:10px"><b>🚪 Exit if</b>${ul(a.exits)}</div>` : ''}
+    <div style="margin-top:10px"><b>🏁 Scoreboard</b><div><span class="pill ${G[1]}" style="font-size:11px">${G[0]}</span> ${s(a.scoreboard || '')} <span data-gosb="1" style="cursor:pointer;color:var(--acc);white-space:nowrap">Open scoreboard →</span></div></div>
+    <details style="margin-top:10px"><summary style="cursor:pointer"><b>More: business, results, chart levels, peers, system fit</b></summary>
+      ${sec('🏢 Business', s(a.business))}${sec('📊 Results', s(a.results))}${peerTable(sym, a.peers, g.grounded)}${sec('📈 Chart', s(a.chart))}
+      <div style="margin-top:9px"><b>🎯 Levels</b><div class="kv" style="margin-top:4px">${[['Support', lv.support], ['Resistance', lv.resistance], ['Buy above', lv.buy_above], ['Stop', lv.stop]].filter(z => z[1]).map(([k, v]) => `<div><div class="k">${k}</div><div class="v" style="font-size:13.5px">${s(v)}</div></div>`).join('')}</div></div>
+      <div style="margin-top:9px"><b>🧩 Fits our systems</b>${[['MID 10', fit.mid10], ['GROWTH 10', fit.growth10], ['💎 Strong', fit.strong], ['🏆 Excellent', fit.excellent]].filter(z => z[1]).map(([k, v]) => `<div>${yn(v)} <b>${k}</b>: ${s(String(v).replace(/^\s*(💎|🏆)?\s*(yes|no)\s*[,:;.–-]?\s*/i, ''))}</div>`).join('')}</div></details></div>
+    <div style="font-size:11.5px;margin-top:10px"><b>Sources</b><div style="display:flex;flex-direction:column;gap:2px;margin-top:2px">${srcs.map(([u, t]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${s(t)}</a>`).join('')}</div></div>
+    ${g.note ? `<div class="warn" style="font-size:12px;margin-top:8px">${g.note}</div>` : ''}
+    <div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap"><button class="btn" id="gemgo">${b && b[0] !== '⚠' ? s(b) : '↻ Ask again'}</button><button class="btn" id="deepnew" style="font-size:12px">⟳ Fresh Screener data</button>${b && b[0] === '⚠' ? `<span class="dn" style="font-size:12px">${s(b)}</span>` : ''}</div>
+    <p class="hint">Info only. AI opinion from the app's numbers${g.grounded ? ' + Google Search' : ' (no web search)'} · ${s(g.m)} · kept for today and saved on your 🏁 Scoreboard. It can be wrong, and forward EPS is an estimate: check the filings. Real money follows MID 10 / GROWTH 10 only.</p></div>`;
+}
+function bindDeep(sym) {
+  const g = GA[sym];
+  if ($('dzal')) $('dzal').onclick = () => { const zs = ((g.a.plan || {}).tranches || []).map(z => num(z.hi) || num(z.lo)).filter(Boolean), have = LS.get('palerts', []).filter(a => a.sym === sym && a.kind === 'below' && !a.done).map(a => a.v);
+    zs.filter(v => !have.includes(v)).forEach(v => addAlert(sym, 'below', v)); toast(`🔔 ${zs.length} alert${zs.length > 1 ? 's' : ''} set: rings when ${sym} falls to ${zs.map(v => '₹' + f0(v)).join(', ')}.`); drawDrawer(); };
+  if ($('deepnew')) $('deepnew').onclick = async () => { GBUSY[sym] = 'Asking GitHub for fresh Screener data…'; drawDrawer(); const ok = await deepRequest(sym);
+    GBUSY[sym] = ok ? 'Fresh data asked for: ready in about 2 minutes, then tap ↻ Ask again.' : '⚠ Your app\'s GitHub token can only read. Open the "Deep data" workflow on GitHub, tap Run workflow and type ' + sym + '.'; drawDrawer();
+    if (!ok) window.open(`https://github.com/${REPO}/actions/workflows/deep.yml`, '_blank', 'noopener'); };
+  $('drawer').querySelectorAll('[data-gosb]').forEach(el => el.onclick = () => { closeDrawer(); listSel = 'score'; LS.set('listSel2', 'score'); LS.set('lgrp_mine', 'score'); view = 'lists'; LS.set('view3', view); render(); window.scrollTo(0, 0); });
+}
+// 🏁 Scoreboard list: every stock analysed with 🔍 Deep verdict, buy first, then good business wait, watch, avoid; inside a group by score
+let sbFilt = LS.get('sbFilt', 'all');
+function scoreHtml() {
+  const S = Object.values(SB()), n = { all: S.length }; Object.keys(DGRP).forEach(k => n[k] = S.filter(e => e.g === k).length);
+  const R = S.filter(e => sbFilt === 'all' || e.g === sbFilt).map(e => { const x = live(e.sym), z = (e.zones || []).find(z => z[0] || z[1]), top = z ? (z[1] || z[0]) : null;
+    return { ...e, x, since: x.lv && e.px ? 100 * (x.lv / e.px - 1) : null, toZone: x.lv && top ? 100 * (x.lv / top - 1) : null, top }; })
+    .sort((a, b) => DGRP[a.g][2] - DGRP[b.g][2] || (b.sc ?? -1) - (a.sc ?? -1));
+  let lastG = '';
+  return `<div class="card"><h3>🏁 Scoreboard <span class="r mute">${S.length} stocks you analysed · newest verdict each · synced ☁︎</span></h3>
+    <div class="chips">${[['all', 'All'], ...Object.entries(DGRP).map(([k, v]) => [k, v[0]])].map(([k, l]) => `<button data-sbf="${k}" class="${sbFilt === k ? 'on' : ''}">${l} ${n[k] || 0}</button>`).join('')}</div>
+    ${R.length ? `<div class="wrap"><table><thead><tr><th style="text-align:left">Stock</th><th>Price</th><th class="hide-s">Then</th><th>To buy zone 1</th><th class="hide-s">Score</th><th class="hide-s" style="text-align:left">Exit if</th></tr></thead><tbody>
+      ${R.map(r => { const hd = r.g !== lastG ? `<tr><td colspan="6" style="text-align:left;padding-top:10px"><span class="pill ${DGRP[r.g][1]}" style="font-size:11px">${DGRP[r.g][0]}</span></td></tr>` : ''; lastG = r.g;
+        return `${hd}<tr data-s="${esc(r.sym)}"><td style="text-align:left;max-width:340px"><span class="symb">${esc(r.sym)}</span>${lk(r.sym)}<span data-sbdel="${esc(r.sym)}" title="Remove from the scoreboard" style="cursor:pointer;margin-left:6px;color:var(--mute);font-size:12px">✕</span><small style="white-space:normal">${esc(r.line)}</small></td>
+          <td>${r.x.lv ? `${f2(r.x.lv)}<small>${pc(r.x.c)}</small>` : `<span class="mute">${f2(r.px)}</span><small class="mute">at verdict</small>`}</td><td class="hide-s">${f2(r.px)}<small>${esc(r.d)} · ${r.since == null ? '' : pc(r.since)}</small></td>
+          <td>${r.top && r.toZone != null ? `${r.toZone <= 0 ? '<span class="up"><b>in zone</b></span>' : `<span class="mute">${r.toZone.toFixed(0)}% above</span>`}<small>₹${f0(r.zones[0][0] || r.top)}${r.zones[0][1] && r.zones[0][0] && r.zones[0][1] !== r.zones[0][0] ? '–' + f0(r.zones[0][1]) : ''}</small>` : '<span class="mute">–</span>'}</td>
+          <td class="hide-s">${r.sc ?? '–'}</td><td class="hide-s" style="text-align:left;font-size:11.5px;max-width:260px;white-space:normal">${(r.exits || []).slice(0, 2).map(esc).join(' · ')}</td>
+</tr>`; }).join('')}</tbody></table></div>`
+      : '<div class="empty">Nothing here yet. Open any stock (search with /), tap 🔍 Deep verdict, and it lands here in its group.</div>'}
+    <p class="hint">Groups: 🟢 Buy · 🟡 Good business, wait (quality and growth, but price or cash flow not there yet) · 🔵 Watch · 🔴 Avoid. "To buy zone 1" = how far the price is above the first buy zone the verdict gave. Each stock keeps its newest verdict; tap ↻ Ask again in the stock to update it. Info only: AI verdicts can be wrong; real money follows MID 10 / GROWTH 10.</p></div>`;
 }
 
 // ───── position size (risk-based) ─────
@@ -2831,7 +2991,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.27 · 11 Dec';
+const APPV = 'v12.28 · 11 Dec';
 function freshHtml() {
   const t = ist(), hm = ms => new Date(ms + 5.5 * 3600e3).toISOString().slice(11, 16);
   let pr;
@@ -3657,11 +3817,11 @@ function bindWForm() {
   };
 }
 function backupAll() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ trades: TR(), paper: TR('paper'), watch: LS.get('watch', []), palerts: LS.get('palerts', []), keyx: LS.get('keyx', {}),
-  wealth: LS.get('wealth', null), wealthHist: LS.get('wealthHist', {}), diary: LS.get('diary', []), realCap: LS.get('realCap', ''), rbTicks: LS.get('rbTicks', {}), syncConflicts: LS.get('syncConflicts', []) }, null, 1)], { type: 'application/json' })); a.download = `live-app-backup-${ist().date}.json`; a.click(); }
+  wealth: LS.get('wealth', null), wealthHist: LS.get('wealthHist', {}), diary: LS.get('diary', []), realCap: LS.get('realCap', ''), rbTicks: LS.get('rbTicks', {}), scoreb: LS.get('scoreb', {}), syncConflicts: LS.get('syncConflicts', []) }, null, 1)], { type: 'application/json' })); a.download = `live-app-backup-${ist().date}.json`; a.click(); }
 async function restoreAll(e) { try { const j = JSON.parse(await e.target.files[0].text());
   if (j.trades) LS.set('mytrades', j.trades); if (j.paper) LS.set('mypaper', j.paper); if (j.watch) LS.set('watch', j.watch); if (j.palerts) LS.set('palerts', j.palerts); if (j.keyx) LS.set('keyx', Object.assign(LS.get('keyx', {}), j.keyx));
   if (j.wealth) { const w = W0(); if (j.merge) { const have = new Set(w.items.map(i => i.code || i.name)); w.items.push(...(j.wealth.items || []).filter(i => !have.has(i.code || i.name))); for (const k of ['monthly', 'goldWeek']) if (j.wealth[k] != null && !LS.get('wealth', null)) w[k] = j.wealth[k]; saveW(w); } else LS.set('wealth', j.wealth); }
-  if (j.wealthHist) LS.set('wealthHist', Object.assign(LS.get('wealthHist', {}), j.wealthHist)); if (j.diary) LS.set('diary', j.diary); if (j.realCap) LS.set('realCap', j.realCap); if (j.rbTicks) LS.set('rbTicks', j.rbTicks);
+  if (j.wealthHist) LS.set('wealthHist', Object.assign(LS.get('wealthHist', {}), j.wealthHist)); if (j.diary) LS.set('diary', j.diary); if (j.realCap) LS.set('realCap', j.realCap); if (j.rbTicks) LS.set('rbTicks', j.rbTicks); if (j.scoreb) LS.set('scoreb', Object.assign(LS.get('scoreb', {}), j.scoreb));
   loadNavs(true); render(); toast('Restored from the file.'); } catch (x) { alert('That file is not a backup from this app.'); } }
 
 // ───── 🔁 Rebalance day: what to sell and buy in Zerodha, as a tick-off list ─────
