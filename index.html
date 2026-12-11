@@ -1487,7 +1487,7 @@ function themesMini() {   // Heatmap: the top improving groups at a glance
     ${R.map(g => `<div style="padding:7px 0;border-top:1px solid var(--line)"><b>${esc(g.g)}</b> <span class="mute">#${g.rank5 ?? '–'}→#${g.rank}</span> <span class="up">▲${g.chg ?? 0}</span> <span class="pill ${g.steam === 'Holding' ? 'p-hold' : 'p-below'}" style="font-size:9.5px">${g.steam}</span>
       <div style="font-size:12px;margin-top:3px">${g.stocks.slice(0, 5).map(x => `<span class="symb" data-s="${esc(x.s)}" style="cursor:pointer">${esc(x.s)}</span><small class="mute"> ${x.rs}</small>`).join(' · ')}</div></div>`).join('')}</div>`;
 }
-async function loadLists(force) { loadRisk(force); loadSmart(force); loadThemes(force); await Promise.all(['fund_app.csv', 'universe_board.csv', 'quality_app.csv', 'quality_list.csv', 'watch150.csv', 'ipo_tracker.csv', 'patterns.csv', 'crash_auto.csv', 'alerts_log.csv', 'stock_checks.csv', 'bse_only_top.csv', 'growth_list.csv', 'guidance.csv', 'strong_list.csv', 'everyday_brands.csv', 'verdicts.csv', 'tight_setups.csv', 'nitin_setups.csv', 'eps_pe.csv', 'stock_groups.csv', 'industry_ranks.csv', 'badges.csv', 'improving.csv'].map(n => loadCsv(n, force)).concat([loadNew(force)],
+async function loadLists(force) { loadRisk(force); loadSmart(force); loadThemes(force); await Promise.all(['fund_app.csv', 'universe_board.csv', 'quality_app.csv', 'quality_list.csv', 'watch150.csv', 'ipo_tracker.csv', 'patterns.csv', 'crash_auto.csv', 'alerts_log.csv', 'stock_checks.csv', 'bse_only_top.csv', 'growth_list.csv', 'guidance.csv', 'strong_list.csv', 'everyday_brands.csv', 'verdicts.csv', 'tight_setups.csv', 'nitin_setups.csv', 'eps_pe.csv', 'stock_groups.csv', 'industry_ranks.csv', 'badges.csv', 'improving.csv', 'cheap_growers.csv'].map(n => loadCsv(n, force)).concat([loadNew(force)],
   [loadCsv('market_monitor.csv', force, 'state/', 70)], ['paper_nav_mid10.csv', 'paper_nav_mid10b.csv', 'paper_nav.csv', 'paper_nav_mid.csv', 'paper_nav_midsmall.csv', 'paper_nav_q10.csv'].map(n => loadCsv(n, force, '', 400)))); resolveKeys(); try { notifyImp(); } catch (e) {} }
 const listRows = n => (LISTS[n] || {}).rows || null;
 let keysTried = false;
@@ -1512,7 +1512,7 @@ const live = s => { const x = price(s, universe().get(s)); return { ...x, c: chg
 // Lists regrouped (PARESH 10 Dec: "split list tab into 2-3 master tabs"): 3 master tabs, each with its own row of lists; the last list opened in each tab is remembered
 const LGROUPS = [
   { id: 'mine', label: '📌 Mine & daily', sub: 'what I hold and watch', tabs: [['daily', '💪 Daily'], ['imp', '↗ Improving'], ['stocks', '🧭 All my stocks'], ['watch', '★ Watch'], ['all', '🌐 All ~900'], ['rate', '📊 Ratings']] },
-  { id: 'qual', label: '💎 Quality & growth', sub: 'businesses to own', tabs: [['multi', '🚀 Multibagger ideas'], ['strong', '💎 Strong'], ['growth', '🌱 Growth'], ['brands', '🛒 Everyday brands'], ['smart', '🧠 Superstars'], ['qual', '⭐ Quality', 'x']] },
+  { id: 'qual', label: '💎 Quality & growth', sub: 'businesses to own', tabs: [['multi', '🚀 Multibagger ideas'], ['cheap', '🪙 Cheap growers'], ['strong', '💎 Strong'], ['growth', '🌱 Growth'], ['brands', '🛒 Everyday brands'], ['smart', '🧠 Superstars'], ['qual', '⭐ Quality', 'x']] },
   { id: 'ideas', label: '💡 Ideas & setups', sub: 'trades and themes', tabs: [['themes', '🔥 Themes'], ['tight', '🎯 Tight'], ['nitin', '🏹 Nitin 9'], ['verdict', '⚖️ Verdicts'], ['epspe', '📈 EPS↑ P/E↓'], ['setups', '📐 Setups'], ['top', '🎯 Top 150', 'x'], ['ipo', '🆕 IPOs', 'x']] }];
 function renderLists() {
   const grp = LGROUPS.find(g => g.tabs.some(t => t[0] === listSel)) || LGROUPS[0];
@@ -1536,6 +1536,7 @@ function renderLists() {
   else if (listSel === 'nitin') body = nitinHtml();
   else if (listSel === 'verdict') body = verdictsHtml();
   else if (listSel === 'epspe') body = epsPeHtml();
+  else if (listSel === 'cheap') body = cheapHtml();
   else if (listSel === 'qual') {
     const qa = listRows('quality_app.csv'), ql = listRows('quality_list.csv'), rich = !!qa;
     let R = (qa || (ql || []).filter(r => r.list === 'STRICT' || r.list === 'BROAD')).map((r, i) => {
@@ -2331,6 +2332,37 @@ function epsPeHtml() {
     <p class="hint">Profit per share (TTM, from Screener's quarterly results) rose in each of the last 2 quarters and is up 15%+ on a year, while the P/E (price ÷ TTM EPS) is 10%+ lower than a year ago: the business grew faster than the price, so the stock got cheaper on its own earnings. "Near" = 2 of the 3 tests. ⚠ check = EPS jumped 150%+ (often a one-off gain, a merger or a low base: open Screener). Stocks below a falling 200-day average are usually cheap for a reason, so the default view keeps only those above their 200-day average. ${bt}Earlier tests found cheap-P/E filters hurt the momentum system, so this is a research list, not a buy rule.</p></div>`;
 }
 
+// ───── 🪙 Cheap growers (PARESH 10 Dec, Skipper-type; 11 Dec chose "list + breakout level, no alerts"): cheap_growers.py → state/cheap_growers.csv ─────
+let cFilt = LS.get('cFilt', 'pass');
+const CG_STAGE = { 'BROKE OUT': ['🚀 broke out', 'up'], 'AT BASE': ['🎯 at base high', 'up'], 'IN BASE': ['📦 in base', ''], 'BELOW BASE': ['🧗 below base', 'mute'] };
+function cheapHtml() {
+  const D = listRows('cheap_growers.csv');
+  if (!D) return '<div class="card empty">The cheap growers list arrives with the evening engine run (cheap_growers.csv).</div>';
+  const F = { pass: ['Near highs', r => r.status === 'PASS'], base: ['📦 At / in base', r => r.status === 'PASS' && (r.stage === 'AT BASE' || r.stage === 'IN BASE')],
+    bo: ['🚀 Broke out', r => r.stage === 'BROKE OUT'], inst: ['🏦 FII+DII rising', r => r.status === 'PASS' && num(r.inst) > 0], near: ['Not near highs yet', r => r.status === 'NEAR'] };
+  if (!F[cFilt]) cFilt = 'pass';
+  const R0 = D.filter(F[cFilt][1]);
+  const cols = { sym: r => r.symbol, ltp: r => live(r.symbol).lv, ey: r => num(r.eps_yoy), pe: r => num(r.pe), pc_: r => num(r.pe_chg), peg: r => num(r.peg), tb: r => num(r.to_base), inst: r => num(r.inst), rsr: r => num(r.rs), roce: r => num(r.roce) };
+  const { so, rows } = sortRows('cg', R0, cols, { k: 'tb', asc: true });
+  const stg = r => { const x = CG_STAGE[r.stage]; return x ? `<span class="${x[1]}">${x[0]}</span>` : ''; };
+  return `<div class="card"><h3>🪙 Cheap growers <span class="r mute">${D.filter(r => r.status === 'PASS').length} near highs · ${D.filter(r => r.status === 'NEAR').length} not yet · ${esc((D[0] || {}).date || '')}</span></h3>
+    <p class="hint" style="margin:0 0 8px">Skipper-type: profit per share up 20%+ and rising two years in a row, while the P/E has come down (15%+ lower than a year ago) or is low for the growth (PEG ≤ 1). <b>Base high</b> = the highest price of the last 6 months: the level to watch, not a buy signal.</p>
+    <div class="chips">${Object.entries(F).map(([k, [l, f]]) => `<button data-cf="${k}" class="${cFilt === k ? 'on' : ''}">${l} ${D.filter(f).length}</button>`).join('')}</div>
+    <div class="wrap"><table><thead><tr>${sth('cg', so, 'sym', 'Stock')}${sth('cg', so, 'ltp', 'Price')}${sth('cg', so, 'ey', 'EPS 1Y', 'hide-s')}${sth('cg', so, 'pe', 'P/E')}${sth('cg', so, 'pc_', 'P/E 1Y', 'hide-s')}${sth('cg', so, 'peg', 'PEG', 'hide-s')}${sth('cg', so, 'tb', 'To base high')}${sth('cg', so, 'inst', 'FII+DII qtr', 'hide-s')}${sth('cg', so, 'rsr', 'RS', 'hide-s x')}${sth('cg', so, 'roce', 'ROCE', 'hide-s x')}<th class="hide-s" style="text-align:left">Notes</th></tr></thead><tbody>
+    ${rows.map(r => { const x = live(r.symbol), lv = x.lv || num(r.price), bh = num(r.base_high), tb = bh && lv ? 100 * (bh / lv - 1) : num(r.to_base);
+      const notes = [r.ind ? esc(r.ind) + (r.peer_pe ? ` (peers P/E ${r.peer_pe})` : '') : '', num(r.prom_chg) <= -1 ? `<span class="warn">promoter ${(+r.prom_chg).toFixed(1)} pts last quarter: sale or dilution?</span>` : '', r.order_book ? '📑 ' + esc(r.order_book) : '',
+        r.bo_date ? `🚀 closed above ${f2(num(r.bo_level))} on ${esc(r.bo_date)} (${r.bo_vol}x value)${r.bo_held === 'False' ? ' <span class="warn">fell back</span>' : ''}` : ''].filter(Boolean).join(' · ');
+      return `<tr data-s="${r.symbol}"><td style="text-align:left"><span class="symb">${r.symbol}</span>${lk(r.symbol)}<small>${stg(r)}<span class="mute hide-s"> · TTM EPS ${r.eps_2y} → ${r.eps_1y} → ${r.eps_ttm}</span>${num(r.eps_yoy) > 150 ? ' <span class="warn" title="Very large jump: often a one-off gain, a merger or a low base.">⚠ check</span>' : ''}</small></td>
+      <td>${f2(lv)}<small>${pc(x.c)}</small></td><td class="up hide-s">${pp1(num(r.eps_yoy))}</td><td>${r.pe}<small class="mute">${r.peer_pe ? 'peers ' + r.peer_pe : ''}</small></td>
+      <td class="hide-s ${num(r.pe_chg) < 0 ? 'up' : 'dn'}">${pp1(num(r.pe_chg))}<small class="mute">from ${r.pe_1y || '–'}</small></td><td class="hide-s">${r.peg}</td>
+      <td>${bh ? (tb <= 0 ? '<span class="up">above</span>' : pp1(tb)) : '–'}<small class="mute">${bh ? f2(bh) : ''}</small></td>
+      <td class="hide-s ${num(r.inst) > 0 ? 'up' : num(r.inst) < 0 ? 'dn' : ''}">${num(r.inst) == null ? '–' : (num(r.inst) > 0 ? '+' : '') + (+r.inst).toFixed(1)}<small class="mute">${r.fii !== '' ? 'FII ' + (+r.fii).toFixed(1) + '%' : ''}</small></td>
+      <td class="hide-s x">${r.rs === '' ? '–' : (+r.rs).toFixed(0)}</td><td class="hide-s x">${num(r.roce) == null ? '–' : (+r.roce).toFixed(0) + '%'}</td>
+      <td class="hide-s" style="text-align:left;font-size:12px;white-space:normal;min-width:260px">${notes}</td></tr>`; }).join('') || '<tr><td colspan="11" class="mute">None today.</td></tr>'}</tbody></table></div>
+    <p class="hint"><b>Tests</b>: TTM EPS up 20%+ on a year and higher than a year ago, which was higher than two years ago · P/E between 0 and 45, and 15%+ lower than a year ago or PEG ≤ 1 · above the 200-day average and within 25% of the 52-week high ("not near highs yet" = the rest) · ₹3 Cr+ a day. <b>Stage</b>: 🚀 closed above its 6-month high in the last 10 sessions on 1.5x+ traded value, 🎯 within 3% of it, 📦 within 10%, 🧗 further below. FII+DII = change in their combined holding last quarter (points). Peer P/E = median of the Screener industry.
+    <b>Backtest</b> (2018 to mid-2025, before tax): these stocks near their highs beat NIFTY 500 by about +9.5% over 6 months and +20.7% over 12 months, with 53% beating it. Buying only on the breakout did not add anything (+7.4% / +9.0%, and 23% fell back into the base). The numbers lean toward companies that survived. Info only: MID 10 and GROWTH 10 are unchanged.</p></div>`;
+}
+
 // 📒 Breadth Ledger (Manas Arora's page, rebuilt from our NSE data): five-step label, net new highs, thrust, industries, lists
 const LED_COL = { 'Broad strength': 'var(--up)', 'Healthy': 'color-mix(in srgb, var(--up) 55%, var(--chip))', 'Mixed': 'color-mix(in srgb, var(--warn) 45%, var(--chip))', 'Soft': 'color-mix(in srgb, var(--dn) 50%, var(--chip))', 'Broad weakness': 'var(--dn)' };
 let LED = LS.get('led', { span: 125, ind: '', gain: 30, days: 90, within: 0, ind2: '' });
@@ -2383,6 +2415,7 @@ function bindNew(root) {
   { const nr = root.querySelector('#nReset'); if (nr) nr.onclick = resetNitin; }
   root.querySelectorAll('[data-nf]').forEach(b => b.onclick = () => { nFilt = b.dataset.nf; LS.set('nFilt', nFilt); render(); });
   root.querySelectorAll('[data-tf]').forEach(b => b.onclick = () => { tFilt = b.dataset.tf; LS.set('tFilt', tFilt); render(); });
+  root.querySelectorAll('[data-cf]').forEach(b => b.onclick = () => { cFilt = b.dataset.cf; LS.set('cFilt', cFilt); render(); });
   root.querySelectorAll('[data-ef]').forEach(b => b.onclick = () => { eFilt = b.dataset.ef; LS.set('eFilt', eFilt); render(); });
   root.querySelectorAll('select[data-led]').forEach(s => s.onchange = () => { const k = s.dataset.led; LED[k] = ['ind', 'ind2'].includes(k) ? s.value : +s.value; LS.set('led', LED); render(); });
 }
@@ -2798,7 +2831,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.24 · 10 Dec';
+const APPV = 'v12.25 · 11 Dec';
 function freshHtml() {
   const t = ist(), hm = ms => new Date(ms + 5.5 * 3600e3).toISOString().slice(11, 16);
   let pr;
