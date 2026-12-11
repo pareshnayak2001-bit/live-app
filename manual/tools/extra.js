@@ -3,7 +3,7 @@ const mobile = process.argv[2] === 'phone';
 const click = (p, sel) => p.evaluate(sel => { const e = document.querySelector(sel); if (!e) return 0; e.click(); return 1; }, sel);
 (async () => {
   const b = await chromium.launch(); const c = await ctx(b, mobile, S); const p = await c.newPage();
-  await p.clock.install({ time: new Date('2026-12-09T15:30:00Z') });
+  await p.clock.install({ time: new Date('2026-12-10T15:30:00Z') });
   await p.goto('https://pareshnayak2001-bit.github.io/live-app/'); await p.waitForTimeout(6000);
   const pre = mobile ? 'phone' : 'mac', vw = p.viewportSize();
   const shot = async (n, full, maxH) => { await p.waitForTimeout(1500); const h = await p.evaluate(() => document.documentElement.scrollHeight);

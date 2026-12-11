@@ -4,7 +4,7 @@ const mobile = process.argv[2] === 'phone'; const only = process.argv[3];
 const SCREENS = [
   ['today', [['[data-v=today]']]],
   ['heat', [['[data-v=heat]']]],
-  ...['mid10','mid10b','growth10','growth20','midsmall','q10','main','nitin9','real'].map(id => ['paper_' + id, [['[data-v=paper]'], [`[data-psel="${id}"]`]]]),
+  ...['mid10','mid10b','growth10','growth20','midsmall','main','nitin9','real'].map(id => ['paper_' + id, [['[data-v=paper]'], [`[data-psel="${id}"]`]]]),
   ...[['mine',['daily','imp','stocks','watch','all','rate']],['qual',['multi','strong','growth','brands','smart','qual']],['ideas',['themes','tight','nitin','verdict','epspe','setups','top','ipo']]]
      .flatMap(([g, ls]) => ls.map(l => ['list_' + l, [['[data-v=lists]'], [`[data-lgrp="${g}"]`], [`[data-lsel="${l}"]`]]])),
   ['risk', [['[data-v=risk]']]],
@@ -15,7 +15,7 @@ const SCREENS = [
   const b = await chromium.launch();
   const c = await ctx(b, mobile, S);
   const p = await c.newPage();
-  await p.clock.install({ time: new Date('2026-12-09T15:30:00Z') });
+  await p.clock.install({ time: new Date('2026-12-10T15:30:00Z') });
   await p.goto('https://pareshnayak2001-bit.github.io/live-app/');
   await p.waitForTimeout(6000);
   // close settings if open
