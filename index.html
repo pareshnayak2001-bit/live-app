@@ -1572,15 +1572,15 @@ function renderLists() {
   } else {
     const I = listRows('ipo_tracker.csv');
     if (!I) body = '<div class="card empty">No IPO list yet.</div>';
-    else { const o = r => r.exch === 'BSE' ? -1 : /🚀/.test(r.signal) ? 0 : /📈/.test(r.signal) ? 1 : /🔻/.test(r.signal) ? 3 : 2;
+    else { const o = r => +r.strong === 1 ? -2 : r.exch === 'BSE' ? -1 : /🚀/.test(r.signal) ? 0 : /📈/.test(r.signal) ? 1 : /🔻/.test(r.signal) ? 3 : 2;
       const cols = { o: r => o(r) * 1e4 - (num(r.gain_pct) || 0), sym: r => r.symbol, listed: r => r.listed, ltp: r => live(r.symbol).lv, g: r => num(r.gain_pct) ?? (live(r.symbol).lv && num(r.issue) ? 100 * (live(r.symbol).lv / r.issue - 1) : null), lg: r => num(r.list_gain_pct), hi: r => num(r.from_high_pct), cr: r => num(r.cr_day) };
       const { so, rows } = sortRows('i', I, cols, { k: 'o', asc: true });
-      body = `<div class="card"><h3>🆕 New listings · IPOs of the last 12 months <span class="r mute">${I.length} · breakouts first</span></h3><div class="wrap"><table><thead><tr>${sth('i', so, 'sym', 'Stock')}${sth('i', so, 'listed', 'Listed', 'hide-s x')}<th class="hide-s x">Issue ₹</th>${sth('i', so, 'ltp', 'Price')}${sth('i', so, 'g', 'Gain vs issue')}${sth('i', so, 'lg', 'Listing day', 'hide-s x')}${sth('i', so, 'hi', 'From high', 'hide-s')}${sth('i', so, 'cr', '₹ Cr/day', 'hide-s x')}${sth('i', so, 'o', 'Signal')}</tr></thead><tbody>
+      body = `<div class="card"><h3>🆕 New listings · IPOs of the last 12 months <span class="r mute">${I.length} · ${I.filter(r => +r.strong === 1).length} 💪 strong · strong first</span></h3><div class="wrap"><table><thead><tr>${sth('i', so, 'sym', 'Stock')}${sth('i', so, 'listed', 'Listed', 'hide-s x')}<th class="hide-s x">Issue ₹</th>${sth('i', so, 'ltp', 'Price')}${sth('i', so, 'g', 'Gain vs issue')}${sth('i', so, 'lg', 'Listing day', 'hide-s x')}${sth('i', so, 'hi', 'From high', 'hide-s')}${sth('i', so, 'cr', '₹ Cr/day', 'hide-s x')}${sth('i', so, 'o', 'Signal')}</tr></thead><tbody>
         ${rows.map(r => { const bse = r.exch === 'BSE', x = bse ? { lv: num(r.close), c: null } : live(r.symbol), lv = x.lv || num(r.close), g = lv && num(r.issue) ? 100 * (lv / r.issue - 1) : num(r.gain_pct);
-          return `<tr ${bse ? '' : `data-s="${r.symbol}"`}><td style="text-align:left"><span class="symb">${r.symbol}</span>${bse ? `<span class="lks"><a href="https://www.tradingview.com/chart/?symbol=BSE:${encodeURIComponent(r.symbol)}" target="_blank" rel="noopener">TV</a><a href="https://www.screener.in/company/${encodeURIComponent(r.symbol)}/" target="_blank" rel="noopener">SC</a></span>` : lk(r.symbol)}<small>${r.exch}${r.days ? ' · ' + r.days + ' days' : ''}</small></td>
+          return `<tr ${bse ? '' : `data-s="${r.symbol}"`}><td style="text-align:left"><span class="symb">${r.symbol}</span>${bse ? `<span class="lks"><a href="https://www.tradingview.com/chart/?symbol=BSE:${encodeURIComponent(r.symbol)}" target="_blank" rel="noopener">TV</a><a href="https://www.screener.in/company/${encodeURIComponent(r.symbol)}/" target="_blank" rel="noopener">SC</a></span>` : lk(r.symbol)}<small>${r.exch}${r.days ? ' · ' + r.days + ' days' : ''}${+r.strong === 1 ? ' · <b style="color:var(--up,#16a34a)">💪 strong</b>' : ''}</small></td>
             <td class="hide-s x">${r.listed}</td><td class="hide-s x">${num(r.issue) == null ? '–' : f2(+r.issue)}</td><td>${f2(lv)}<small>${pc(x.c)}</small></td><td>${g == null ? '–' : pc(g)}</td><td class="hide-s x">${num(r.list_gain_pct) == null ? '–' : pc(+r.list_gain_pct)}</td>
-            <td class="hide-s">${num(r.from_high_pct) == null ? '–' : pc(+r.from_high_pct)}</td><td class="hide-s x">${num(r.cr_day) == null ? '–' : (+r.cr_day).toFixed(1)}</td><td style="font-size:12px">${esc(r.signal || '')}</td></tr>`; }).join('')}</tbody></table></div>
-        <p class="hint">Watch only: these are not in MID 10 yet because the momentum rule needs about a year of prices. 🚀 = at its highest since listing (IPO-base breakout), 📈 = above its first-10-day high, 🔻 = below issue price. Prices live for NSE listings.</p></div>`; }
+            <td class="hide-s">${num(r.from_high_pct) == null ? '–' : pc(+r.from_high_pct)}</td><td class="hide-s x">${num(r.cr_day) == null ? '–' : (+r.cr_day).toFixed(1)}</td><td style="font-size:12px">${+r.strong === 1 ? `<span class="pill p-hold" style="font-size:10.5px" title="above listing-day high ₹${esc(r.list_high || '')}, within 10% of its high, above its 50-day average, ₹10 Cr+/day, gain since day 5 ${esc(r.ret_since_d5 || '')}% vs top-20% bar ${esc(r.rs_cut || '')}%">💪 Strong new listing</span> ` : ''}${esc(r.signal || '')}</td></tr>`; }).join('')}</tbody></table></div>
+        <p class="hint"><b>💪 Strong new listing</b> = trading above its listing-day high, within 10% of its high since listing, above its 50-day average, at least ₹10 Cr a day, and its gain since day 5 is in the top 20% of all stocks' 6-month gains. <b>Info only</b>: on 11 Dec 2026 we tested buying these early (from 2 or 3 months) inside MID 10 and it lost to the 6-month wait (25.1% vs 26.4% a year, worse in both halves, worst fall −33.5% vs −31.8%), so they stay out of the portfolios. Watch only: these are not in MID 10 yet because the momentum rule needs about a year of prices. 🚀 = at its highest since listing (IPO-base breakout), 📈 = above its first-10-day high, 🔻 = below issue price. Prices live for NSE listings.</p></div>`; }
   }
   $('v-lists').innerHTML = `${seg}${body}`; bindLists();
 }
@@ -2831,7 +2831,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.25 · 11 Dec';
+const APPV = 'v12.27 · 11 Dec';
 function freshHtml() {
   const t = ist(), hm = ms => new Date(ms + 5.5 * 3600e3).toISOString().slice(11, 16);
   let pr;
