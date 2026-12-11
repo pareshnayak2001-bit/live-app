@@ -2,7 +2,7 @@
 
 **For PARESH. App v12.20, written 10 Dec 2026.**
 Everything you have, what each screen shows, what to do with it, and the logic behind every list, score and flag.
-Plain English. Pictures are from the real app (Mac and iPhone size) with the evening data of 9 Dec 2026.
+Plain English. Pictures are from the real app (Mac and iPhone size) with the evening data of 9 Dec 2026 (↗ Improving, 💪 Daily, Today and the stock card: 10 Dec, app v12.24).
 
 > **About the pictures.** Your own portfolio, funds and diary live only on your device, so the "My money" pictures
 > use a few **sample** entries (SBC, SONACOMS, ACUTAAS, RPEL, SHILPAMED, a few index funds). They are not your real holdings.

@@ -3,7 +3,7 @@ const mobile = process.argv[2] === 'phone'; const sym = process.argv[3] || 'SONA
 const click = (p, sel) => p.evaluate(sel => { const e = document.querySelector(sel); if (!e) return 0; e.click(); return 1; }, sel);
 (async () => {
   const b = await chromium.launch(); const c = await ctx(b, mobile, S); const p = await c.newPage();
-  await p.clock.install({ time: new Date('2026-12-09T15:30:00Z') });
+  await p.clock.install({ time: new Date('2026-12-10T15:30:00Z') });
   await p.goto('https://pareshnayak2001-bit.github.io/live-app/'); await p.waitForTimeout(6000);
   const vw = p.viewportSize(); await p.setViewportSize({ width: vw.width, height: 5000 });
   await p.evaluate(s => { window.__s = s; }, sym);
