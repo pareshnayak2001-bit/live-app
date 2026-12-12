@@ -686,6 +686,7 @@ function setupHtml(open) {
     <label>GitHub read-only token (paper portfolios and levels)</label><input class="f" id="tGh" type="password" autocomplete="off" placeholder="github_pat_…" value="${esc(gh())}">
     <label>Google Gemini API key (free, for 🔍 Analyse; goes only to Google) · <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">get one ↗</a></label><input class="f" id="tGem" type="password" autocomplete="off" placeholder="AIza…" value="${esc(gem())}">
     <label>Groq API key (free, optional backup for 🔍 Analyse when Gemini's daily limit is used up; goes only to Groq) · <a href="https://console.groq.com/keys" target="_blank" rel="noopener">get one ↗</a></label><input class="f" id="tGroq" type="password" autocomplete="off" placeholder="gsk_…" value="${esc(grq())}">
+    <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="tMinis" ${LS.get('minis', true) ? 'checked' : ''}> Tiny profit bars + P/E line beside every stock in the lists</label>
     <h3 style="margin-top:16px">☁︎ Sync across your devices (free, private)</h3>
     <p class="hint" style="margin-top:0">Keeps your real and paper trades, watchlist, price alerts, wealth, diary and rebalance ticks the same on every device. They are saved in a PRIVATE GitHub repo of yours, never in the public app. Type the same two values on each device.${syncOn() ? ` <b>${SYNC.err ? '⚠ ' + esc(SYNC.err) : 'Last sync ' + (SYNC.at ? new Date(SYNC.at + 5.5 * 3600e3).toISOString().slice(11, 16) + ' (' + dShort(new Date(SYNC.at + 5.5 * 3600e3).toISOString().slice(0, 10)) + ')' : 'not yet')}</b>` : ''}${LS.get('syncConflicts', []).length ? ` · ${LS.get('syncConflicts', []).length} kept copies of edits that clashed (in the Backup file)` : ''}</p>
     <label>Private repo for your data (owner/name)</label><input class="f" id="tSyncRepo" autocomplete="off" placeholder="pareshnayak2001-bit/my-app-data" value="${esc(syncRepo())}">
@@ -700,7 +701,7 @@ function showSetup(on) {
   if ($('syncgo')) $('syncgo').onclick = async () => { $('syncgo').textContent = '☁︎ Syncing…'; const ch = await syncNow('button'); toast(SYNC.err ? 'Sync failed: ' + SYNC.err : ch ? 'Synced: brought in changes from your other devices.' : 'Synced: already the same everywhere.'); showSetup(true); };
   $('save').onclick = async () => { const sr0 = syncRepo() + syncTok(); LS.set('tSyncRepo', $('tSyncRepo').value.trim()); LS.set('tSync', $('tSync').value.trim()); LS.set('syncDev', $('tSyncDev').value.trim());
     if (syncRepo() + syncTok() !== sr0) { SYNC.err = ''; if (syncOn()) { toast('☁︎ Syncing your data…'); await syncNow('setup'); toast(SYNC.err ? 'Sync failed: ' + SYNC.err : '☁︎ Sync is on. Your data from this device and the repo is merged.'); } }
-    LS.set('tUp', $('tUp').value.trim()); LS.set('tGh', $('tGh').value.trim()); LS.set('tGem', $('tGem').value.trim()); LS.set('tGroq', $('tGroq').value.trim()); GMOD = null; showSetup(false); errMsg = ''; disconnect(); await loadData(true); await loadSectors(true); await snapshot(); connect(); render(); };
+    LS.set('tUp', $('tUp').value.trim()); LS.set('tGh', $('tGh').value.trim()); LS.set('tGem', $('tGem').value.trim()); LS.set('tGroq', $('tGroq').value.trim()); LS.set('minis', !!($('tMinis') || {}).checked); GMOD = null; showSetup(false); errMsg = ''; disconnect(); await loadData(true); await loadSectors(true); await snapshot(); connect(); render(); };
   $('notif').onclick = () => { if ('Notification' in window) Notification.requestPermission(); else alert('No notifications here. On iPhone, add the app to the Home Screen first.'); };
   $('closeSet').onclick = () => showSetup(false);
 }
@@ -1152,6 +1153,7 @@ function drawDrawer() {
     ${peersCard(sym)}
     ${impCard(sym)}
     ${rrCard(sym)}
+    ${miniCard(sym)}
     ${qsCard(sym)}
     ${marksCard(sym)}
     ${verdictCard(sym)}
@@ -1490,7 +1492,7 @@ function themesMini() {   // Heatmap: the top improving groups at a glance
     ${R.map(g => `<div style="padding:7px 0;border-top:1px solid var(--line)"><b>${esc(g.g)}</b> <span class="mute">#${g.rank5 ?? '–'}→#${g.rank}</span> <span class="up">▲${g.chg ?? 0}</span> <span class="pill ${g.steam === 'Holding' ? 'p-hold' : 'p-below'}" style="font-size:9.5px">${g.steam}</span>
       <div style="font-size:12px;margin-top:3px">${g.stocks.slice(0, 5).map(x => `<span class="symb" data-s="${esc(x.s)}" style="cursor:pointer">${esc(x.s)}</span><small class="mute"> ${x.rs}</small>`).join(' · ')}</div></div>`).join('')}</div>`;
 }
-async function loadLists(force) { loadRisk(force); loadSmart(force); loadThemes(force); await Promise.all(['fund_app.csv', 'universe_board.csv', 'quality_app.csv', 'quality_list.csv', 'watch150.csv', 'ipo_tracker.csv', 'patterns.csv', 'crash_auto.csv', 'alerts_log.csv', 'stock_checks.csv', 'bse_only_top.csv', 'growth_list.csv', 'guidance.csv', 'strong_list.csv', 'everyday_brands.csv', 'verdicts.csv', 'tight_setups.csv', 'nitin_setups.csv', 'eps_pe.csv', 'stock_groups.csv', 'industry_ranks.csv', 'badges.csv', 'improving.csv', 'cheap_growers.csv', 'rerating.csv', 'quality_screen.csv', 'quality_screen_log.csv'].map(n => loadCsv(n, force)).concat([loadNew(force)],
+async function loadLists(force) { loadRisk(force); loadSmart(force); loadThemes(force); await Promise.all(['fund_app.csv', 'universe_board.csv', 'quality_app.csv', 'quality_list.csv', 'watch150.csv', 'ipo_tracker.csv', 'patterns.csv', 'crash_auto.csv', 'alerts_log.csv', 'stock_checks.csv', 'bse_only_top.csv', 'growth_list.csv', 'guidance.csv', 'strong_list.csv', 'everyday_brands.csv', 'verdicts.csv', 'tight_setups.csv', 'nitin_setups.csv', 'eps_pe.csv', 'stock_groups.csv', 'industry_ranks.csv', 'badges.csv', 'improving.csv', 'cheap_growers.csv', 'rerating.csv', 'quality_screen.csv', 'quality_screen_log.csv', 'minis.csv'].map(n => loadCsv(n, force)).concat([loadNew(force)],
   [loadCsv('market_monitor.csv', force, 'state/', 70)], ['paper_nav_mid10.csv', 'paper_nav_mid10b.csv', 'paper_nav.csv', 'paper_nav_mid.csv', 'paper_nav_midsmall.csv', 'paper_nav_q10.csv'].map(n => loadCsv(n, force, '', 400)))); resolveKeys(); try { notifyImp(); } catch (e) {} }
 const listRows = n => (LISTS[n] || {}).rows || null;
 let keysTried = false;
@@ -1503,7 +1505,7 @@ async function resolveKeys() {   // stocks on the lists that the live feed does 
   LS.set('keyx', x); for (let i = 0; i < ks.length; i += 400) await snapshotKeys(ks.slice(i, i + 400)); if (ws) { ws.close(); } render();
 }
 const listKeys = () => { const u = universe(), out = []; for (const n of ['universe_board.csv', 'quality_app.csv', 'quality_list.csv', 'watch150.csv', 'ipo_tracker.csv', 'patterns.csv']) for (const r of listRows(n) || []) { const k = u.get(r.symbol); if (k) out.push(k); } return out; };
-const lk = s => `${badge(s)}<span class="lks"><a href="${tvUrl(s)}" target="_blank" rel="noopener" title="TradingView">TV</a><a href="https://www.screener.in/company/${encodeURIComponent(s)}/consolidated/" target="_blank" rel="noopener" title="Screener">SC</a></span>`;
+const lk = s => `${badge(s)}${miniHtml(s)}<span class="lks"><a href="${tvUrl(s)}" target="_blank" rel="noopener" title="TradingView">TV</a><a href="https://www.screener.in/company/${encodeURIComponent(s)}/consolidated/" target="_blank" rel="noopener" title="Screener">SC</a></span>`;
 const num = v => v === '' || v == null || isNaN(+v) ? null : +v;
 let listSel = LS.get('listSel2', 'stocks'), qFilt = LS.get('qFilt', 'all'), lSort = LS.get('lSort', {});
 function sortRows(id, rows, cols, def) {
@@ -2379,6 +2381,29 @@ const qsOf = s => (byS('quality_screen.csv') || new Map()).get(s);
 const QS_EV = { JOIN: ['➕', 'joined'], LEAVE: ['➖', 'left'], HIGH52: ['🏔', '52-week high'], BREAKOUT: ['🚀', 'breakout'], RESULTS: ['📊', 'strong results'], RESULTS_WEAK: ['⚠', 'weak results'], IMPROVING: ['↗', 'improving'], BUY: ['⚖️', 'BUY verdict'], RERATE: ['🔄', 're-rating'], INST: ['🏦', 'FII+DII buying'] };
 const QS_FL = { high52: ['🏔', 'at a new 52-week high'], breakout: ['🚀', 'closed above its 6-month high this week'], results: ['📊', 'last quarter profit +25% and sales +15% on a year'], imp: ['↗', 'improving (↗ flag)'], buy: ['⚖️', 'BUY verdict'], rerate: ['🔄', 'P/E re-rating signal'] };
 function qsTag(s) { const r = qsOf(s); return r && r.status === 'PASS' ? `<span title="✅ in my quality screen${r.since && r.seed !== '1' ? ' since ' + esc(r.since) : ''}" style="margin-left:3px;font-size:11px">✅</span>` : ''; }
+// ───── Tiny charts beside every stock (PARESH 12 Dec 2026: "the profit chart is wonderful, can i get everywhere else too and pe") ─────
+// minis.py → state/minis.csv: last 8 quarters of net profit (bars) and the P/E at each quarter end + today (line). Info only.
+const minOf = s => (byS('minis.csv') || new Map()).get(s);
+const nums = t => String(t || '').split(';').map(x => x === '' ? null : num(x));
+function pbars(v, w = 34, hh = 13) { v = v.filter(x => x != null); if (v.length < 3) return '';
+  const mx = Math.max(...v.map(Math.abs), 1e-9), bw = w / v.length;
+  return v.map((x, i) => { const bh = Math.max(1, Math.abs(x) / mx * (hh - 1)); return `<rect x="${(i * bw + .5).toFixed(1)}" y="${(x >= 0 ? hh - bh : hh - 1).toFixed(1)}" width="${Math.max(1, bw - 1).toFixed(1)}" height="${bh.toFixed(1)}" rx=".6" fill="${x < 0 ? 'var(--dn)' : i === v.length - 1 ? 'var(--up)' : 'color-mix(in srgb, var(--up) 45%, var(--chip))'}"/>`; }).join(''); }
+function pline(v, w = 34, hh = 13) { const P = v.map((x, i) => [i, x]).filter(p => p[1] != null && p[1] > 0 && p[1] < 500); if (P.length < 2) return '';
+  const lo = Math.min(...P.map(p => p[1])), hi = Math.max(...P.map(p => p[1])), n = v.length - 1 || 1, X = i => 1 + i / n * (w - 3), Y = y => hh - 1.5 - (hi > lo ? (y - lo) / (hi - lo) : .5) * (hh - 3);
+  const last = P[P.length - 1], up = last[1] >= P[0][1];
+  return `<polyline points="${P.map(p => X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join(' ')}" fill="none" stroke="var(--acc)" stroke-width="1.2" stroke-linejoin="round"/><circle cx="${X(last[0]).toFixed(1)}" cy="${Y(last[1]).toFixed(1)}" r="1.6" fill="${up ? 'var(--warn)' : 'var(--up)'}"/>`; }
+function miniHtml(s) { if (!LS.get('minis', true)) return ''; const r = minOf(s); if (!r) return '';
+  const qp = nums(r.qp), pe = nums(r.pe), pl = String(r.pel || '').split(';'), b = pbars(qp), l = pline(pe); if (!b && !l) return '';
+  const peT = pe.map((x, i) => `${pl[i] || ''} ${x == null ? '–' : x.toFixed(0)}`).join(' · ');
+  return `<span class="minis" style="display:inline-flex;gap:3px;vertical-align:middle;margin-left:4px">${b ? `<svg width="34" height="13" title=""><title>Net profit, last ${qp.filter(x => x != null).length} quarters to ${esc(r.q)} (₹ Cr): ${qp.map(x => x == null ? '–' : x).join(' · ')}</title>${b}</svg>` : ''}${l ? `<svg width="34" height="13"><title>P/E at each quarter end, then today: ${esc(peT)}</title>${l}</svg>` : ''}</span>`; }
+function miniCard(sym) { const r = minOf(sym); if (!r) return ''; const qp = nums(r.qp), qs = nums(r.qs), pe = nums(r.pe), pl = String(r.pel || '').split(';');
+  const pv = pe.filter(x => x != null), p0 = pv[0], p1 = pv[pv.length - 1];
+  return `<div class="card" style="margin-top:14px"><h3>📊 Profit and P/E trend <span class="r mute">to ${esc(r.q)}</span></h3>
+    <div style="display:flex;gap:18px;flex-wrap:wrap;font-size:12.5px;align-items:flex-end">
+      ${pbars(qp).length ? `<div><div class="mute">Net profit, 8 quarters</div><svg width="150" height="44">${pbars(qp, 150, 44)}</svg><div>${qp.filter(x => x != null).slice(-1).map(x => '₹' + x + ' Cr latest').join('')}</div></div>` : ''}
+      ${pbars(qs).length ? `<div><div class="mute">Sales, 8 quarters</div><svg width="150" height="44">${pbars(qs, 150, 44)}</svg><div>${qs.filter(x => x != null).slice(-1).map(x => '₹' + x + ' Cr latest').join('')}</div></div>` : ''}
+      ${pv.length >= 2 ? `<div><div class="mute">P/E at quarter ends → today</div><svg width="150" height="44">${pline(pe, 150, 44)}</svg><div>${p0.toFixed(0)} (${esc(pl[pe.indexOf(p0)] || '')}) → <b>${p1.toFixed(0)}</b> now</div></div>` : ''}</div>
+    <p class="hint">P/E = closing price on the last trading day of each quarter ÷ profit per share for the 12 months to that quarter, then today's price ÷ the latest 12 months. Profit rising while P/E falls = the share got cheaper on its own earnings. Same tiny charts sit beside each stock in every list (switch them off in ⚙︎ if you like).</p></div>`; }
 function qbars(h, w = 64, hh = 18) {   // tiny quarterly bars from "Dec 2024:10;Mar 2025:12;..." (oldest first)
   const v = String(h || '').split(';').map(x => num(x.split(':')[1])).filter(x => x != null).slice(-8); if (v.length < 3) return '';
   const mx = Math.max(...v.map(Math.abs), 1e-9), bw = w / v.length;
@@ -2413,7 +2438,7 @@ function qsHtml() {
       <td>${f2(lv)}<small>${pc(x.c)}</small></td>
       <td>${r.status === 'NEAR' ? `<span class="warn">${esc(r.fails)}</span>` : `${pc(cs)}<small class="mute">${r.since ? (r.seed === '1' ? 'tracked ' : '') + dmy(tms(r.since)) : ''}</small>`}</td>
       <td>${pct0(r.roce)}</td><td class="hide-s">${pct0(r.pg3)}</td><td class="hide-s">${r.sg3_calc ? `<span title="Screener leaves this blank (gap in its consolidated years): worked out from yearly sales over ${esc(r.sg3_calc)} years">≈${pct0(r.sg3)}</span>` : pct0(r.sg3)}</td><td class="hide-s x">${r.de === '' ? '–' : (+r.de).toFixed(2)}</td>
-      <td>${qbars(r.qp_hist)}<small class="${num(r.qp_g) > 0 ? 'up' : num(r.qp_g) < 0 ? 'dn' : 'mute'}">${num(r.qp_g) == null ? '' : pp1(num(r.qp_g)) + ' y/y'}${r.q_date ? ' · ' + esc(r.q_date) : ''}</small></td>
+      <td>${minOf(r.symbol) && LS.get('minis', true) ? '' : qbars(r.qp_hist)}<small class="${num(r.qp_g) > 0 ? 'up' : num(r.qp_g) < 0 ? 'dn' : 'mute'}">${num(r.qp_g) == null ? '' : pp1(num(r.qp_g)) + ' y/y'}${r.q_date ? ' · ' + esc(r.q_date) : ''}</small></td>
       <td class="hide-s">${r.st == null ? '–' : r.st.toFixed(0)}</td><td class="hide-s x">${num(r.mcap) == null ? '–' : f0(num(r.mcap))}</td></tr>`; }).join('') || '<tr><td colspan="10" class="mute">None today.</td></tr>'}</tbody></table></div>
     <p class="hint">Numbers from each company's Screener page (refreshed every 2–4 weeks; results quarters as soon as Screener shows them). Pledge from NSE's pledge filings (no filing = 0%). ≈ = Screener leaves the 3-year sales growth blank (a gap in its consolidated years), so it is worked out from the yearly sales (3 years back, or 4 or 2 if that year is missing). <b>Since joined</b> = price move from the evening it first passed. A stock leaves only when real numbers fail a rule (a missing page never drops it). "One rule short" shows who is close, with the rule it misses. Bars = quarterly net profit, last 8 quarters (latest in bright green). Strength 0–100 = RS 50 + trend 20 + near 52-week high 20 + 1-month move 10. Not backtested: a research list, MID 10 and GROWTH 10 are unchanged. Big news (joins, leaves, breakouts, strong results, re-rating) also comes as one short message on the NEWS bot.</p></div>
     <div class="card" style="margin-top:14px"><h3>🔔 What changed <span class="r mute">last ${days.length} days with news</span></h3>
@@ -3083,7 +3108,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.31 · 12 Dec';
+const APPV = 'v12.32 · 12 Dec';
 function freshHtml() {
   const t = ist(), hm = ms => new Date(ms + 5.5 * 3600e3).toISOString().slice(11, 16);
   let pr;
