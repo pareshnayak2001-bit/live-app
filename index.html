@@ -687,6 +687,7 @@ function setupHtml(open) {
     <label>Google Gemini API key (free, for 🔍 Analyse; goes only to Google) · <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">get one ↗</a></label><input class="f" id="tGem" type="password" autocomplete="off" placeholder="AIza…" value="${esc(gem())}">
     <label>Groq API key (free, optional backup for 🔍 Analyse when Gemini's daily limit is used up; goes only to Groq) · <a href="https://console.groq.com/keys" target="_blank" rel="noopener">get one ↗</a></label><input class="f" id="tGroq" type="password" autocomplete="off" placeholder="gsk_…" value="${esc(grq())}">
     <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="tMinis" ${LS.get('minis', true) ? 'checked' : ''}> Tiny profit bars + P/E line beside every stock in the lists</label>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" id="tQchip" ${LS.get('qchip', true) ? 'checked' : ''}> 🏅 Business quality score (0–100) beside every stock</label>
     <h3 style="margin-top:16px">☁︎ Sync across your devices (free, private)</h3>
     <p class="hint" style="margin-top:0">Keeps your real and paper trades, watchlist, price alerts, wealth, diary and rebalance ticks the same on every device. They are saved in a PRIVATE GitHub repo of yours, never in the public app. Type the same two values on each device.${syncOn() ? ` <b>${SYNC.err ? '⚠ ' + esc(SYNC.err) : 'Last sync ' + (SYNC.at ? new Date(SYNC.at + 5.5 * 3600e3).toISOString().slice(11, 16) + ' (' + dShort(new Date(SYNC.at + 5.5 * 3600e3).toISOString().slice(0, 10)) + ')' : 'not yet')}</b>` : ''}${LS.get('syncConflicts', []).length ? ` · ${LS.get('syncConflicts', []).length} kept copies of edits that clashed (in the Backup file)` : ''}</p>
     <label>Private repo for your data (owner/name)</label><input class="f" id="tSyncRepo" autocomplete="off" placeholder="pareshnayak2001-bit/my-app-data" value="${esc(syncRepo())}">
@@ -701,7 +702,7 @@ function showSetup(on) {
   if ($('syncgo')) $('syncgo').onclick = async () => { $('syncgo').textContent = '☁︎ Syncing…'; const ch = await syncNow('button'); toast(SYNC.err ? 'Sync failed: ' + SYNC.err : ch ? 'Synced: brought in changes from your other devices.' : 'Synced: already the same everywhere.'); showSetup(true); };
   $('save').onclick = async () => { const sr0 = syncRepo() + syncTok(); LS.set('tSyncRepo', $('tSyncRepo').value.trim()); LS.set('tSync', $('tSync').value.trim()); LS.set('syncDev', $('tSyncDev').value.trim());
     if (syncRepo() + syncTok() !== sr0) { SYNC.err = ''; if (syncOn()) { toast('☁︎ Syncing your data…'); await syncNow('setup'); toast(SYNC.err ? 'Sync failed: ' + SYNC.err : '☁︎ Sync is on. Your data from this device and the repo is merged.'); } }
-    LS.set('tUp', $('tUp').value.trim()); LS.set('tGh', $('tGh').value.trim()); LS.set('tGem', $('tGem').value.trim()); LS.set('tGroq', $('tGroq').value.trim()); LS.set('minis', !!($('tMinis') || {}).checked); GMOD = null; showSetup(false); errMsg = ''; disconnect(); await loadData(true); await loadSectors(true); await snapshot(); connect(); render(); };
+    LS.set('tUp', $('tUp').value.trim()); LS.set('tGh', $('tGh').value.trim()); LS.set('tGem', $('tGem').value.trim()); LS.set('tGroq', $('tGroq').value.trim()); LS.set('minis', !!($('tMinis') || {}).checked); LS.set('qchip', !!($('tQchip') || {}).checked); GMOD = null; showSetup(false); errMsg = ''; disconnect(); await loadData(true); await loadSectors(true); await snapshot(); connect(); render(); };
   $('notif').onclick = () => { if ('Notification' in window) Notification.requestPermission(); else alert('No notifications here. On iPhone, add the app to the Home Screen first.'); };
   $('closeSet').onclick = () => showSetup(false);
 }
@@ -1150,6 +1151,7 @@ function drawDrawer() {
       return `<div class="card" style="margin-top:14px"><h3>${pp.title} paper position <span class="r"><span class="pill p-${s2.k}">${s2.t}</span></span></h3><div class="kv">
         ${st('Units @ entry', f0(q.units) + ' @ ' + f2(q.entry), '<span class="mute">since ' + (q.since || '–') + '</span>')}${st('P&amp;L', rs(pv), q.entry && x.lv ? pc(100 * (x.lv / q.entry - 1)) : '')}
         ${q.exit ? st('Exit line', f2(q.exit), x.lv ? (100 * (x.lv / q.exit - 1)).toFixed(1) + '% away' : '') : ''}</div>${s2.why ? `<p class="hint">${esc(s2.why)}</p>` : ''}</div>`; }).join('')}
+    ${qualCard(sym)}
     ${peersCard(sym)}
     ${impCard(sym)}
     ${rrCard(sym)}
@@ -1492,7 +1494,7 @@ function themesMini() {   // Heatmap: the top improving groups at a glance
     ${R.map(g => `<div style="padding:7px 0;border-top:1px solid var(--line)"><b>${esc(g.g)}</b> <span class="mute">#${g.rank5 ?? '–'}→#${g.rank}</span> <span class="up">▲${g.chg ?? 0}</span> <span class="pill ${g.steam === 'Holding' ? 'p-hold' : 'p-below'}" style="font-size:9.5px">${g.steam}</span>
       <div style="font-size:12px;margin-top:3px">${g.stocks.slice(0, 5).map(x => `<span class="symb" data-s="${esc(x.s)}" style="cursor:pointer">${esc(x.s)}</span><small class="mute"> ${x.rs}</small>`).join(' · ')}</div></div>`).join('')}</div>`;
 }
-async function loadLists(force) { loadRisk(force); loadSmart(force); loadThemes(force); await Promise.all(['fund_app.csv', 'universe_board.csv', 'quality_app.csv', 'quality_list.csv', 'watch150.csv', 'ipo_tracker.csv', 'patterns.csv', 'crash_auto.csv', 'alerts_log.csv', 'stock_checks.csv', 'bse_only_top.csv', 'growth_list.csv', 'guidance.csv', 'strong_list.csv', 'everyday_brands.csv', 'verdicts.csv', 'tight_setups.csv', 'nitin_setups.csv', 'eps_pe.csv', 'stock_groups.csv', 'industry_ranks.csv', 'badges.csv', 'improving.csv', 'cheap_growers.csv', 'rerating.csv', 'quality_screen.csv', 'quality_screen_log.csv', 'minis.csv'].map(n => loadCsv(n, force)).concat([loadNew(force)],
+async function loadLists(force) { loadRisk(force); loadSmart(force); loadThemes(force); await Promise.all(['fund_app.csv', 'universe_board.csv', 'quality_app.csv', 'quality_list.csv', 'watch150.csv', 'ipo_tracker.csv', 'patterns.csv', 'crash_auto.csv', 'alerts_log.csv', 'stock_checks.csv', 'bse_only_top.csv', 'growth_list.csv', 'guidance.csv', 'strong_list.csv', 'everyday_brands.csv', 'verdicts.csv', 'tight_setups.csv', 'nitin_setups.csv', 'eps_pe.csv', 'stock_groups.csv', 'industry_ranks.csv', 'badges.csv', 'improving.csv', 'cheap_growers.csv', 'rerating.csv', 'quality_screen.csv', 'quality_screen_log.csv', 'minis.csv', 'quality_score.csv'].map(n => loadCsv(n, force)).concat([loadNew(force)],
   [loadCsv('market_monitor.csv', force, 'state/', 70)], ['paper_nav_mid10.csv', 'paper_nav_mid10b.csv', 'paper_nav.csv', 'paper_nav_mid.csv', 'paper_nav_midsmall.csv', 'paper_nav_q10.csv'].map(n => loadCsv(n, force, '', 400)))); resolveKeys(); try { notifyImp(); } catch (e) {} }
 const listRows = n => (LISTS[n] || {}).rows || null;
 let keysTried = false;
@@ -1505,7 +1507,7 @@ async function resolveKeys() {   // stocks on the lists that the live feed does 
   LS.set('keyx', x); for (let i = 0; i < ks.length; i += 400) await snapshotKeys(ks.slice(i, i + 400)); if (ws) { ws.close(); } render();
 }
 const listKeys = () => { const u = universe(), out = []; for (const n of ['universe_board.csv', 'quality_app.csv', 'quality_list.csv', 'watch150.csv', 'ipo_tracker.csv', 'patterns.csv']) for (const r of listRows(n) || []) { const k = u.get(r.symbol); if (k) out.push(k); } return out; };
-const lk = s => `${badge(s)}${miniHtml(s)}<span class="lks"><a href="${tvUrl(s)}" target="_blank" rel="noopener" title="TradingView">TV</a><a href="https://www.screener.in/company/${encodeURIComponent(s)}/consolidated/" target="_blank" rel="noopener" title="Screener">SC</a></span>`;
+const lk = s => `${badge(s)}${qualChip(s)}${miniHtml(s)}<span class="lks"><a href="${tvUrl(s)}" target="_blank" rel="noopener" title="TradingView">TV</a><a href="https://www.screener.in/company/${encodeURIComponent(s)}/consolidated/" target="_blank" rel="noopener" title="Screener">SC</a></span>`;
 const num = v => v === '' || v == null || isNaN(+v) ? null : +v;
 let listSel = LS.get('listSel2', 'stocks'), qFilt = LS.get('qFilt', 'all'), lSort = LS.get('lSort', {});
 function sortRows(id, rows, cols, def) {
@@ -1517,7 +1519,7 @@ const live = s => { const x = price(s, universe().get(s)); return { ...x, c: chg
 // Lists regrouped (PARESH 10 Dec: "split list tab into 2-3 master tabs"): 3 master tabs, each with its own row of lists; the last list opened in each tab is remembered
 const LGROUPS = [
   { id: 'mine', label: '📌 Mine & daily', sub: 'what I hold and watch', tabs: [['daily', '💪 Daily'], ['qs', '✅ My screen'], ['score', '🏁 Scoreboard'], ['imp', '↗ Improving'], ['stocks', '🧭 All my stocks'], ['watch', '★ Watch'], ['all', '🌐 All ~900'], ['rate', '📊 Ratings']] },
-  { id: 'qual', label: '💎 Quality & growth', sub: 'businesses to own', tabs: [['multi', '🚀 Multibagger ideas'], ['cheap', '🪙 Cheap growers'], ['strong', '💎 Strong'], ['growth', '🌱 Growth'], ['brands', '🛒 Everyday brands'], ['smart', '🧠 Superstars'], ['qual', '⭐ Quality', 'x']] },
+  { id: 'qual', label: '💎 Quality & growth', sub: 'businesses to own', tabs: [['qscore', '🏅 Quality score'], ['multi', '🚀 Multibagger ideas'], ['cheap', '🪙 Cheap growers'], ['strong', '💎 Strong'], ['growth', '🌱 Growth'], ['brands', '🛒 Everyday brands'], ['smart', '🧠 Superstars'], ['qual', '⭐ Quality', 'x']] },
   { id: 'ideas', label: '💡 Ideas & setups', sub: 'trades and themes', tabs: [['themes', '🔥 Themes'], ['tight', '🎯 Tight'], ['nitin', '🏹 Nitin 9'], ['verdict', '⚖️ Verdicts'], ['epspe', '📈 EPS↑ P/E↓'], ['rerate', '🔄 Re-rating'], ['setups', '📐 Setups'], ['top', '🎯 Top 150', 'x'], ['ipo', '🆕 IPOs', 'x']] }];
 function renderLists() {
   const grp = LGROUPS.find(g => g.tabs.some(t => t[0] === listSel)) || LGROUPS[0];
@@ -1545,6 +1547,7 @@ function renderLists() {
   else if (listSel === 'cheap') body = cheapHtml();
   else if (listSel === 'rerate') body = rerateHtml();
   else if (listSel === 'qs') body = qsHtml();
+  else if (listSel === 'qscore') body = qualHtml();
   else if (listSel === 'qual') {
     const qa = listRows('quality_app.csv'), ql = listRows('quality_list.csv'), rich = !!qa;
     let R = (qa || (ql || []).filter(r => r.list === 'STRICT' || r.list === 'BROAD')).map((r, i) => {
@@ -1597,6 +1600,7 @@ function bindLists() {
   bindNew(el);
   el.querySelectorAll('[data-lsel]').forEach(b => b.onclick = () => { listSel = b.dataset.lsel; LS.set('listSel2', listSel); const g = LGROUPS.find(g => g.tabs.some(t => t[0] === listSel)); if (g) LS.set('lgrp_' + g.id, listSel); render(); });
   el.querySelectorAll('[data-lgrp]').forEach(b => b.onclick = () => { const g = LGROUPS.find(g => g.id === b.dataset.lgrp), last = LS.get('lgrp_' + g.id, g.tabs[0][0]); listSel = g.tabs.some(t => t[0] === last) ? last : g.tabs[0][0]; LS.set('listSel2', listSel); render(); });
+  el.querySelectorAll('[data-qbf]').forEach(b => b.onclick = () => { qbFilt = b.dataset.qbf; LS.set('qbFilt', qbFilt); render(); });
   el.querySelectorAll('[data-mbf]').forEach(b => b.onclick = () => { mbFilt = b.dataset.mbf; LS.set('mbFilt', mbFilt); render(); });
   el.querySelectorAll('[data-sbf]').forEach(b => b.onclick = () => { sbFilt = b.dataset.sbf; LS.set('sbFilt', sbFilt); render(); });
   el.querySelectorAll('[data-sbdel]').forEach(b => b.onclick = e => { e.stopPropagation(); const k = b.dataset.sbdel; if (!confirm(`Remove ${k} from the scoreboard?`)) return; const sb = SB(); delete sb[k]; LS.set('scoreb', sb); render(); });
@@ -2450,6 +2454,63 @@ function qsCard(sym) { const r = qsOf(sym); if (!r) return ''; const L = (listRo
     <div>M.cap ₹${f0(num(r.mcap))} Cr · ROCE ${(+r.roce).toFixed(0)}% · profit 3Y ${(+r.pg3).toFixed(0)}% · sales 3Y ${r.sg3_calc ? '≈' : ''}${(+r.sg3).toFixed(0)}%${r.sg3_calc ? ' (worked out from yearly sales, ' + esc(r.sg3_calc) + ' yrs)' : ''} · D/E ${(+r.de).toFixed(2)} · CFO ₹${f0(num(r.cfo))} Cr · pledge ${r.pledge === '' ? 'n/a' : (+r.pledge).toFixed(1) + '%'} · promoter ${num(r.prom_chg) == null ? 'n/a' : pp1(num(r.prom_chg)).replace('%', ' pts')}</div>
     <div>Quarterly profit ${qbars(r.qp_hist, 110, 24)} sales ${qbars(r.qs_hist, 110, 24)} ${r.q_date ? '<span class="mute">to ' + esc(r.q_date) + '</span>' : ''}</div>
     ${L.length ? L.map(e => `<div>${(QS_EV[e.event] || ['•'])[0]} ${dmy(tms(e.date))}: ${esc(e.detail)}</div>`).join('') : ''}</div></div>`; }
+// ───── 🏅 Business quality score 0-100 (PARESH 14 Dec 2026, after ifintok's 25-point checklist: "make it better, why only 25") ─────
+// quality_score.py (nse-engine) → state/quality_score.csv: ~40 checks in 7 groups from Screener numbers + Gemini for the judgement checks
+// (moat, pricing power, governance …, cached 120 days). A check with no data is left out, never guessed. Quality says nothing about price. Info only.
+const qOf = s => (byS('quality_score.csv') || new Map()).get(s);
+const Q_GRP = { prof: ['📈', 'Profitability'], grow: ['🌱', 'Growth'], cash: ['💵', 'Cash quality'], bs: ['🧱', 'Balance sheet'], own: ['👥', 'Ownership'], biz: ['🏰', 'Business (AI)'], lend: ['🏦', 'Lender health (AI)'] };
+const Q_LBL = { roce: ['prof', 'ROCE ≥ 20% (half ≥ 15%)'], roce3: ['prof', '3-yr average ROCE ≥ 20% (half ≥ 15%)'], roe: ['prof', 'ROE ≥ 18% (half ≥ 14%)'], rocetr: ['prof', 'Returns not slipping (ROCE vs 3-yr avg)'], pyrs: ['prof', 'Profit in each of the last 6 years'],
+  opmind: ['prof', 'Operating margin ≥ industry median'], opmq: ['prof', 'Margin holding up (last quarter vs a year ago)'],
+  sg3: ['grow', 'Sales growth 3 yr ≥ 12%/yr'], pg3: ['grow', 'Profit growth 3 yr ≥ 15%/yr'], sg5: ['grow', 'Sales growth 5 yr ≥ 12%/yr'], pg5: ['grow', 'Profit growth 5 yr ≥ 15%/yr'], sstd: ['grow', 'Sales rose in 4 of the last 5 years'], lastq: ['grow', 'Last quarter sales and profit up on a year'],
+  cfonp: ['cash', 'Operating cash flow ≥ 90% of profit (3 yr)'], fcf: ['cash', 'Free cash flow positive in 3+ of 5 years'], cfoall: ['cash', 'Operating cash flow positive every year'], debtor: ['cash', 'Debtor days ≤ 90 and not rising'], ccc: ['cash', 'Cash cycle not getting longer'],
+  de: ['bs', 'Debt / equity ≤ 0.3 (half ≤ 0.7)'], debtup: ['bs', 'Debt not rising fast (≤ 25% a year)'], dilute: ['bs', 'No big share dilution (≤ 5% in 2 years)'], debtcf: ['bs', 'Debt ≤ 3 years of operating cash flow'],
+  prom: ['own', 'Promoter holding ≥ 50% (half ≥ 35%)'], promchg: ['own', 'Promoter stake not falling'], pledge: ['own', 'Promoter pledge < 5% (counts only when a pledge is found)'], inst: ['own', 'FII + DII hold ≥ 10%'], instchg: ['own', 'Institutions not selling (last quarter)'],
+  moat: ['biz', 'Lasting moat (brand, cost, network, licence, switching cost)'], pricing: ['biz', 'Pricing power'], runway: ['biz', 'Long runway to grow'], gov: ['biz', 'No governance, audit or accounting red flags'], rpt: ['biz', 'Clean related-party dealings'],
+  conc: ['biz', 'Not dependent on a few customers or suppliers'], reg: ['biz', 'Low regulatory risk'], cycle: ['biz', 'Not tied to one commodity cycle'], capal: ['biz', 'Sensible use of capital'], guide: ['biz', 'Latest earnings-call tone (info, not scored)'],
+  asset: ['lend', 'Asset quality (bad loans / claims) under control'], capad: ['lend', 'Comfortable capital adequacy / solvency'], fund: ['lend', 'Stable, low-cost funding'] };
+const Q_BAND = { excellent: ['Excellent', 'var(--up)'], good: ['Good', 'color-mix(in srgb, var(--up) 55%, var(--warn))'], average: ['Average', 'var(--warn)'], weak: ['Weak', 'var(--dn)'] };
+const qChecks = r => String(r.checks || '').split(';').filter(Boolean).map(t => { const [k, v, ...x] = t.split('|'); return { k, v, txt: x.join('|') }; });
+const qTip = r => `🏅 Business quality ${r.score}/100 (${(Q_BAND[r.band] || [''])[0]}) · ${r.used} of ${r.applicable} checks had data${r.prov === '1' ? ' · provisional: ' + (r.ai === '1' ? 'few checks had data' : 'AI judgement checks not done yet') : ''}. Quality says nothing about price. Info only.`;
+function qualChip(s) { if (!LS.get('qchip', true)) return ''; const r = qOf(s); if (!r || r.score === '') return ''; const c = (Q_BAND[r.band] || ['', 'var(--mute)'])[1], pv = r.prov === '1';
+  return `<span class="qchip" title="${esc(qTip(r))}" style="display:inline-block;margin-left:4px;min-width:20px;padding:0 4px;border-radius:7px;font-size:10.5px;line-height:15px;font-weight:700;text-align:center;vertical-align:middle;color:${pv ? c : '#fff'};background:${pv ? 'transparent' : c};border:1.2px ${pv ? 'dashed' : 'solid'} ${c}">${r.score}</span>`; }
+function qBar(e, p, w = 70) { const f = p ? e / p : 0, c = f >= .8 ? 'var(--up)' : f >= .65 ? 'color-mix(in srgb, var(--up) 55%, var(--warn))' : f >= .5 ? 'var(--warn)' : 'var(--dn)';
+  return `<span style="display:inline-block;width:${w}px;height:7px;border-radius:4px;background:var(--chip);vertical-align:middle;overflow:hidden"><span style="display:block;height:100%;width:${(100 * f).toFixed(0)}%;background:${c}"></span></span>`; }
+const qGrp = (r, g) => { const t = String(r[g] || ''); if (!t.includes('/')) return null; const [e, p] = t.split('/').map(Number); return { e, p }; };
+function qualCard(sym) { const r = qOf(sym); if (!r || r.score === '') return ''; const b = Q_BAND[r.band] || ['', 'var(--mute)'], C = qChecks(r);
+  const fr = (byS('fund_app.csv') || new Map()).get(sym) || {}, pe = num(fr.pe);
+  const ind = pe != null && fr.ind_broad ? (listRows('fund_app.csv') || []).filter(x => x.ind_broad === fr.ind_broad && num(x.pe) > 0).map(x => num(x.pe)).sort((a, b) => a - b) : [], med = ind.length >= 5 ? ind[Math.floor(ind.length / 2)] : null;
+  const icon = v => v === '1' ? '<span class="up">✔</span>' : v === 'h' ? '<b style="color:var(--warn)">½</b>' : v === '0' ? '<span class="dn">✘</span>' : v === 'n' ? '<span class="mute">n/a</span>' : '<span class="mute">·</span>';
+  const groups = Object.keys(Q_GRP).map(g => { const rows = C.filter(c => (Q_LBL[c.k] || [])[0] === g); if (!rows.length || rows.every(c => c.v === 'n')) return ''; const gp = qGrp(r, g);
+    return `<details ${gp && gp.e / gp.p < .65 ? 'open' : ''} style="margin:4px 0"><summary style="cursor:pointer">${Q_GRP[g][0]} <b>${Q_GRP[g][1]}</b> <span class="r">${gp ? qBar(gp.e, gp.p) + ` <small>${gp.e}/${gp.p}</small>` : '<small class="mute">no data yet</small>'}</span></summary>
+      <div style="font-size:12.5px;line-height:1.65;padding:2px 0 4px 18px">${rows.map(c => `<div>${icon(c.v)} ${esc((Q_LBL[c.k] || [, c.k])[1])}${c.txt ? ` <span class="mute">· ${esc(c.txt)}</span>` : c.v === '-' ? ' <span class="mute">· no data</span>' : ''}</div>`).join('')}</div></details>`; }).join('');
+  return `<div class="card" style="margin-top:14px"><h3>🏅 Business quality <span class="r"><b style="font-size:18px;color:${b[1]}">${r.score}</b><span class="mute">/100 · ${b[0]}${r.prov === '1' ? ' · provisional' : ''}</span></span></h3>
+    <div style="font-size:13px;line-height:1.6">${r.ai_why ? `<div>🤖 ${esc(r.ai_why)}</div>` : r.ai !== '1' ? '<div class="mute">🤖 The AI judgement checks (moat, pricing power, governance …) for this stock come in a later evening run; the score uses the number checks until then.</div>' : ''}
+    <div class="mute" style="margin:2px 0 6px">${r.used} of ${r.applicable} checks had data${r.lender === '1' ? ' · bank / NBFC / insurer: ROCE, debt and cash-flow checks don\'t apply' : ''}. ✔ pass · ½ half · ✘ fail · · no data (left out, not guessed).</div>
+    ${groups}
+    <div class="hint" style="margin-top:6px">⚠ Quality says nothing about price${pe != null ? `: P/E ${pe.toFixed(0)}${med ? ` vs ${med.toFixed(0)} for its industry` : ''}` : ''}. A 90 can still be expensive. Info only, not backtested; MID 10 / GROWTH 10 are unchanged.${r.ai_date ? ` AI checks from ${esc(r.ai_date)}.` : ''}</div></div></div>`; }
+let qbFilt = LS.get('qbFilt', 'all');
+function qualHtml() {
+  const D = listRows('quality_score.csv');
+  if (!D) return '<div class="card empty">The business quality score arrives with the evening engine run (quality_score.csv).</div>';
+  const F = { all: ['All', r => r.score !== ''], excellent: ['🟢 Excellent 80+', r => r.band === 'excellent'], good: ['Good 65–79', r => r.band === 'good'], average: ['🟠 Average 50–64', r => r.band === 'average'], weak: ['🔴 Weak <50', r => r.band === 'weak'], mine: ['📌 Mine + watch', r => QMINE.has(r.symbol)] };
+  const QMINE = new Set([...myHoldings(true).map(h => h.sym), ...myHoldings(true, 'paper').map(h => h.sym), ...LS.get('watch', [])]);
+  if (!F[qbFilt]) qbFilt = 'all';
+  const fa = byS('fund_app.csv') || new Map();
+  const cols = { sym: r => r.symbol, sc: r => num(r.score) - (r.prov === '1' ? 1000 : 0), ltp: r => live(r.symbol).lv, pe: r => num((fa.get(r.symbol) || {}).pe), ...Object.fromEntries(Object.keys(Q_GRP).map(g => [g, r => { const x = qGrp(r, g); return x ? x.e / x.p : null; }])) };
+  const { so, rows } = sortRows('qb', D.filter(F[qbFilt][1]), cols, { k: 'sc', asc: false });
+  const gcell = (r, g) => { const x = qGrp(r, g); return `<td class="hide-s">${x ? qBar(x.e, x.p, 38) : '<span class="mute">–</span>'}</td>`; };
+  return `<div class="card"><h3>🏅 Business quality score <span class="r mute">${D.length} stocks · ${esc((D[0] || {}).date || '')}</span></h3>
+    <p class="hint" style="margin:0 0 8px">About 40 checks in 7 groups, out of 100. Dashed score = provisional (AI checks still to come; they sort lower). Quality says nothing about price. Tap a stock for its checklist.</p>
+    <div class="chips">${Object.entries(F).map(([k, [l, f]]) => `<button data-qbf="${k}" class="${qbFilt === k ? 'on' : ''}">${l} ${D.filter(f).length}</button>`).join('')}</div>
+    <div class="wrap"><table><thead><tr>${sth('qb', so, 'sym', 'Stock')}${sth('qb', so, 'sc', 'Score')}${['prof', 'grow', 'cash', 'bs', 'own', 'biz'].map(g => sth('qb', so, g, Q_GRP[g][0], 'hide-s')).join('')}${sth('qb', so, 'ltp', 'Price')}${sth('qb', so, 'pe', 'P/E', 'hide-s')}<th class="hide-s" style="text-align:left">AI view</th></tr></thead><tbody>
+    ${rows.slice(0, 400).map(r => { const x = live(r.symbol), f = fa.get(r.symbol) || {};
+      return `<tr data-s="${r.symbol}"><td style="text-align:left"><span class="symb">${r.symbol}</span>${lk(r.symbol)}</td>
+      <td><b style="color:${(Q_BAND[r.band] || ['', ''])[1]}">${r.score}</b><small class="mute">${r.prov === '1' ? 'provisional' : (Q_BAND[r.band] || [''])[0]}</small></td>
+      ${['prof', 'grow', 'cash', 'bs', 'own', 'biz'].map(g => gcell(r, g === 'biz' && r.lender === '1' && !qGrp(r, 'biz') ? 'lend' : g)).join('')}
+      <td>${f2(x.lv || num(f.price))}<small>${pc(x.c)}</small></td><td class="hide-s">${num(f.pe) == null ? '–' : (+f.pe).toFixed(0)}</td>
+      <td class="hide-s" style="text-align:left;font-size:12px;white-space:normal;min-width:240px">${r.ai_why ? esc(r.ai_why) : '<span class="mute">AI checks pending</span>'}</td></tr>`; }).join('') || '<tr><td colspan="11" class="mute">None.</td></tr>'}</tbody></table></div>
+    <p class="hint">Groups (points): 📈 profitability 22 · 🌱 growth 18 · 💵 cash quality 16 · 🧱 balance sheet 14 · 👥 ownership 12 · 🏰 business 20 (AI) · 🏦 lender health 10 (AI, banks/NBFCs/insurers only). A check with no data is left out, never guessed. The AI checks reach a few dozen stocks each evening, your holdings and lists first, and are refreshed every 120 days. Pass = full points, half = half, fail = 0; score = points earned ÷ points with data × 100. Bands: 80+ excellent, 65–79 good, 50–64 average, under 50 weak. Not backtested, info only: MID 10 and GROWTH 10 are unchanged.</p></div>`;
+}
 // ───── 🔄 Re-rating (PARESH 12 Dec 2026, Caplin Point: EPS up + P/E down for 6 months, then P/E suddenly jumps): rerating.py → state/rerating.csv ─────
 // Backtest backtest/rerating_bt.py (nse-engine): after a +15% P/E jump these stocks beat all stocks by ~3.3% over 6 months in both halves, but only
 // 43% beat (a few big winners); a plain price jump with EPS growing gives ~2.5%; as a portfolio it loses to MID 10 / GROWTH 10. So: an info-only tag.
@@ -3108,7 +3169,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.32 · 12 Dec';
+const APPV = 'v12.33 · 14 Dec';
 function freshHtml() {
   const t = ist(), hm = ms => new Date(ms + 5.5 * 3600e3).toISOString().slice(11, 16);
   let pr;
