@@ -1486,11 +1486,20 @@ function crashTestHtml() {
     ${(j.old || []).map(o => `<tr class="mute"><td style="text-align:left">${esc(o.name)} (estimate)</td><td>midcap ${ctp(o.midcap)}</td><td class="hide-s" colspan="2"></td><td>${ddc(o.est_split)}</td><td class="hide-s"></td><td class="hide-s"></td></tr>`).join('')}</tbody></table></div>
     <p class="hint">Fall = from the book's own high to its low up to 3 months after the market bottom. Whole period: 50/50 ${ctp(S.split && S.split.cagr)}/yr, worst fall ${ctp(S.split && S.split.maxdd)}, worst year ${ctp(S.split && S.split.worst_year)}; NIFTY 500 ${ctp(S.nifty500 && S.nifty500.cagr)}/yr, worst fall ${ctp(S.nifty500 && S.nifty500.maxdd)}. Expect a 20–27% fall every year or two. Real life is likely worse than a backtest.</p>`;
 }
+// 🧭 Drawdown plan PARESH approved 17 Dec 2026 ("Hold, with checkpoints"): no cut-at-a-fall rule beat holding (18 tested, 2015-now)
+function ddPlanHtml(j) {
+  const f = Math.min(0, ...((j && j.books) || []).map(r => +r.fall || 0)), lv = f <= -0.30 ? 3 : f <= -0.25 ? 2 : f <= -0.15 ? 1 : 0;
+  const S = [['−15%', 'Check this drift card and that every trade followed the rules. Do not sell.'], ['−25%', 'Pause new money into the stock books. Keep holding.'], ['−30%', 'Never seen since 2015: review the whole system before adding money again.']];
+  return `<div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--line);font-size:13px"><b>🧭 Your drawdown plan</b> <span class="mute">(approved 17 Dec · worst live fall so far ${(100 * f).toFixed(1)}%)</span>
+    ${S.map(([l, t], i) => `<div style="margin:4px 0;${lv === i + 1 ? 'font-weight:700;color:var(--warn)' : lv > i + 1 ? 'color:var(--mute)' : ''}">${lv === i + 1 ? '▶ ' : ''}At ${l} from the high: ${t}</div>`).join('')}
+    <div class="hint" style="margin:4px 0 0">Why: none of 18 sell-at-a-fall rules beat holding; the 50/50 split fell 20%+ six times since 2015 and recovered each time.</div></div>`;
+}
 function driftHtml() {
   const j = DRIFT && DRIFT.j; if (!j) return '<p class="hint">The first check appears after the next evening run.</p>';
   const tone = { off: 'var(--dn)', weak: 'var(--warn)', ok: 'var(--up)', strong: 'var(--up)', early: 'var(--mute)' }, lab = { off: 'Off track', weak: 'Weaker', ok: 'In line', strong: 'Ahead', early: 'Too early' };
   return `<div style="font-size:14px;margin-bottom:8px"><b style="color:${tone[j.status]}">${esc(j.head || '')}</b></div>
     ${(j.books || []).map(r => `<div class="rkrow" style="display:flex;gap:10px;align-items:flex-start;margin:6px 0"><span class="pill" style="font-size:10.5px;color:#fff;background:${tone[r.status]};white-space:nowrap">${lab[r.status]}</span><span style="flex:1;font-size:13px"><b>${esc(r.name)}</b> since ${esc(r.start)}: ${ctp(r.ret)} (NIFTY 500 ${ctp(r.nifty500)})${r.excess_pct != null ? ` · <span class="mute">rank ${r.excess_pct} of 100 vs backtest</span>` : ''}<br><span class="mute">${esc(r.text || '')}</span></span></div>`).join('')}
+    ${ddPlanHtml(j)}
     <p class="hint">${esc(j.note || '')} Reference: ${esc(j.ref || '')}. Updated ${esc(j.date || '')}.</p>`;
 }
 function vixLine(v) {   // India VIX-spike rule (info only): OUT after VIX +5 pts in 2 days, back IN when 10 pts below its peak
