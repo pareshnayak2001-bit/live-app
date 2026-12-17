@@ -1434,6 +1434,30 @@ let CRISK = LS.get('crisk', null);
 async function loadRisk(force) { if (!gh() || (!force && CRISK && Date.now() - CRISK.at < 3 * 3600e3)) return;
   try { const r = await fetch(`https://api.github.com/repos/${REPO}/contents/state/crash_risk.json`, { headers: { Authorization: 'Bearer ' + gh(), Accept: 'application/vnd.github.raw+json' }, cache: 'no-store' });
     CRISK = { at: Date.now(), j: r.ok ? await r.json() : null }; LS.set('crisk', CRISK); } catch (e) {} }
+let CTEST = LS.get('ctest', null), DRIFT = LS.get('drift', null);   // 🧪 crash test (backtest/crashtest_bt.py → state/crash_test.json) + 📏 drift (drift.py → state/drift.json)
+async function loadCtest(force) { if (!gh()) return;
+  const get = async (f) => { const r = await fetch(`https://api.github.com/repos/${REPO}/contents/state/${f}`, { headers: { Authorization: 'Bearer ' + gh(), Accept: 'application/vnd.github.raw+json' }, cache: 'no-store' }); return r.ok ? r.json() : null; };
+  try { if (force || !CTEST || Date.now() - CTEST.at > 24 * 3600e3) { const j = await get('crash_test.json'); if (j) { CTEST = { at: Date.now(), j }; LS.set('ctest', CTEST); } } } catch (e) {}
+  try { if (force || !DRIFT || Date.now() - DRIFT.at > 3 * 3600e3) { const j = await get('drift.json'); if (j) { DRIFT = { at: Date.now(), j }; LS.set('drift', DRIFT); } } } catch (e) {} }
+const ctp = x => x == null || isNaN(x) ? '–' : `${x > 0 ? '+' : ''}${(100 * x).toFixed(0)}%`;
+function crashTestHtml() {
+  const j = CTEST && CTEST.j; if (!j) return '';
+  const S = j.stats || {}, ep = j.episodes || [], ddc = x => `<b class="${x <= -0.25 ? 'dn' : x <= -0.15 ? 'warn' : ''}">${ctp(x)}</b>`;
+  const worst = Math.min(...ep.map(r => r.split)), lakh = x => `₹${Math.abs(x * 10).toFixed(1)} lakh`;
+  return `<div style="font-size:14px;line-height:1.5"><b>What a crash would do to the real-money system</b> (50% MID 10 + 50% GROWTH 10, same live rules, after tax, ${esc(j.from || '')} to ${esc(j.to || '')}).
+    In the ${ep.length} NIFTY 500 falls of 10%+ the split fell <b>${ctp(Math.max(...ep.map(r => r.split)))} to ${ctp(worst)}</b>: on ₹10 lakh that is up to <b>${lakh(worst)}</b> on paper.${(j.old || []).length ? ` A 2008-type crash is estimated at about <b class="dn">${ctp(j.old[0].est_split)}</b> (rough: no stock data before 2013).` : ''}</div>
+    <div class="wrap" style="margin-top:8px"><table style="font-size:12.5px"><thead><tr><th style="text-align:left">Market fall</th><th>NIFTY 500</th><th>MID 10</th><th>GROWTH 10</th><th>50/50</th><th class="hide-s">back to high</th><th class="hide-s">in gold at bottom</th></tr></thead><tbody>
+    ${ep.map(r => `<tr><td style="text-align:left;white-space:nowrap">${esc(r.start.slice(0, 7))} → ${esc(r.bottom.slice(0, 7))}</td><td>${ddc(r.nifty500)}</td><td>${ddc(r.mid10)}</td><td>${ddc(r.growth10)}</td><td>${ddc(r.split)}</td><td class="hide-s">${r.split_back_days == null ? 'not yet' : Math.round(r.split_back_days / 30) + ' mo'}</td><td class="hide-s">${Math.round(100 * (r.gold_share_at_bottom || 0))}%</td></tr>`).join('')}
+    ${(j.old || []).map(o => `<tr class="mute"><td style="text-align:left">${esc(o.name)} (estimate)</td><td>–</td><td colspan="2">midcap ${ctp(o.midcap)}</td><td>${ddc(o.est_split)}</td><td class="hide-s"></td><td class="hide-s"></td></tr>`).join('')}</tbody></table></div>
+    <p class="hint">Fall = from the book's own high to its low up to 3 months after the market bottom. Whole period: 50/50 ${ctp(S.split && S.split.cagr)}/yr, worst fall ${ctp(S.split && S.split.maxdd)}, worst year ${ctp(S.split && S.split.worst_year)}; NIFTY 500 ${ctp(S.nifty500 && S.nifty500.cagr)}/yr, worst fall ${ctp(S.nifty500 && S.nifty500.maxdd)}. Expect a 20–27% fall every year or two. Real life is likely worse than a backtest.</p>`;
+}
+function driftHtml() {
+  const j = DRIFT && DRIFT.j; if (!j) return '<p class="hint">The first check appears after the next evening run.</p>';
+  const tone = { off: 'var(--dn)', weak: 'var(--warn)', ok: 'var(--up)', strong: 'var(--up)', early: 'var(--mute)' }, lab = { off: 'Off track', weak: 'Weaker', ok: 'In line', strong: 'Ahead', early: 'Too early' };
+  return `<div style="font-size:14px;margin-bottom:8px"><b style="color:${tone[j.status]}">${esc(j.head || '')}</b></div>
+    ${(j.books || []).map(r => `<div class="rkrow" style="display:flex;gap:10px;align-items:flex-start;margin:6px 0"><span class="pill" style="font-size:10.5px;color:#fff;background:${tone[r.status]};white-space:nowrap">${lab[r.status]}</span><span style="flex:1;font-size:13px"><b>${esc(r.name)}</b> since ${esc(r.start)}: ${ctp(r.ret)} (NIFTY 500 ${ctp(r.nifty500)})${r.excess_pct != null ? ` · <span class="mute">rank ${r.excess_pct} of 100 vs backtest</span>` : ''}<br><span class="mute">${esc(r.text || '')}</span></span></div>`).join('')}
+    <p class="hint">${esc(j.note || '')} Reference: ${esc(j.ref || '')}. Updated ${esc(j.date || '')}.</p>`;
+}
 function vixLine(v) {   // India VIX-spike rule (info only): OUT after VIX +5 pts in 2 days, back IN when 10 pts below its peak
   if (!v || !v.state) return '';
   const out = v.state === 'OUT', ev = (v.last_events || []).slice(-1)[0];
@@ -1494,7 +1518,7 @@ function themesMini() {   // Heatmap: the top improving groups at a glance
     ${R.map(g => `<div style="padding:7px 0;border-top:1px solid var(--line)"><b>${esc(g.g)}</b> <span class="mute">#${g.rank5 ?? '–'}→#${g.rank}</span> <span class="up">▲${g.chg ?? 0}</span> <span class="pill ${g.steam === 'Holding' ? 'p-hold' : 'p-below'}" style="font-size:9.5px">${g.steam}</span>
       <div style="font-size:12px;margin-top:3px">${g.stocks.slice(0, 5).map(x => `<span class="symb" data-s="${esc(x.s)}" style="cursor:pointer">${esc(x.s)}</span><small class="mute"> ${x.rs}</small>`).join(' · ')}</div></div>`).join('')}</div>`;
 }
-async function loadLists(force) { loadRisk(force); loadSmart(force); loadThemes(force); await Promise.all(['fund_app.csv', 'universe_board.csv', 'quality_app.csv', 'quality_list.csv', 'watch150.csv', 'ipo_tracker.csv', 'patterns.csv', 'crash_auto.csv', 'alerts_log.csv', 'stock_checks.csv', 'bse_only_top.csv', 'growth_list.csv', 'guidance.csv', 'strong_list.csv', 'everyday_brands.csv', 'verdicts.csv', 'tight_setups.csv', 'nitin_setups.csv', 'eps_pe.csv', 'stock_groups.csv', 'industry_ranks.csv', 'badges.csv', 'improving.csv', 'cheap_growers.csv', 'rerating.csv', 'quality_screen.csv', 'quality_screen_log.csv', 'minis.csv', 'quality_score.csv'].map(n => loadCsv(n, force)).concat([loadNew(force)],
+async function loadLists(force) { loadRisk(force); loadCtest(force).then(() => view === 'risk' && renderRisk()); loadSmart(force); loadThemes(force); await Promise.all(['fund_app.csv', 'universe_board.csv', 'quality_app.csv', 'quality_list.csv', 'watch150.csv', 'ipo_tracker.csv', 'patterns.csv', 'crash_auto.csv', 'alerts_log.csv', 'stock_checks.csv', 'bse_only_top.csv', 'growth_list.csv', 'guidance.csv', 'strong_list.csv', 'everyday_brands.csv', 'verdicts.csv', 'tight_setups.csv', 'nitin_setups.csv', 'eps_pe.csv', 'stock_groups.csv', 'industry_ranks.csv', 'badges.csv', 'improving.csv', 'cheap_growers.csv', 'rerating.csv', 'quality_screen.csv', 'quality_screen_log.csv', 'minis.csv', 'quality_score.csv'].map(n => loadCsv(n, force)).concat([loadNew(force)],
   [loadCsv('market_monitor.csv', force, 'state/', 70)], ['paper_nav_mid10.csv', 'paper_nav_mid10b.csv', 'paper_nav.csv', 'paper_nav_mid.csv', 'paper_nav_midsmall.csv', 'paper_nav_q10.csv', 'paper_nav_growth10.csv', 'paper_nav_growth20.csv', 'paper_nav_q30.csv', 'paper_nav_growth30.csv'].map(n => loadCsv(n, force, '', 400)))); resolveKeys(); try { notifyImp(); } catch (e) {} }
 const listRows = n => (LISTS[n] || {}).rows || null;
 let keysTried = false;
@@ -2702,6 +2726,8 @@ function renderRisk() {
     <p class="hint">Tap any line to see what it means. Backtests from 2007: no free data warns of a 10% fall reliably in advance, so only the breadth rule changes what MID 10 holds.</p></div>`;
   let more = '';
   if (CRISK && CRISK.j && CRISK.j.score != null) more += sec('stress', '📈 Stress score in detail', 'the 5 inputs and its 1-year line', stressHtml().replace(/^<div class="card c12">/, '<div>'));
+  if (CTEST && CTEST.j) more += sec('ctest', '🧪 Crash test: our system in past falls', 'how far MID 10 + GROWTH 10 fell in every 10%+ market fall since 2015', crashTestHtml());
+  more += sec('drift', `📏 Drift check: live vs backtest${DRIFT && DRIFT.j ? ' · ' + ({ off: '🔴 off track', weak: '🟠 weaker', ok: '🟢 in line', strong: '🟢 ahead', early: 'too early' }[DRIFT.j.status] || '') : ''}`, 'are the real-money books doing what the backtest said?', driftHtml());
   more += sec('breadth', '📊 Market breadth', 'Breadth Ledger, stocks above averages, new highs and lows, Stockbee monitor', `<div class="grid">${ledgerHtml()}${breadthHtml()}${monitorHtml()}</div>`);
   if (X && X.length) more += sec('table', '🗂 Old crash sheet: last 20 days', 'gold, silver, crude, dollar, VIX… (reference only)', oldCrashTable(X, K));
   if (X && X.length) more += sec('charts', '📉 Charts, 1 year', 'NIFTY 500 vs 500-day, VIX, gold, crude…', oldCrashCharts(X));
@@ -3169,7 +3195,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.34 · 15 Dec';
+const APPV = 'v12.35 · 17 Dec';
 function freshHtml() {
   const t = ist(), hm = ms => new Date(ms + 5.5 * 3600e3).toISOString().slice(11, 16);
   let pr;
