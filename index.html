@@ -414,9 +414,13 @@ async function loadData(force) {
 function keys() {
   if (!D) return { full: [], ltpc: [] };
   const hold = ports().flatMap(p => p.rows.map(r => r.key));
-  const full = new Set([...D.indices.map(i => i.key), ...hold, D.gold.key, ...extraKeys()].filter(Boolean));
-  const all = new Set([...full, ...D.cands.map(c => c.key), ...D.ref.map(r => r[1]), ...listKeys()].filter(Boolean));
-  return { full: [...full].slice(0, 100), ltpc: [...all].filter(k => !full.has(k)).slice(0, 1800) };
+  // 18 Dec 2026 fix: with ~15 paper books the holdings passed the 100-key 'full' limit, and keys past it (your own real and
+  // paper stocks came last) were dropped from BOTH lists, so My paper list showed no price. Your stocks now come first, and
+  // anything past 100 goes to the LTP list instead of being lost.
+  const order = [...new Set([...D.indices.map(i => i.key), D.gold.key, ...extraKeys(), ...hold].filter(Boolean))];
+  const full = new Set(order.slice(0, 100));
+  const all = new Set([...order, ...D.cands.map(c => c.key), ...D.ref.map(r => r[1]), ...listKeys()].filter(Boolean));
+  return { full: [...full], ltpc: [...all].filter(k => !full.has(k)).slice(0, 1800) };
 }
 async function snapshot() {
   if (!D || !up()) return;
@@ -3453,7 +3457,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.46 · 18 Dec';
+const APPV = 'v12.47 · 18 Dec';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
