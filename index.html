@@ -1713,7 +1713,7 @@ function themesMini() {   // Heatmap: the top improving groups at a glance
     ${R.map(g => `<div style="padding:7px 0;border-top:1px solid var(--line)"><b>${esc(g.g)}</b> <span class="mute">#${g.rank5 ?? '–'}→#${g.rank}</span> <span class="up">▲${g.chg ?? 0}</span> <span class="pill ${g.steam === 'Holding' ? 'p-hold' : 'p-below'}" style="font-size:9.5px">${g.steam}</span>
       <div style="font-size:12px;margin-top:3px">${g.stocks.slice(0, 5).map(x => `<span class="symb" data-s="${esc(x.s)}" style="cursor:pointer">${esc(x.s)}</span><small class="mute"> ${x.rs}</small>`).join(' · ')}</div></div>`).join('')}</div>`;
 }
-async function loadLists(force) { loadRisk(force); loadCtest(force).then(() => view === 'risk' && renderRisk()); loadSmart(force); loadThemes(force); await Promise.all(['fund_app.csv', 'universe_board.csv', 'quality_app.csv', 'quality_list.csv', 'watch150.csv', 'ipo_tracker.csv', 'patterns.csv', 'crash_auto.csv', 'alerts_log.csv', 'stock_checks.csv', 'bse_only_top.csv', 'growth_list.csv', 'guidance.csv', 'strong_list.csv', 'everyday_brands.csv', 'verdicts.csv', 'tight_setups.csv', 'nitin_setups.csv', 'eps_pe.csv', 'stock_groups.csv', 'industry_ranks.csv', 'badges.csv', 'improving.csv', 'cheap_growers.csv', 'rerating.csv', 'quality_screen.csv', 'quality_screen_log.csv', 'minis.csv', 'quality_score.csv'].map(n => loadCsv(n, force)).concat([loadNew(force)],
+async function loadLists(force) { loadRisk(force); loadCtest(force).then(() => view === 'risk' && renderRisk()); loadSmart(force); loadThemes(force); await Promise.all(['fund_app.csv', 'universe_board.csv', 'quality_app.csv', 'quality_list.csv', 'watch150.csv', 'ipo_tracker.csv', 'patterns.csv', 'crash_auto.csv', 'alerts_log.csv', 'stock_checks.csv', 'bse_only_top.csv', 'growth_list.csv', 'guidance.csv', 'strong_list.csv', 'everyday_brands.csv', 'verdicts.csv', 'tight_setups.csv', 'nitin_setups.csv', 'eps_pe.csv', 'stock_groups.csv', 'industry_ranks.csv', 'badges.csv', 'improving.csv', 'cheap_growers.csv', 'rerating.csv', 'quality_screen.csv', 'quality_screen_log.csv', 'minis.csv', 'quality_score.csv', 'nemotron_view.csv', 'cohorts.csv'].map(n => loadCsv(n, force)).concat([loadNew(force)],
   [loadCsv('market_monitor.csv', force, 'state/', 70)], ['paper_nav_mid10.csv', 'paper_nav_mid10b.csv', 'paper_nav.csv', 'paper_nav_mid.csv', 'paper_nav_midsmall.csv', 'paper_nav_q10.csv', 'paper_nav_growth10.csv', 'paper_nav_growth20.csv', 'paper_nav_q30.csv', 'paper_nav_growth30.csv', 'paper_nav_new10.csv'].map(n => loadCsv(n, force, '', 400)))); resolveKeys(); try { notifyImp(); } catch (e) {} }
 const listRows = n => (LISTS[n] || {}).rows || null;
 let keysTried = false;
@@ -1742,7 +1742,7 @@ const live = s => { const x = price(s, universe().get(s)); return { ...x, c: chg
 const LGROUPS = [
   { id: 'mine', label: '📌 Mine & daily', sub: 'what I hold and watch', tabs: [['daily', '💪 Daily'], ['qs', '✅ My screen'], ['score', '🏁 Scoreboard'], ['imp', '↗ Improving'], ['stocks', '🧭 All my stocks'], ['watch', '★ Watch'], ['all', '🌐 All ~900'], ['rate', '📊 Ratings']] },
   { id: 'qual', label: '💎 Quality & growth', sub: 'businesses to own', tabs: [['qscore', '🏅 Quality score'], ['multi', '🚀 Multibagger ideas'], ['cheap', '🪙 Cheap growers'], ['strong', '💎 Strong'], ['growth', '🌱 Growth'], ['brands', '🛒 Everyday brands'], ['smart', '🧠 Superstars'], ['qual', '⭐ Quality', 'x']] },
-  { id: 'ideas', label: '💡 Ideas & setups', sub: 'trades and themes', tabs: [['themes', '🔥 Themes'], ['tight', '🎯 Tight'], ['verdict', '⚖️ Verdicts'], ['rerate', '🔄 Re-rating'], ['setups', '📐 Setups'], ['top', '🎯 Top 150', 'x'], ['ipo', '🆕 IPOs', 'x'], ['retired', '🗄 Retired'], ['nitin', '🏹 Nitin 9', 'ret'], ['epspe', '📈 EPS↑ P/E↓', 'ret']] }];
+  { id: 'ideas', label: '💡 Ideas & setups', sub: 'trades and themes', tabs: [['themes', '🔥 Themes'], ['tight', '🎯 Tight'], ['verdict', '⚖️ Verdicts'], ['rerate', '🔄 Re-rating'], ['nemo', '🤖 Nemotron'], ['setups', '📐 Setups'], ['top', '🎯 Top 150', 'x'], ['ipo', '🆕 IPOs', 'x'], ['retired', '🗄 Retired'], ['nitin', '🏹 Nitin 9', 'ret'], ['epspe', '📈 EPS↑ P/E↓', 'ret']] }];
 // 17 Dec 2026 (PARESH chose): lists whose backtest found no edge sit in 🗄 Retired, one tap away. Untested lists carry a grey tag.
 const RET_PAT = new Set(['Weekly inside bar', 'NR7 / inside', 'Volume surge', 'Gap-up', 'Gap filling', 'Shakeout 200 EMA']), UNTESTED = new Set(['multi', 'imp', 'qscore', 'strong', 'smart', 'brands']);
 function retiredHtml() {
@@ -1781,6 +1781,7 @@ function renderLists() {
   else if (listSel === 'epspe') body = epsPeHtml();
   else if (listSel === 'cheap') body = cheapHtml();
   else if (listSel === 'rerate') body = rerateHtml();
+  else if (listSel === 'nemo') body = nemoHtml();
   else if (listSel === 'qs') body = qsHtml();
   else if (listSel === 'qscore') body = qualHtml();
   else if (listSel === 'qual') {
@@ -2794,6 +2795,29 @@ function rerateHtml() {
     <p class="hint"><b>Rule</b> (same as the backtest): over the 6 months before last month, TTM EPS rose 10%+ and at every step, while the P/E (price ÷ TTM EPS) fell 10%+ · then the P/E jumped 15%+ within a month while EPS was not lower than a month ago and higher than a year ago. A result counts from 60 days after its quarter end. Signals stay listed for 2 months. <b>🔄+</b> = jump of 20%+ or price above its 200-day average. <b>Setting up</b> = the first part is true now, the jump has not come yet.
     <b>Backtest</b> (710 stocks with EPS history, 2017–now, before costs): 6 months after a +15% signal they made 13.0% on average vs 9.7% for all stocks (+3.3%; 2017–20 +1.6%, 2021–now +3.9%), with +20% jumps or above the 200-day average about +4.5%. But only 43% beat the average, because a few big winners carry it. A plain "price up 15% in a month with EPS growing" made +2.5%, so the 6-month build-up adds only about 1 point. As a 10-stock portfolio with MID 10 rules it made 19–21%/yr after tax vs 33% for MID 10 and 36% for GROWTH 10, and GROWTH 10 already holds most of these stocks. Info only: MID 10 and GROWTH 10 are unchanged.</p></div>`;
 }
+// ───── 🤖 Nemotron view (PARESH 17 Dec 2026: "use it in my stock app"): nemotron.py → state/nemotron_view.csv, weekly (Saturday) ─────
+// NVIDIA Nemotron ranks its own top 30 from the stocks on the lists + paper portfolios, fed only the app's own numbers (it is not told which list
+// holds a stock). A SECOND OPINION: no rule uses it. Every ranking is logged as "NEMOTRON 30" in picks_log.csv and followed in cohorts.csv vs NIFTY 500.
+function nemoHtml() {
+  const D = listRows('nemotron_view.csv');
+  if (!D || !D.length) return '<div class="card empty">🤖 The first Nemotron ranking arrives with its Saturday run (nemotron_view.csv).</div>';
+  const V = byS('verdicts.csv') || new Map(), S = mySyms();
+  const R0 = D.map(r => { const x = live(r.symbol), p0 = num(r.price); return { ...r, x, since: x.lv != null && p0 ? 100 * (x.lv / p0 - 1) : null, v: (V.get(r.symbol) || {}).verdict || '' }; });
+  const cols = { rk: r => num(r.rank), sym: r => r.symbol, ltp: r => r.x.lv, si: r => r.since, on: r => r.on ? 1 : 0 };
+  const { so, rows } = sortRows('nm', R0, cols, { k: 'rk', asc: true });
+  const ok = R0.filter(r => r.since != null), avg = ok.length ? ok.reduce((a, r) => a + r.since, 0) / ok.length : null;
+  const ours = R0.filter(r => r.on).length;
+  const C = (listRows('cohorts.csv') || []).filter(r => ['NEMOTRON 30', 'MID 30', 'MID 10', 'GROWTH 10'].includes(r.list));
+  const agg = l => { const x = C.filter(r => r.list === l && num(r['excess_%']) != null); return x.length ? { n: x.length, ex: x.reduce((a, r) => a + num(r['excess_%']), 0) / x.length, beat: x.reduce((a, r) => a + (num(r['beat_%']) || 0), 0) / x.length } : null; };
+  const score = ['NEMOTRON 30', 'MID 30', 'MID 10', 'GROWTH 10'].map(l => [l, agg(l)]).filter(([, a]) => a);
+  return `<div class="card"><h3>🤖 Nemotron's top ${D.length} <span class="r mute">${esc(D[0].date)} close · ${esc((D[0].model || '').replace('nvidia/', ''))}</span></h3>
+    <p class="hint" style="margin:0 0 8px">NVIDIA's Nemotron read the stocks on your lists and paper portfolios, using only this app's numbers (fundamentals, momentum, quality score, verdict), and picked the ${D.length} it would most want to own. <b>Second opinion only</b>: no buy or sell rule uses it. ${ours} of its picks are also on our lists. Since the pick, on average <b>${avg == null ? '–' : pp1(avg)}</b>.</p>
+    <div class="wrap"><table><thead><tr>${sth('nm', so, 'rk', '#')}${sth('nm', so, 'sym', 'Stock')}${sth('nm', so, 'ltp', 'Price')}${sth('nm', so, 'si', 'Since pick')}<th style="text-align:left">Why (Nemotron)</th><th class="hide-s" style="text-align:left">Also on</th><th class="hide-s">Verdict</th></tr></thead><tbody>
+    ${rows.map(r => `<tr data-s="${esc(r.symbol)}"><td>${esc(r.rank)}</td><td style="text-align:left"><span class="symb">${esc(r.symbol)}</span>${S.has(r.symbol) ? ' <small>★</small>' : ''}${lk(r.symbol)}</td><td>${f2(r.x.lv)}<small>${pc(r.x.c)}</small></td>
+      <td class="${r.since > 0 ? 'up' : r.since < 0 ? 'dn' : ''}">${pp1(r.since)}</td><td style="text-align:left;font-size:12px;min-width:220px">${esc(r.why)}</td><td class="hide-s" style="text-align:left;font-size:11.5px">${esc(r.on) || '<span class="mute">none</span>'}</td><td class="hide-s">${vPill(r.v, 1)}</td></tr>`).join('')}</tbody></table></div>
+    <p class="hint"><b>How it is judged</b>: each weekly ranking is logged (date-stamped, never edited) as "NEMOTRON 30" in the 🧾 Picks log and followed as a group from that day's close against NIFTY 500, MID 10 and MID 30. It earns a place in the signals only if it beats them over many months.
+    ${score.length ? '<br><b>So far</b> (avg vs NIFTY 500 per ranking, % of stocks beating it): ' + score.map(([l, a]) => `${l} ${pp1(a.ex)} over ${a.n} list${a.n > 1 ? 's' : ''}, ${a.beat.toFixed(0)}% beat`).join(' · ') : '<br>No results yet: the scorecard fills in as rankings age.'}</p></div>`;
+}
 // 📒 Breadth Ledger (Manas Arora's page, rebuilt from our NSE data): five-step label, net new highs, thrust, industries, lists
 const LED_COL = { 'Broad strength': 'var(--up)', 'Healthy': 'color-mix(in srgb, var(--up) 55%, var(--chip))', 'Mixed': 'color-mix(in srgb, var(--warn) 45%, var(--chip))', 'Soft': 'color-mix(in srgb, var(--dn) 50%, var(--chip))', 'Broad weakness': 'var(--dn)' };
 let LED = LS.get('led', { span: 125, ind: '', gain: 30, days: 90, within: 0, ind2: '' });
@@ -3429,7 +3453,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.45 · 18 Dec';
+const APPV = 'v12.46 · 18 Dec';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
