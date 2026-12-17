@@ -3209,7 +3209,11 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.35 · 17 Dec';
+const APPV = 'v12.36 · 17 Dec';
+// Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
+(() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
+  const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
+  setTimeout(() => toast(ok ? '📲 Back from Kite: check Orders in Kite, then tick the lines in 🔁 Rebalance.' : 'Kite basket was cancelled or failed: nothing was placed.'), 1500); })();
 function freshHtml() {
   const t = ist(), hm = ms => new Date(ms + 5.5 * 3600e3).toISOString().slice(11, 16);
   let pr;
@@ -4053,16 +4057,66 @@ function rbDates() {
   }
   return out.sort((a, b) => a.buy.localeCompare(b.buy));
 }
+// 17 Dec 2026 (Kite basket): weights AFTER the coming rebalance. A portfolio with a new list (pending) counts only its new list, equal
+// weight × its stock share (the rest goes to gold); held stocks off the list weigh 0 (= sell). Stocks the rules sold since the last
+// rebalance (weekly SuperTrend, results-day fall) also weigh 0, so exit days give an exact SELL too.
+function rbWeights(PF) {
+  const P_ = ports(), byId = id => { const i = P_.findIndex(p => p.id === id); return i < 0 ? null : { p: P_[i], x: PF[i] }; };
+  const A = byId('mid10'), Bh = byId('mid10b'), G = byId('growth10');
+  const bLive = Bh && (Bh.p.rows.length || (Bh.p.targets || []).length);
+  const parts = [[A, bLive ? 25 : 50, 'MID 10'], [bLive ? Bh : null, 25, 'MID 10'], [G, 50, 'GROWTH 10']].filter(z => z[0]);
+  const M = new Map(), get = s => { if (!M.has(s)) M.set(s, { sym: s, w: 0, tags: new Set(), act: [] }); return M.get(s); };
+  let gold = 0; const keyOf = {};
+  for (const [z, share, tag] of parts) {
+    const { p, x } = z, tg = p.targets || [], held = x.rows.filter(r => r.val);
+    for (const r of p.rows) if (r.key) keyOf[r.sym] = r.key;
+    if (p.pending && tg.length) {
+      const ex = p.pend_exposure ?? p.exposure ?? 1;
+      for (const s of tg) { const o = get(s); o.w += share * ex / tg.length; o.tags.add(tag); if (!held.some(r => r.sym === s)) o.act.push(`new in ${tag}`); }
+      for (const r of held) if (!tg.includes(r.sym)) { const o = get(r.sym); o.tags.add(tag); o.act.push(`off the ${tag} list`); }
+      gold += share * (1 - ex);
+    } else if (held.length && x.value) {
+      for (const r of held) { const o = get(r.sym); o.w += share * r.val / x.value; o.tags.add(tag); }
+      gold += share * (1 - (p.exposure ?? 1));
+    }
+    for (const s of p.stopped || []) if (!held.some(r => r.sym === s) && !tg.includes(s)) { const o = get(s); o.tags.add(tag); o.act.push(`rule exit (${tag})`); }
+  }
+  return { M, gold, keyOf };
+}
 function rbPlan(PF) {
   const cap = num(LS.get('realCap', '')) || 0, R = realRows(PF), mine = new Map(myHoldings(false).filter(h => h.qty > 0 && bucketOfSym(h.sym) === 'stocks').map(h => [h.sym, h]));
-  const L = [];
-  for (const r of R) {
-    const h = mine.get(r.sym), have = h ? h.qty : 0, want = cap && r.lv ? Math.floor(cap * r.tot / 100 / r.lv) : 0, d = want - have;
+  const { M, gold, keyOf } = rbWeights(PF), L = [];
+  for (const o of M.values()) {
+    const h = mine.get(o.sym), have = h ? h.qty : 0, { lv } = price(o.sym, (refOf[o.sym] || [])[1] || keyOf[o.sym] || (h || {}).key);
+    if (!have && o.w <= 0) continue;   // a rule exit you never bought
+    const want = cap && lv ? Math.floor(cap * o.w / 100 / lv) : 0, d = cap && lv ? want - have : 0;
     const inBand = have && want && Math.abs(d) / want <= 0.25;
-    L.push({ sym: r.sym, flag: r.flag, w: r.tot, lv: r.lv, have, want, d, side: inBand || !d ? 'ok' : d > 0 ? 'B' : 'S', act: r.act, why: inBand && d ? 'within the 25% band: leave it' : '' });
+    const flag = o.tags.size > 1 ? 'BOTH' : [...o.tags][0] || '';
+    L.push({ sym: o.sym, flag, w: o.w, lv, have, want, d, side: inBand || !d ? 'ok' : d > 0 ? 'B' : 'S', act: o.act, why: inBand && d ? 'within the 25% band: leave it' : '' });
   }
-  const own = [...mine.values()].filter(h => !R.some(r => r.sym === h.sym));
-  return { cap, L, own, R };
+  const own = [...mine.values()].filter(h => !M.has(h.sym));
+  return { cap, L, own, R, gold };
+}
+// ───── 📲 Kite basket (17 Dec 2026, PARESH): Zerodha's free "offsite order" basket (Kite Publisher). The app posts the unticked
+// orders to kite.zerodha.com/connect/basket; he logs in to Kite, checks each order and presses Place all. Orders are placed by him in
+// Kite, so no static IP and no paid API. Needs only the api_key of his own free Kite Connect "Personal" app (kept on this device).
+const kiteTick = v => v < 1000 ? 0.05 : v < 5000 ? 0.1 : v < 10000 ? 0.5 : v < 20000 ? 1 : 5;   // coarse enough for NSE's price-band ticks
+function kiteLimit(lv, side) {   // marketable limit: buys up to 0.5% above the live price, sells down to 0.5% below, on the tick grid
+  const t = kiteTick(lv), v = lv * (side === 'B' ? 1.005 : 0.995), q = side === 'B' ? Math.ceil(v / t) : Math.floor(v / t);
+  return +(q * t).toFixed(2);
+}
+function kiteOrders(xs) {
+  return xs.filter(x => x.lv && x.d).map(x => { const bse = /-BSE$/.test(x.sym);
+    return { variety: 'regular', exchange: bse ? 'BSE' : 'NSE', tradingsymbol: x.sym.replace(/-BSE$/, ''), transaction_type: x.side === 'S' ? 'SELL' : 'BUY',
+             order_type: 'LIMIT', product: 'CNC', validity: 'DAY', quantity: Math.abs(x.d), price: kiteLimit(x.lv, x.side), tag: 'rebal' }; });
+}
+function kiteSend(xs) {
+  const key = (LS.get('kiteKey', '') || '').trim(); if (!key) { toast('Add your Kite API key first (⚙︎ Kite basket setup below).'); return; }
+  const o = kiteOrders(xs).slice(0, 50); if (!o.length) { toast('No orders to send.'); return; }
+  const f = document.createElement('form'); f.method = 'POST'; f.action = 'https://kite.zerodha.com/connect/basket'; f.target = '_blank'; f.style.display = 'none';
+  for (const [n, v] of [['api_key', key], ['data', JSON.stringify(o)]]) { const i = document.createElement('input'); i.type = 'hidden'; i.name = n; i.value = v; f.appendChild(i); }
+  document.body.appendChild(f); f.submit(); f.remove();
+  toast(`Opened Kite with ${o.length} orders. Log in, check them, then Place all.`);
 }
 function renderRebal(PF) {
   const el = $('v-my'), P0 = rbPlan(PF), ticks = LS.get('rbTicks', {}), dates = rbDates(), t = ist(), pend = ports().filter(p => isFinal(p) && p.pending);
@@ -4083,10 +4137,22 @@ function renderRebal(PF) {
         <div><div class="k">Ticked off</div><div class="v">${done} / ${sells.length + buys.length}</div><div class="s mute">${sells.length} sells · ${buys.length} buys</div></div></div>
       ${pend.length ? `<p style="margin:10px 0 0"><span class="pill p-watch">NEW LIST</span> ${pend.map(p => `<b>${p.title}</b> (signal ${esc(p.signal_date || '')})`).join(', ')}: buy at the next close.</p>` : ''}
       ${!P0.cap ? '<p class="warn" style="margin:10px 0 0">Type your stock money above to see shares.</p>' : ''}</div>
-    <div class="card c7"><h3>Orders to place <span class="r"><button class="btn" id="rbcopy" style="padding:4px 9px;font-size:12px">Copy list</button> <button class="btn" id="rbclear" style="padding:4px 9px;font-size:12px">Clear ticks</button></span></h3>
+    <div class="card c7"><h3>Orders to place <span class="r"><button class="btn" id="rbkite" style="padding:4px 9px;font-size:12px;border-color:var(--acc);color:var(--acc)">📲 Send to Kite</button> <button class="btn" id="rbcopy" style="padding:4px 9px;font-size:12px">Copy list</button> <button class="btn" id="rbclear" style="padding:4px 9px;font-size:12px">Clear ticks</button></span></h3>
       ${sells.length ? `<div class="mute" style="font-size:12px;margin-top:2px">1 · Sell first (frees the cash)</div>${sells.map(line).join('')}` : ''}
       ${buys.length ? `<div class="mute" style="font-size:12px;margin-top:12px">${sells.length ? '2 · Then buy' : 'Buy'}</div>${buys.map(line).join('')}` : ''}
       ${!sells.length && !buys.length ? `<div class="empty" style="padding:30px">${P0.cap ? '✓ Nothing to do: your Zerodha list matches the rules.' : 'Add stock money above.'}</div>` : ''}
+      ${P0.cap && P0.gold > 0.5 ? `<p class="warn" style="margin:10px 0 0">Breadth gold rule: ${P0.gold.toFixed(0)}% of stock money (≈₹${f0(P0.cap * P0.gold / 100)}) goes to GOLDBEES. Buy it yourself (kept apart from your weekly gold), it is not in the Kite basket.</p>` : ''}
+      <div style="margin-top:12px;padding:10px;border:1px dashed var(--line);border-radius:10px">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b style="font-size:13px">📲 Kite basket</b>
+          <button class="btn" id="rbkS" style="padding:4px 9px;font-size:12px" ${sells.some(x => !ticks[tk(x)]) ? '' : 'disabled'}>Sells only</button>
+          <button class="btn" id="rbkB" style="padding:4px 9px;font-size:12px" ${buys.some(x => !ticks[tk(x)]) ? '' : 'disabled'}>Buys only</button>
+          <span class="mute" style="font-size:12px">unticked orders · LIMIT, CNC · buys ≤0.5% above live, sells ≥0.5% below</span></div>
+        <details style="margin-top:8px" ${LS.get('kiteKey', '') ? '' : 'open'}><summary style="cursor:pointer;font-size:12.5px">⚙︎ Kite basket setup (one time, free)</summary>
+          <ol style="font-size:12.5px;margin:6px 0;padding-left:18px;line-height:1.55"><li>Open <a href="https://developers.kite.trade" target="_blank" rel="noopener">developers.kite.trade</a>, sign up with your Zerodha login and create a <b>Personal</b> app (free).</li>
+            <li>Redirect URL: <code>${esc(location.origin + location.pathname)}</code></li>
+            <li>Copy the app's <b>API key</b> (not the secret) into the box below. It stays on this device only; never paste it in chat.</li></ol>
+          <input class="f" id="rbkkey" placeholder="Kite API key" value="${esc(LS.get('kiteKey', ''))}" autocomplete="off" style="max-width:260px">
+          <p class="hint" style="margin:6px 0 0">The app opens Kite with the orders filled in. You log in to Kite, check each order (you can edit or remove any) and press <b>Place all</b>. You place the orders yourself, so no static IP or paid API is needed. Sell first: if cash is short, send <b>Buys only</b> again after the sells fill. Then tick the lines here and tap Save ticked as trades.</p></details></div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px"><button class="btn pri" id="rbsave" ${done ? '' : 'disabled'}>Save ticked as trades</button><span class="mute" style="font-size:12px">adds them to Real (Zerodha) at the live price, with a diary note</span></div>
       <p class="hint">Place orders near the close (3:20–3:29 PM) on the buy day, like the paper portfolio. Holdings within 25% of their target are left alone, which saves costs. NSE holidays are not counted in the dates.</p></div>
     <div class="card c5"><h3>Holding, nothing to do <span class="r mute">${oks.length}</span></h3>
@@ -4099,6 +4165,10 @@ function renderRebal(PF) {
   if ($('rbuse')) $('rbuse').onclick = e => { e.preventDefault(); LS.set('realCap', String(Math.round(stockTarget))); render(); };
   el.querySelectorAll('[data-tick]').forEach(c => c.onchange = () => { const k = LS.get('rbTicks', {}); for (const x of Object.keys(k)) if (!x.startsWith(t.date.slice(0, 7))) delete k[x]; if (c.checked) k[c.dataset.tick] = Date.now(); else delete k[c.dataset.tick]; LS.set('rbTicks', k); render(); });
   $('rbclear').onclick = () => { LS.set('rbTicks', {}); render(); };
+  const open_ = xs => xs.filter(x => !ticks[tk(x)]);
+  $('rbkite').onclick = () => kiteSend([...open_(sells), ...open_(buys)]);
+  $('rbkS').onclick = () => kiteSend(open_(sells)); $('rbkB').onclick = () => kiteSend(open_(buys));
+  $('rbkkey').onchange = () => { LS.set('kiteKey', $('rbkkey').value.replace(/[^A-Za-z0-9]/g, '')); toast('Kite API key saved on this device.'); };
   $('rbcopy').onclick = () => { const txt = [...sells, ...buys].map(x => `${x.side === 'S' ? 'SELL' : 'BUY'} ${x.sym} ${Math.abs(x.d)} (≈₹${f0(Math.abs(x.d) * (x.lv || 0))})`).join('\n'); navigator.clipboard && navigator.clipboard.writeText(txt).then(() => toast('Copied ' + (sells.length + buys.length) + ' orders')); };
   $('rbsave').onclick = () => { const u = universe(), n5 = n5now(); let n = 0;
     for (const x of [...sells, ...buys].filter(x => ticks[tk(x)])) { if (!x.lv) continue; addTrade({ sym: x.sym, key: u.get(x.sym), side: x.side, qty: Math.abs(x.d), price: x.lv, date: t.date, n5 }); addDiary({ sym: x.sym, kind: x.side === 'S' ? 'sell' : 'buy', why: `Rule rebalance (${x.flag})`, src: 'system', conv: 3, price: x.lv }); n++; }
