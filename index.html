@@ -1393,6 +1393,138 @@ function renderMy(PF, bk = book, el = 'v-my') {
   $('timp').onchange = restoreAll;
 }
 
+// ───── 🧭 Decide (17 Dec 2026, PARESH: "analysing my real portfolio which is negative now. there should be a tab which gives me a decision";
+// "5% 10% this stock n that stock. its easy to say than done"). One clear action per holding of his OWN trades (My money → Real),
+// with exact shares, ₹ amount, a limit price and a 📲 Kite button. Only rules that showed an edge in his backtests decide:
+//   SELL   = weekly SuperTrend(10,3) is down (the tested MID 10 / GROWTH 10 exit, judged on Friday's close)
+//   SWITCH = momentum too weak for the system to own it (RS < 50 or below a falling 200-day average = the rank exit),
+//            or a red flag the system skips at entry (negative operating cash flow: won on GROWTH 10; promoter cut 1+ pt: won on MID 10)
+//            while RS < 70. Money goes to the system's own current picks he doesn't hold, strongest RS first.
+//   Tax hold (tested, PR 96): a SWITCH in profit on shares held 305–365 days waits for LTCG, unless the SuperTrend exit fires first.
+//   ADD    = every check strong (ST up, above a rising 200-day, RS 80+, no red flag) and the stock is below an average-size position.
+//   TRIM   = one stock over 20% of the portfolio, back to 12% (a risk limit, not a return rule).
+// Stocks that are in MID 10 / GROWTH 10 right now follow that book's own rule. Decision aid, not a guarantee.
+let DEC_LOAD = 0; const DEC_PEND = new Set();
+function myLots(sym) {   // FIFO lots left after sells (Indian tax uses first-in-first-out for demat shares)
+  const lots = [];
+  for (const t of TR('real').filter(x => x.sym === sym).sort((a, b) => (a.date || '').localeCompare(b.date || '') || a.id - b.id)) {
+    if (t.side === 'S') { let q = t.qty; while (q > 0 && lots.length) { const l = lots[0], x = Math.min(q, l.q); l.q -= x; q -= x; if (!l.q) lots.shift(); } }
+    else lots.push({ d: t.date || ist().date, q: t.qty, p: t.price });
+  }
+  return lots;
+}
+const ltDate = d => addDays(new Date(new Date(d + 'T00:00:00Z').setUTCFullYear(+d.slice(0, 4) + 1)).toISOString().slice(0, 10), 1);   // long-term from the day after 12 months
+function taxOn(lots, qty, px) {   // sells the oldest shares first: short-term 20%, long-term 12.5% (₹1.25 L yearly LTCG exemption not applied)
+  const today = ist().date; let q = qty, st = 0, lt = 0;
+  for (const l of lots) { if (q <= 0) break; const x = Math.min(q, l.q), g = (px - l.p) * x; if (ltDate(l.d) <= today) lt += g; else st += g; q -= x; }
+  return { st, lt, tax: 0.2 * Math.max(st, 0) + 0.125 * Math.max(lt, 0), loss: Math.min(st, 0) + Math.min(lt, 0) };
+}
+function decideRows(PF) {
+  const H = myHoldings(false, 'real').filter(h => h.qty > 0 && h.lv), total = H.reduce((s, h) => s + h.val, 0);
+  const row = (n, s) => (listRows(n) || []).find(r => r.symbol === s);
+  const rsOf = s => { const b = row('universe_board.csv', s), f = row('fund_app.csv', s); return num((b || {}).rs) ?? num((f || {}).rs); };
+  const FB = PF.filter(p => isFinal(ports().find(q => q.id === p.id) || {}));
+  const sysOf = s => { for (const p of FB) { const r = p.rows.find(x => x.sym === s && x.units); if (r) return { p, r }; } return null; };
+  const mine = new Set(H.map(h => h.sym));
+  const T = []; for (const p of FB) for (const r of p.rows) if (r.units && r.lv && !mine.has(r.sym) && (!r.st || r.st.k === 'hold') && !T.some(x => x.sym === r.sym)) T.push({ sym: r.sym, lv: r.lv, rs: rsOf(r.sym), book: p.title });
+  T.sort((a, b) => (b.rs ?? 0) - (a.rs ?? 0));
+  const sysRs = FB.flatMap(p => p.rows.map(r => rsOf(r.sym))).filter(v => v != null).sort((a, b) => a - b), sysMed = sysRs.length ? sysRs[sysRs.length >> 1] : null;
+  const avgW = H.length ? 100 / H.length : 10, t0 = ist(), fri = t0.day === 5 && t0.min >= 900;
+  let ti = 0; const target = () => T.length ? T[ti++ % T.length] : null;
+  const out = H.map(h => {
+    const k = keyOf(h.sym), cc = CC[k + '|daily'], t = cc && cc.c && cc.c.length ? techOf(cc.c, h.lv) : null;
+    const F = row('fund_app.csv', h.sym) || {}, B = row('universe_board.csv', h.sym) || {}, rs = rsOf(h.sym);
+    const stUp = t && t.st ? t.st[1] : null, stL = t && t.st ? t.st[0] : null;
+    const a200 = t ? t.a200 : null, above200 = t && a200 ? t.last > a200 : num(B.vs200) != null ? num(B.vs200) > 100 : null, rising = t ? t.a200up : null;
+    const flags = []; if (num(F.cfo) != null && num(F.cfo) < 0) flags.push(`operating cash flow negative (−₹${f0(-num(F.cfo))} Cr last year)`);
+    if (num(F.prom_chg) != null && num(F.prom_chg) <= -1) flags.push(`promoter holding cut ${Math.abs(num(F.prom_chg)).toFixed(1)} pts last quarter`);
+    const w = total ? 100 * h.val / total : 0, lots = myLots(h.sym), sys = sysOf(h.sym);
+    const o = { h, t, rs, stUp, stL, a200, above200, rising, flags, w, lots, act: 'HOLD', why: [], chg: [], orders: [], tax: null, sys };
+    const sell = (q, why) => { q = Math.min(h.qty, Math.max(1, Math.round(q))); o.orders.push({ sym: h.sym, side: 'S', d: q, lv: h.lv, amt: q * h.lv, tag: 'decide' }); o.tax = taxOn(lots, q, h.lv); return q; };
+    const sw = q => { const g = target(); if (!g) return; const n = Math.floor(q * h.lv / g.lv); if (n > 0) { o.to = g; o.orders.push({ sym: g.sym, side: 'B', d: n, lv: g.lv, amt: n * g.lv, tag: 'decide' }); } };
+    const exitLine = stL ? `SELL if a Friday close is below ₹${f2(stL)} (weekly SuperTrend, ${pc(100 * (stL / h.lv - 1)).replace(/<[^>]+>/g, '')} from here)` : 'add your Upstox token to see the exit line';
+    if (sys) {   // a rule stock: the book's own rule decides, nothing here overrides it
+      const st = sys.r.st || { k: 'hold', t: 'HOLD', why: '' };
+      o.act = st.k === 'sell' ? 'SELL' : 'HOLD'; o.why.push(`In ${sys.p.title} now: follow that book's rule (${st.t}${st.why ? ', ' + st.why : ''}).`);
+      if (sys.r.exit) o.chg.push(`SELL if a Friday close is below ₹${f2(sys.r.exit)} (the book's exit line)`); else o.chg.push('changes only at the book\'s next rebalance');
+      if (o.act === 'SELL') sell(h.qty);
+    } else if (stUp === false) {
+      o.act = 'SELL'; o.why.push(`Weekly SuperTrend(10,3) is DOWN (line ₹${f2(stL)}): the exit tested in MID 10 / GROWTH 10.${fri ? '' : ' The rule acts on Friday\'s close: if Friday still closes below the line, sell.'}`);
+      if (flags.length) o.why.push('Also: ' + flags.join('; ') + '.');
+      o.chg.push(`Back to HOLD only if a Friday close is above ₹${f2(stL)}`); sell(h.qty); sw(h.qty);
+    } else {
+      const weak = (rs != null && rs < 50) || (above200 === false && rising === false), flagWeak = flags.length && (rs == null || rs < 70);
+      if (weak || flagWeak) {
+        o.act = 'SWITCH';
+        if (weak) o.why.push(rs != null && rs < 50 ? `Momentum weak: RS ${rs.toFixed(0)} (system picks median ${sysMed ?? '–'}). The system would have rotated out of it.` : `Below a falling 200-day average (₹${f2(a200)}).`);
+        if (flagWeak) o.why.push(`Red flag the system skips: ${flags.join('; ')}, and RS ${rs == null ? 'n/a' : rs.toFixed(0)} is under 70.`);
+        o.chg.push(`Back to HOLD if RS rises above ${flagWeak ? 70 : 50}${a200 ? ` and price stays above ₹${f2(a200)} (200-day)` : ''}`); o.chg.push(exitLine);
+        const today = ist().date, wait = lots.filter(l => l.p < h.lv && ltDate(l.d) > today && ltDate(l.d) <= addDays(today, 60));
+        if (wait.length) {   // tested tax hold: wait for LTCG on a weak (rank-type) exit
+          const d = wait.map(l => ltDate(l.d)).sort().pop(); o.act = 'HOLD'; o.wait = d;
+          o.why.push(`⏳ Tax hold: ${f0(wait.reduce((a, l) => a + l.q, 0))} shares turn long-term on ${d}. Waiting cuts tax from 20% to 12.5% (tested: helps). Switch on/after ${d} if still weak.`);
+          o.tax = taxOn(lots, h.qty, h.lv);
+        } else { sell(h.qty); sw(h.qty); }
+      } else if (w > 20) {
+        o.act = 'TRIM'; const q = Math.ceil((h.val - 0.12 * total) / h.lv); o.why.push(`${w.toFixed(0)}% of your portfolio in one stock. Trim back to 12% (risk limit, not a return rule).`); sell(q); o.chg.push(exitLine);
+      } else if (stUp && above200 && rising !== false && rs != null && rs >= 80 && w < Math.min(avgW, 12) && stL && h.lv < stL * 1.25) {
+        const q = Math.floor((Math.min(avgW, 12) - w) / 100 * total / h.lv);
+        if (q > 0) { o.act = 'ADD'; o.why.push(`All strong: SuperTrend up, above a rising 200-day, RS ${rs.toFixed(0)}, no red flags, and only ${w.toFixed(1)}% of your money.`); o.orders.push({ sym: h.sym, side: 'B', d: q, lv: h.lv, amt: q * h.lv, tag: 'decide' }); o.chg.push(`Stop adding if a Friday close is below ₹${f2(stL)}`); }
+      }
+      if (o.act === 'HOLD' && !o.wait) {
+        o.why.push(stUp == null ? 'Chart not loaded yet (needs the Upstox token): judged on RS and the 200-day only.' : `Trend intact: weekly SuperTrend up${rs != null ? `, RS ${rs.toFixed(0)}` : ''}${above200 ? ', above the 200-day' : ''}.`);
+        if (flags.length) o.why.push('Watch: ' + flags.join('; ') + ' (no adding).');
+        o.chg.push(exitLine); if (rs != null) o.chg.push(`SWITCH if RS drops below 50 (now ${rs.toFixed(0)})`);
+      }
+    }
+    if (!o.tax) o.tax = taxOn(lots, h.qty, h.lv);
+    return o;
+  });
+  const ORD = { SELL: 0, SWITCH: 1, TRIM: 2, ADD: 3, HOLD: 4 };
+  out.sort((a, b) => ORD[a.act] - ORD[b.act] || b.h.val - a.h.val);
+  return { out, total, sysMed, T };
+}
+function renderDecide(PF) {
+  const el = $('v-my'), H = myHoldings(true, 'real');
+  for (const n of ['fund_app.csv', 'universe_board.csv']) if (!listRows(n) && !DEC_LOAD) { DEC_LOAD = 1; Promise.all(['fund_app.csv', 'universe_board.csv'].map(x => loadCsv(x))).finally(() => { DEC_LOAD = 2; if (view === 'my' && book === 'decide') render(); }); }
+  const need = H.map(h => keyOf(h.sym)).filter(k => k && !CC[k + '|daily'] && !DEC_PEND.has(k));
+  if (need.length && up()) { need.forEach(k => DEC_PEND.add(k)); Promise.all(need.map(k => candles(k, 'daily'))).finally(() => { need.forEach(k => DEC_PEND.delete(k)); if (view === 'my' && book === 'decide') render(); }); }
+  if (!H.length) { el.innerHTML = `${mySeg('decide')}<div class="card empty">Add your Zerodha trades in My money → Real (Zerodha) first. Each holding then gets a clear decision here.</div>`; bindSeg(el); return; }
+  const noPx = myHoldings(false, 'real').filter(h => h.qty > 0 && !h.lv).map(h => h.sym);
+  const { out, total, sysMed, T } = decideRows(PF), cost = out.reduce((s, o) => s + o.h.cost, 0);
+  const C = { SELL: ['p-sell', '#fff'], SWITCH: ['p-below', ''], TRIM: ['p-below', ''], ADD: ['p-hold', ''], HOLD: ['p-hold', ''] };
+  const cnt = a => out.filter(o => o.act === a).length, all = out.flatMap(o => o.orders), sells = all.filter(x => x.side === 'S'), buys = all.filter(x => x.side === 'B');
+  const sT = out.filter(o => o.orders.some(x => x.side === 'S')).map(o => taxOn(o.lots, o.orders.find(x => x.side === 'S').d, o.h.lv));
+  const tax = sT.reduce((a, x) => a + x.tax, 0), loss = sT.reduce((a, x) => a + x.loss, 0), myRs = out.map(o => o.rs).filter(v => v != null).sort((a, b) => a - b), myMed = myRs.length ? myRs[myRs.length >> 1] : null;
+  const ordLine = x => `<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:3px 0"><span><b class="${x.side === 'S' ? 'dn' : 'up'}">${x.side === 'S' ? 'SELL' : 'BUY'} ${f0(x.d)}</b> ${x.sym}</span><span class="mute">≈₹${f0(x.amt)} · limit ₹${f2(kiteLimit(x.lv, x.side))}</span></div>`;
+  const card = (o, i) => { const h = o.h, tx = o.tax, sOrd = o.orders.find(x => x.side === 'S');
+    return `<div class="card c6" data-s="${h.sym}" style="border-left:4px solid ${o.act === 'SELL' ? 'var(--dn)' : o.act === 'SWITCH' || o.act === 'TRIM' ? '#f79009' : 'var(--up)'}">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="pill ${C[o.act][0]}" style="font-size:13px;padding:4px 10px">${o.act}${o.wait ? ' ⏳' : ''}${o.to && o.act === 'SWITCH' ? ' → ' + o.to.sym : ''}</span><span class="symb" style="font-size:15px">${h.sym}</span>
+        <span class="r" style="margin-left:auto;text-align:right;font-size:12.5px">${f0(h.qty)} @ ${f2(h.avg)} · ${pc(h.pnlp)}<br><span class="mute">₹${f0(h.val)} · ${o.w.toFixed(1)}%</span></span></div>
+      <div style="font-size:13.5px;margin:8px 0 4px;line-height:1.45">${o.why.map(esc).join('<br>')}</div>
+      ${o.orders.length ? `<div style="background:var(--bg2,rgba(127,127,127,.08));border-radius:8px;padding:6px 10px;margin:6px 0">${o.orders.map(ordLine).join('')}
+        <button class="btn" data-dk="${i}" style="margin-top:6px;padding:5px 10px;font-size:12.5px;border-color:var(--acc);color:var(--acc)">📲 Send ${o.orders.length > 1 ? 'both orders' : 'this order'} to Kite</button></div>` : ''}
+      <div style="font-size:12.5px;margin-top:4px">🔁 <b>Changes if:</b> ${o.chg.map(esc).join(' · ')}</div>
+      <div class="mute" style="font-size:12px;margin-top:4px">🧾 ${sOrd ? `Selling ${f0(sOrd.d)}: ` : 'If sold today: '}${tx.loss < 0 && tx.st <= 0 && tx.lt <= 0 ? `books a loss of ₹${f0(-tx.loss)} (sets off other gains this year or carries forward 8 years; file ITR on time)` : `STCG ${rs(tx.st).replace(/<[^>]+>/g, '')} · LTCG ${rs(tx.lt).replace(/<[^>]+>/g, '')} → tax ≈ ₹${f0(tx.tax)}`}${o.lots.length ? ` · oldest buy ${o.lots[0].d}${ltDate(o.lots[o.lots.length - 1].d) > ist().date ? `, all long-term from ${ltDate(o.lots[o.lots.length - 1].d)}` : ''}` : ''}</div>
+      <div class="mute" style="font-size:12px;margin-top:2px">RS ${o.rs == null ? '–' : o.rs.toFixed(0)}${sysMed != null ? ` vs system picks ${sysMed}` : ''}${o.stL ? ` · ST line ₹${f2(o.stL)}` : ''}${o.a200 ? ` · 200-day ₹${f2(o.a200)}` : ''}${o.to ? ` · ${o.to.sym} is in ${esc(o.to.book)} (RS ${o.to.rs == null ? '–' : o.to.rs.toFixed(0)})` : ''}</div></div>`; };
+  el.innerHTML = `${mySeg('decide')}<div class="grid">
+    <div class="card c12"><h3>🧭 Decide: one action per holding <span class="r mute">${out.length} stocks · your own trades</span></h3>
+      <div class="kv"><div><div class="k">Value now</div><div class="v">₹${f0(total)}</div><div class="s">${rs(total - cost)} ${cost ? pc(100 * (total / cost - 1)) : ''}</div></div>
+        <div><div class="k">Actions</div><div class="v" style="font-size:15px">${['SELL', 'SWITCH', 'TRIM', 'ADD', 'HOLD'].filter(cnt).map(a => `${cnt(a)} ${a}`).join(' · ')}</div></div>
+        <div><div class="k">Momentum (RS, median)</div><div class="v">${myMed ?? '–'} <span class="mute" style="font-size:13px">vs ${sysMed ?? '–'}</span></div><div class="s mute">yours vs MID 10 / GROWTH 10 picks</div></div>
+        <div><div class="k">Tax if you do all</div><div class="v">₹${f0(tax)}</div><div class="s mute">${loss < 0 ? `loss booked ₹${f0(-loss)} (offsets gains)` : ''}</div></div></div>
+      ${all.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${sells.length ? `<button class="btn pri" id="dkS">📲 Send all ${sells.length} sells to Kite (≈₹${f0(sells.reduce((a, x) => a + x.amt, 0))})</button>` : ''}${buys.length ? `<button class="btn" id="dkB" style="border-color:var(--acc);color:var(--acc)">📲 Send all ${buys.length} buys (≈₹${f0(buys.reduce((a, x) => a + x.amt, 0))})</button>` : ''}</div>
+        <p class="hint" style="margin:6px 0 0">Do the sells first, the buys after the money shows in Kite. Kite opens with each order filled in (limit price within 0.5% of the live price); you check and press Place all. Best near the close (3:20–3:29 PM).${LS.get('kiteKey', '') ? '' : ' <b>Add your Kite API key once in ⚙︎ Settings.</b>'}</p>` : '<p class="hint" style="margin:8px 0 0">No orders needed today.</p>'}
+      ${up() ? '' : '<p class="warn" style="margin:8px 0 0">Add your Upstox token in ⚙︎: the weekly SuperTrend exit needs chart data.</p>'}</div>
+    ${out.map(card).join('')}
+    ${noPx.length ? `<div class="card c12"><p class="hint" style="margin:0">Not judged yet (no price on this device): <b>${noPx.map(esc).join(', ')}</b>. Open the stock once (search) so the app learns its price, then come back.</p></div>` : ''}
+    <div class="card c12"><p class="hint" style="margin:0"><b>How it decides</b> (only rules that won in your backtests): <b>SELL</b> = weekly SuperTrend(10,3) down, judged on Friday's close (the MID 10 / GROWTH 10 exit). <b>SWITCH</b> = momentum too weak for the system to own it (RS under 50, or below a falling 200-day average), or a red flag the system skips (negative operating cash flow, promoter cut 1+ pt) with RS under 70; the money goes to a stock MID 10 / GROWTH 10 holds now that you don't, strongest first${T.length ? '' : ' (none free right now)'}. <b>⏳ Tax hold</b> (tested): a SWITCH in profit with shares 10–12 months old waits for long-term tax, unless the SuperTrend exit fires. <b>ADD</b> = everything strong and the position smaller than average. <b>TRIM</b> = one stock above 20% of the portfolio (risk limit). Stocks that are in MID 10 / GROWTH 10 follow that book. Tax: 20% short-term, 12.5% long-term, ₹1.25 L yearly long-term exemption not counted, oldest shares sold first. <b>A decision aid from tested rules, not a guarantee.</b> Nothing is placed until you press Place all in Kite.</p></div>
+  </div>`;
+  bindSeg(el);
+  el.querySelectorAll('[data-dk]').forEach(b => b.onclick = e => { e.stopPropagation(); kiteSend(out[+b.dataset.dk].orders); });
+  const s = $('dkS'), bb = $('dkB'); if (s) s.onclick = () => kiteSend(sells); if (bb) bb.onclick = () => kiteSend(buys);
+}
+
 // ───── watchlist + price alerts ─────
 function toggleWatch(sym) { const w = LS.get('watch', []); LS.set('watch', w.includes(sym) ? w.filter(s => s !== sym) : [...w, sym]); const k = keyOf(sym); if (k) { subFull([k]); snapshotKeys([k]); } }
 const alertText = a => `${a.sym} ${a.kind === 'above' ? 'rises to ₹' + f2(a.v) : a.kind === 'below' ? 'falls to ₹' + f2(a.v) : a.kind === 'up' ? 'is up ' + a.v + '% today' : 'is down ' + a.v + '% today'}`;
@@ -3321,7 +3453,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.43 · 17 Dec';
+const APPV = 'v12.45 · 17 Dec';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
@@ -3581,7 +3713,7 @@ const bucketOfSym = s => GOLD_ETF.test(s) ? 'gold' : US_ETF.test(s) ? 'us' : 'st
 const W0 = () => Object.assign({ items: [], monthly: 110000, goldWeek: 4000 }, LS.get('wealth', {}));
 const saveW = w => LS.set('wealth', w);
 let moneySel = LS.get('moneySel', 'wealth');
-const mySeg = cur => `<div class="seg" style="margin-bottom:12px;flex-wrap:wrap">${[['real', 'Real (Zerodha)'], ['paper', 'My paper list'], ['wealth', '💰 Wealth'], ['funds', '📊 Funds'], ['rebal', '🔁 Rebalance'], ['diary', '📓 Diary' + (diaryDue().length ? ` <span class="badge" style="background:var(--dn);color:#fff;border-radius:8px;padding:0 5px;font-size:10px">${diaryDue().length}</span>` : '')]].map(([k, l]) => `<button data-book="${k}" class="${cur === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+const mySeg = cur => `<div class="seg" style="margin-bottom:12px;flex-wrap:wrap">${[['real', 'Real (Zerodha)'], ['decide', '🧭 Decide'], ['paper', 'My paper list'], ['wealth', '💰 Wealth'], ['funds', '📊 Funds'], ['rebal', '🔁 Rebalance'], ['diary', '📓 Diary' + (diaryDue().length ? ` <span class="badge" style="background:var(--dn);color:#fff;border-radius:8px;padding:0 5px;font-size:10px">${diaryDue().length}</span>` : '')]].map(([k, l]) => `<button data-book="${k}" class="${cur === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
 const bindSeg = el => el.querySelectorAll('[data-book]').forEach(b => b.onclick = () => { book = b.dataset.book; LS.set('book', book); render(); window.scrollTo(0, 0); });
 const addDays = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const dShort = d => d ? new Date(d + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit', timeZone: 'UTC' }) : '–';
@@ -4235,7 +4367,7 @@ function kiteLimit(lv, side) {   // marketable limit: buys up to 0.5% above the 
 function kiteOrders(xs) {
   return xs.filter(x => x.lv && x.d).map(x => { const bse = /-BSE$/.test(x.sym);
     return { variety: 'regular', exchange: bse ? 'BSE' : 'NSE', tradingsymbol: x.sym.replace(/-BSE$/, ''), transaction_type: x.side === 'S' ? 'SELL' : 'BUY',
-             order_type: 'LIMIT', product: 'CNC', validity: 'DAY', quantity: Math.abs(x.d), price: kiteLimit(x.lv, x.side), tag: 'rebal' }; });
+             order_type: 'LIMIT', product: 'CNC', validity: 'DAY', quantity: Math.abs(x.d), price: kiteLimit(x.lv, x.side), tag: x.tag || 'rebal' }; });
 }
 function kiteSend(xs) {
   const key = (LS.get('kiteKey', '') || '').trim(); if (!key) { toast('Add your Kite API key first: ⚙︎ Settings, or ⚙︎ Kite basket setup below the orders.'); return; }
@@ -4412,7 +4544,7 @@ function render() {
   if (view === 'today') { renderToday(M, PF); const g0 = $('v-today').querySelector('.grid'); if (g0) g0.insertAdjacentHTML('afterbegin', diaryTodayHtml()); }
   else if (view === 'heat') renderHeat();
   else if (view === 'more') renderMore(M);
-  else if (view === 'my') { if (!document.activeElement.closest('#v-my input:not([type=checkbox]), #v-my select, #v-my textarea')) { if (book === 'wealth') renderWealth(); else if (book === 'funds') renderFunds(); else if (book === 'rebal') renderRebal(PF); else if (book === 'diary') renderDiary(); else renderMy(PF, book === 'paper' ? 'paper' : 'real'); } }
+  else if (view === 'my') { if (!document.activeElement.closest('#v-my input:not([type=checkbox]), #v-my select, #v-my textarea')) { if (book === 'wealth') renderWealth(); else if (book === 'funds') renderFunds(); else if (book === 'rebal') renderRebal(PF); else if (book === 'decide') renderDecide(PF); else if (book === 'diary') renderDiary(); else renderMy(PF, book === 'paper' ? 'paper' : 'real'); } }
   else if (view === 'lists') { if (!document.activeElement.closest('#v-lists input, #v-lists select')) renderLists(); }
   else if (view === 'setups') { view = 'lists'; listSel = 'setups'; render(); }
   else if (view === 'risk') renderRisk();
