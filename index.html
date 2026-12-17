@@ -1359,7 +1359,7 @@ function renderMy(PF, bk = book, el = 'v-my') {
         <div><label>Quantity${pap ? ' (or ₹ amount →)' : ''}</label><input class="f" id="tqty" type="number" inputmode="numeric" min="1"></div>${pap ? '<div><label>₹ amount</label><input class="f" id="tamt" type="number" inputmode="numeric" placeholder="e.g. 50000"></div><div></div>' : ''}<div><label>Price ₹</label><input class="f" id="tprice" type="number" inputmode="decimal" step="any" placeholder="live price if empty"></div></div>
       ${pap ? '' : '<label>Why? (optional, saved to 📓 Diary)</label><input class="f" id="twhy" placeholder="e.g. MID 10 rebalance / results beat, breakout">'}
       <button class="btn pri" id="tadd">Add trade</button> <span class="mute" id="tmsg" style="font-size:12px"></span>
-      <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap"><button class="btn" id="texp">Back up to a file</button><label class="btn" style="color:var(--ink);font-size:13px">Restore from a file<input type="file" id="timp" accept=".json,application/json" hidden></label></div></div>
+      <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap"><button class="btn" id="texp">Back up to a file</button><label class="btn" style="color:var(--ink);font-size:13px">Restore from a file<input type="file" id="timp" accept=".json,application/json" hidden></label></div>${pap ? '' : `<div style="margin-top:12px">${zBtns()}</div>`}</div>
     <div class="card c7"><h3>Trades <span class="r mute">${TR(bk).length}</span></h3><div class="wrap" style="max-height:340px;overflow-y:auto"><table><thead><tr><th style="text-align:left" class="hide-s">Date</th><th style="text-align:left">Stock</th><th>Side</th><th>Qty</th><th>Price</th><th></th></tr></thead><tbody>
       ${TR(bk).slice().sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.id - a.id).map(t => `<tr><td style="text-align:left" class="hide-s">${t.date || ''}</td><td style="text-align:left"><b>${esc(t.sym)}</b><small class="show-s">${t.date || ''}</small></td><td class="${t.side === 'S' ? 'dn' : 'up'}">${t.side === 'S' ? 'SELL' : 'BUY'}</td><td>${f0(t.qty)}</td><td>${f2(t.price)}</td><td><button class="iconbtn" data-deltr="${t.id}" style="width:26px;height:26px;font-size:12px">✕</button></td></tr>`).join('') || '<tr><td colspan="6" class="mute">No trades yet.</td></tr>'}</tbody></table></div>
       ${pap ? `<div class="aform" style="margin-top:12px"><select id="rsSym" style="flex:1;min-width:0"><option value="">Reset one stock…</option>${[...new Set(TR(bk).map(t => t.sym))].sort().map(x => `<option value="${esc(x)}">${esc(x)} (${TR(bk).filter(t => t.sym === x).length} trades)</option>`).join('')}</select><button class="btn" id="rsOne">Remove</button></div>
@@ -1413,7 +1413,7 @@ function myLots(sym) {   // FIFO lots left after sells (Indian tax uses first-in
   const lots = [];
   for (const t of TR('real').filter(x => x.sym === sym).sort((a, b) => (a.date || '').localeCompare(b.date || '') || a.id - b.id)) {
     if (t.side === 'S') { let q = t.qty; while (q > 0 && lots.length) { const l = lots[0], x = Math.min(q, l.q); l.q -= x; q -= x; if (!l.q) lots.shift(); } }
-    else lots.push({ d: t.date || ist().date, q: t.qty, p: t.price });
+    else lots.push({ d: t.date || ist().date, dk: !!t.date, q: t.qty, p: t.price });
   }
   return lots;
 }
@@ -1493,7 +1493,7 @@ function renderDecide(PF) {
   for (const n of ['fund_app.csv', 'universe_board.csv']) if (!listRows(n) && !DEC_LOAD) { DEC_LOAD = 1; Promise.all(['fund_app.csv', 'universe_board.csv'].map(x => loadCsv(x))).finally(() => { DEC_LOAD = 2; if (view === 'my' && book === 'decide') render(); }); }
   const need = H.map(h => keyOf(h.sym)).filter(k => k && !CC[k + '|daily'] && !DEC_PEND.has(k));
   if (need.length && up()) { need.forEach(k => DEC_PEND.add(k)); Promise.all(need.map(k => candles(k, 'daily'))).finally(() => { need.forEach(k => DEC_PEND.delete(k)); if (view === 'my' && book === 'decide') render(); }); }
-  if (!H.length) { el.innerHTML = `${mySeg('decide')}<div class="card empty">Add your Zerodha trades in My money → Real (Zerodha) first. Each holding then gets a clear decision here.</div>`; bindSeg(el); return; }
+  if (!H.length) { el.innerHTML = `${mySeg('decide')}<div class="card empty">Import your stocks from Zerodha (or add trades in My money → Real). Each holding then gets a clear decision here.<div style="margin-top:12px;text-align:left">${zBtns()}</div></div>`; bindSeg(el); return; }
   const noPx = myHoldings(false, 'real').filter(h => h.qty > 0 && !h.lv).map(h => h.sym);
   const { out, total, sysMed, T } = decideRows(PF), cost = out.reduce((s, o) => s + o.h.cost, 0);
   const C = { SELL: ['p-sell', '#fff'], SWITCH: ['p-below', ''], TRIM: ['p-below', ''], ADD: ['p-hold', ''], HOLD: ['p-hold', ''] };
@@ -1510,7 +1510,7 @@ function renderDecide(PF) {
         <button class="btn" data-dk="${i}" style="margin-top:6px;padding:5px 10px;font-size:12.5px;border-color:var(--acc);color:var(--acc)">📲 Send ${o.orders.length > 1 ? 'both orders' : 'this order'} to Kite</button></div>` : ''}
       <div style="font-size:12.5px;margin-top:4px">🔁 <b>Changes if:</b> ${o.chg.map(esc).join(' · ')}</div>
       <div class="mute" style="font-size:12px;margin-top:4px">🧾 ${sOrd ? `Selling ${f0(sOrd.d)}: ` : 'If sold today: '}${tx.loss < 0 && tx.st <= 0 && tx.lt <= 0 ? `books a loss of ₹${f0(-tx.loss)} (sets off other gains this year or carries forward 8 years; file ITR on time)` : `STCG ${rs(tx.st).replace(/<[^>]+>/g, '')} · LTCG ${rs(tx.lt).replace(/<[^>]+>/g, '')} → tax ≈ ₹${f0(tx.tax)}`}${o.lots.length ? ` · oldest buy ${o.lots[0].d}${ltDate(o.lots[o.lots.length - 1].d) > ist().date ? `, all long-term from ${ltDate(o.lots[o.lots.length - 1].d)}` : ''}` : ''}</div>
-      <div class="mute" style="font-size:12px;margin-top:2px">RS ${o.rs == null ? '–' : o.rs.toFixed(0)}${sysMed != null ? ` vs system picks ${sysMed}` : ''}${o.stL ? ` · ST line ₹${f2(o.stL)}` : ''}${o.a200 ? ` · 200-day ₹${f2(o.a200)}` : ''}${o.to ? ` · ${o.to.sym} is in ${esc(o.to.book)} (RS ${o.to.rs == null ? '–' : o.to.rs.toFixed(0)})` : ''}</div></div>`; };
+      <div class="mute" style="font-size:12px;margin-top:2px">RS ${o.rs == null ? '–' : o.rs.toFixed(0)}${sysMed != null ? ` vs system picks ${sysMed}` : ''}${o.stL ? ` · ST line ₹${f2(o.stL)}` : ''}${o.a200 ? ` · 200-day ₹${f2(o.a200)}` : ''}${o.to ? ` · ${o.to.sym} is in ${esc(o.to.book)} (RS ${o.to.rs == null ? '–' : o.to.rs.toFixed(0)})` : ''}</div>${aiLine(h.sym)}</div>`; };
   el.innerHTML = `${mySeg('decide')}<div class="grid">
     <div class="card c12"><h3>🧭 Decide: one action per holding <span class="r mute">${out.length} stocks · your own trades</span></h3>
       <div class="kv"><div><div class="k">Value now</div><div class="v">₹${f0(total)}</div><div class="s">${rs(total - cost)} ${cost ? pc(100 * (total / cost - 1)) : ''}</div></div>
@@ -1519,6 +1519,9 @@ function renderDecide(PF) {
         <div><div class="k">Tax if you do all</div><div class="v">₹${f0(tax)}</div><div class="s mute">${loss < 0 ? `loss booked ₹${f0(-loss)} (offsets gains)` : ''}</div></div></div>
       ${all.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${sells.length ? `<button class="btn pri" id="dkS">📲 Send all ${sells.length} sells to Kite (≈₹${f0(sells.reduce((a, x) => a + x.amt, 0))})</button>` : ''}${buys.length ? `<button class="btn" id="dkB" style="border-color:var(--acc);color:var(--acc)">📲 Send all ${buys.length} buys (≈₹${f0(buys.reduce((a, x) => a + x.amt, 0))})</button>` : ''}</div>
         <p class="hint" style="margin:6px 0 0">Do the sells first, the buys after the money shows in Kite. Kite opens with each order filled in (limit price within 0.5% of the live price); you check and press Place all. Best near the close (3:20–3:29 PM).${LS.get('kiteKey', '') ? '' : ' <b>Add your Kite API key once in ⚙︎ Settings.</b>'}</p>` : '<p class="hint" style="margin:8px 0 0">No orders needed today.</p>'}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px"><button class="btn" id="dkAI">${AIRUN ? `🤖 AI ${AIRUN.i}/${AIRUN.n}: ${esc(AIRUN.now)}…` : '🤖 AI view on every holding'}</button><span class="mute" style="font-size:12px">${AIRUN && AIRUN.err ? esc(AIRUN.err) : 'Gemini (your free key), one stock at a time; a second opinion, it does not change the decision'}</span></div>
+      <div style="margin-top:10px">${zBtns()}</div>
+      ${out.some(o => o.lots.some(l => !l.dk)) ? '<p class="warn" style="margin:8px 0 0">Some buy dates are unknown (Kite holdings file): tax and the 12-month dates count them as bought today. Import the Console tradebook to fix.</p>' : ''}
       ${up() ? '' : '<p class="warn" style="margin:8px 0 0">Add your Upstox token in ⚙︎: the weekly SuperTrend exit needs chart data.</p>'}</div>
     ${out.map(card).join('')}
     ${noPx.length ? `<div class="card c12"><p class="hint" style="margin:0">Not judged yet (no price on this device): <b>${noPx.map(esc).join(', ')}</b>. Open the stock once (search) so the app learns its price, then come back.</p></div>` : ''}
@@ -1526,8 +1529,71 @@ function renderDecide(PF) {
   </div>`;
   bindSeg(el);
   el.querySelectorAll('[data-dk]').forEach(b => b.onclick = e => { e.stopPropagation(); kiteSend(out[+b.dataset.dk].orders); });
+  const ai = $('dkAI'); if (ai) ai.onclick = () => { if (!AIRUN) aiAll(out.map(o => o.h.sym)); };
   const s = $('dkS'), bb = $('dkB'); if (s) s.onclick = () => kiteSend(sells); if (bb) bb.onclick = () => kiteSend(buys);
 }
+
+// ───── 📥 Import from Zerodha (18 Dec 2026, PARESH: "can't i upload from zerodha to get my stocks list automatically") ─────
+// Two files work, both read on this device only:
+//  • Console → Reports → Tradebook → Equity, from your first buy to today → CSV: every buy and sell with its date (best: tax and 12-month dates are exact)
+//  • Kite → Portfolio → Holdings → ⤓ download (CSV): quantity and average cost only; buy dates stay as the app had them, else "unknown"
+// Either one REPLACES the app's real trades with Zerodha's. The old list is kept for one ↩︎ Undo.
+const zCol = (r, ...ns) => { for (const k of Object.keys(r)) { const kk = k.toLowerCase().replace(/[^a-z]/g, ''); if (ns.includes(kk)) return r[k]; } return ''; };
+const zSym = s => String(s || '').trim().toUpperCase().replace(/^(NSE|BSE):/, '').replace(/-(BE|BZ|SM|ST|EQ|BL|IL|E1|T)$/, '');
+const zNum = v => { const x = parseFloat(String(v || '').replace(/[₹,\s]/g, '')); return isFinite(x) ? x : null; };
+const zDate = v => { const s = String(v || '').trim(); let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return m[0];
+  m = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : ''; };
+async function zImport(file) {
+  let rows; try { const t = await file.text(); if (/^PK/.test(t)) { alert('That is an Excel file. In Zerodha choose the CSV download (Console tradebook: "CSV"; Kite holdings: the ⤓ download gives a CSV).'); return; } rows = csvParse(t); }
+  catch (e) { alert('Could not read the file: ' + e.message); return; }
+  if (!rows || !rows.length) { alert('The file has no rows.'); return; }
+  const isTB = rows.some(r => zCol(r, 'tradetype') && zCol(r, 'tradedate')), u = universe(), out = [], skip = [], old = TR('real');
+  if (isTB) {   // tradebook: one trade per order (several fills of one order are joined at their average price)
+    const G = new Map();
+    for (const r of rows) { const sym = zSym(zCol(r, 'symbol', 'tradingsymbol')), q = zNum(zCol(r, 'quantity', 'qty')), p = zNum(zCol(r, 'price')), d = zDate(zCol(r, 'tradedate', 'date')), side = /sell/i.test(zCol(r, 'tradetype')) ? 'S' : 'B';
+      if (!sym || !q || !p || !d) continue; const seg = zCol(r, 'segment'); if (seg && !/eq/i.test(seg)) continue;
+      const k = zCol(r, 'orderid') || `${sym}|${d}|${side}`, g = G.get(k) || { sym, d, side, q: 0, v: 0, ex: (zCol(r, 'exchange') || 'NSE').toUpperCase() }; g.q += q; g.v += q * p; G.set(k, g); }
+    for (const [zid, g] of G) out.push({ sym: g.sym, side: g.side, qty: g.q, price: +(g.v / g.q).toFixed(2), date: g.d, zid, src: 'zerodha' });
+  } else {      // holdings: one buy per stock at the average cost; keep the app's own trades where the quantity already matches
+    const have = new Map(myHoldings(true).map(h => [h.sym, h]));
+    for (const r of rows) { const sym = zSym(zCol(r, 'instrument', 'symbol', 'tradingsymbol')), q = zNum(zCol(r, 'qty', 'quantity', 'quantityavailable')), p = zNum(zCol(r, 'avgcost', 'averageprice', 'avgprice'));
+      if (!sym || !q || !p) continue; const h = have.get(sym);
+      if (h && Math.abs(h.qty - q) < 1e-6) { out.push(...old.filter(t => t.sym === sym)); continue; }
+      const first = old.filter(t => t.sym === sym && t.side !== 'S' && t.date).map(t => t.date).sort()[0] || '';
+      out.push({ sym, side: 'B', qty: q, price: p, date: first, nodate: first ? undefined : 1, src: 'zerodha' }); }
+  }
+  if (!out.length) { alert('No stock rows found. Use the Console Tradebook CSV (Equity) or the Kite Holdings CSV.'); return; }
+  for (const t of out) { if (t.key) continue; let k = u.get(t.sym) || u.get(t.sym + '-BSE'); if (!k) { toast('Looking up ' + t.sym + '…'); k = await masterKey(t.sym); } if (k) t.key = k; else skip.push(t.sym); }
+  const ok = out.filter(t => t.key), syms = new Set(ok.map(t => t.sym)), gone = [...new Set(old.map(t => t.sym))].filter(s => !syms.has(s));
+  const nOpen = (() => { const m = new Map(); for (const t of ok.slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''))) m.set(t.sym, (m.get(t.sym) || 0) + (t.side === 'S' ? -t.qty : t.qty)); return [...m.values()].filter(q => q > 0).length; })();
+  if (!confirm(`Zerodha ${isTB ? 'tradebook' : 'holdings'} file: ${ok.length} ${isTB ? 'trades' : 'lines'}, ${nOpen} stocks held.\n\nThis REPLACES the ${old.length} real trades in the app (you can undo once).${gone.length ? `\nNo longer in the list: ${gone.slice(0, 12).join(', ')}${gone.length > 12 ? '…' : ''}` : ''}${skip.length ? `\nNot found, left out: ${[...new Set(skip)].join(', ')}` : ''}${isTB ? '\n\nThe tradebook must start at your FIRST buy, or older holdings will be missing.' : '\n\nHoldings files have no buy dates: tax dates stay unknown until you import the Console tradebook.'}\n\nReplace?`)) return;
+  LS.set('mytradesBak', { at: Date.now(), n: old.length, trades: old });
+  LS.set('mytrades', ok.map(t => ({ id: t.id || uid(), ...t })));
+  for (const t of ok) subFull([t.key]); snapshotKeys(ok.map(t => t.key).filter((k, i, a) => a.indexOf(k) === i).slice(0, 400));
+  toast(`Imported from Zerodha: ${nOpen} stocks. ↩︎ Undo is on the Real page.`); render();
+}
+function zUndo() { const b = LS.get('mytradesBak', null); if (!b) return; if (!confirm(`Put back the ${b.n} trades you had before the Zerodha import?`)) return; LS.set('mytrades', b.trades); localStorage.removeItem('mytradesBak'); toast('Old trades are back.'); render(); }
+const zBtns = () => `<label class="btn" style="font-size:13px;border-color:var(--acc);color:var(--acc)">📥 Import from Zerodha (CSV)<input type="file" data-zimp="1" accept=".csv,text/csv" hidden></label>${LS.get('mytradesBak', null) ? ' <button class="btn" data-zundo="1" style="font-size:13px">↩︎ Undo import</button>' : ''}
+  <details style="margin-top:6px"><summary class="mute" style="cursor:pointer;font-size:12.5px">Which file?</summary><ol style="font-size:12.5px;margin:6px 0;padding-left:18px;line-height:1.55">
+  <li><b>Best:</b> console.zerodha.com → Reports → Tradebook → Segment <b>Equity</b>, dates from your <b>first ever buy</b> to today → Download <b>CSV</b>. Gives exact buy dates, so tax and the 12-month dates are right. (Console allows about a year per download: download each year and import the longest one, or join them into one file.)</li>
+  <li><b>Quick:</b> kite.zerodha.com → Portfolio → Holdings → ⤓ download (CSV). Quantity and average cost only; buy dates stay unknown.</li></ol>
+  <p class="hint" style="margin:0">The file is read on this device only. It replaces the real trades in the app; one undo is kept.</p></details>`;
+document.addEventListener('change', e => { const i = e.target.closest('input[data-zimp]'); if (i && i.files[0]) { zImport(i.files[0]); i.value = ''; } });
+document.addEventListener('click', e => { if (e.target.closest('[data-zundo]')) { e.preventDefault(); zUndo(); } });
+
+// ───── 🤖 AI on every holding (18 Dec 2026, PARESH: "any u or nemotron analysing stocks i hold"): runs the 🔍 Analyse (Gemini, Groq
+// as back-up) on each holding without today's answer, one at a time. A second opinion shown on each 🧭 Decide card; it never changes the decision.
+let AIRUN = null;
+async function aiAll(syms) {
+  if (!gem() && !grq()) { showSetup(true); window.scrollTo(0, 0); toast('Add your free Gemini key in ⚙︎ first.'); return; }
+  const day = ist().date, todo = syms.filter(s => !(GA[s] && GA[s].day === day && GA[s].a));
+  if (!todo.length) { toast('Every holding already has today\'s AI view.'); return; }
+  AIRUN = { n: todo.length, i: 0, now: '' }; render();
+  for (const s of todo) { AIRUN.i++; AIRUN.now = s; render(); await gemAsk(s, true); if (GBUSY[s] && /^⚠/.test(GBUSY[s])) { AIRUN.err = s + ': ' + GBUSY[s].slice(2, 140); if (/limit|quota|429/i.test(GBUSY[s])) break; } await new Promise(r => setTimeout(r, 4000)); }
+  AIRUN = null; render();
+}
+const aiLine = s => { const g = GA[s]; if (!g || !g.a) return ''; const a = g.a, G = grpOf(a);
+  return `<div style="font-size:12.5px;margin-top:4px">🤖 <b>AI view</b> <span class="mute">(${g.day === ist().date ? 'today' : g.day}, second opinion)</span>: <b>${esc(String(a.verdict || G))}</b>${num(a.score) != null ? ` · ${num(a.score)}/100` : ''} — ${esc(String(a.headline || a.summary || '').slice(0, 200))}</div>`; };
 
 // ───── watchlist + price alerts ─────
 function toggleWatch(sym) { const w = LS.get('watch', []); LS.set('watch', w.includes(sym) ? w.filter(s => s !== sym) : [...w, sym]); const k = keyOf(sym); if (k) { subFull([k]); snapshotKeys([k]); } }
@@ -3457,7 +3523,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.47 · 18 Dec';
+const APPV = 'v12.48 · 18 Dec';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
@@ -3644,7 +3710,8 @@ const ownSet = (() => { let at = 0, S = new Set(); return () => { if (Date.now()
 const IMPV = { 'BUY ZONE': ['buy zone', 'var(--up)'], 'BUY ON PIVOT': ['buy on pivot', 'var(--up)'], WATCH: ['watch', 'var(--acc)'], EARLY: ['early', 'var(--warn)'], AVOID: ['avoid', 'var(--dn)'] };
 function impV(s, r = impOf(s)) {
   if (!r) return null; const own = ownSet().has(s), v = r.verdict || 'WATCH';
-  if (own) return v === 'AVOID' ? { k: 'HOLD-X', t: 'hold, check exit', c: 'var(--dn)', why: 'you own it; the bounce is in a weak stock, so keep the exit rule in view (' + (r.verdict_why || '') + ')' }
+  if (own) return v === 'AVOID' ? (/filing/i.test(r.verdict_why || '') ? { k: 'HOLD-X', t: 'hold, check news', c: 'var(--warn)', why: 'you own it; a recent filing is a warning (' + String(r.verdict_why || '').replace(/^bounce in a weak stock: /, '') + '). Not a sell signal by itself: the exit is still the weekly SuperTrend line, see My money → 🧭 Decide' }
+    : { k: 'HOLD-X', t: 'hold, check exit', c: 'var(--dn)', why: 'you own it; the bounce is in a weak stock, so keep the exit rule in view (' + (r.verdict_why || '') + ')' })
                                 : { k: 'HOLD', t: 'hold', c: 'var(--up)', why: 'you own it and it is improving' + (v.startsWith('BUY') ? '; strong enough to add on a pivot' : '') };
   const m = IMPV[v] || IMPV.WATCH; return { k: v, t: m[0], c: m[1], why: r.verdict_why || '' };
 }
