@@ -1256,6 +1256,31 @@ function myHoldings(raw, b = 'real') {
 }
 function addTrade(t, b = 'real') { const a = TR(b); a.push({ id: Date.now(), ...t }); try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
   if (LS.set(BK(b), a) && TR(b).some(x => x.id === a[a.length - 1].id)) toast(`Saved: ${t.side === 'S' ? 'SELL' : 'BUY'} ${t.qty} ${t.sym} in ${b === 'paper' ? 'My paper list' : 'your real portfolio'} (${TR(b).length} trades on this ${inApp() ? 'home-screen app' : 'browser'})`); else alert('This device has no room left to save the trade. Use "Back up to a file", then clear some browser data.'); }
+// ───── 🎯 Fills check (17 Dec 2026, pro-practice gaps): your Zerodha prices vs the price the system's book used ─────
+// The backtests assume every trade fills at the close (plus 0.3% costs a side). Pros measure the real gap ("slippage").
+// Each real trade is matched to the same stock and side in MID 10 / MID 10 B / GROWTH 10 within 5 days.
+// Slippage > 0 = you paid more on a buy (or got less on a sell) than the system's price. Info only, nothing trades.
+function fillsCheck() {
+  const F = ports().filter(p => ['mid10', 'mid10b', 'growth10'].includes(p.id)).flatMap(p => (p.fills || []).map(f => ({ d: f[0], sym: f[1], side: f[2], px: f[3], book: p.title })));
+  if (!F.length) return '';
+  const out = [];
+  for (const t of TR('real')) {
+    if (!t.date || !(t.price > 0)) continue; const side = t.side === 'S' ? 'S' : 'B';
+    const m = F.filter(f => f.sym === t.sym && f.side === side && f.px > 0).map(f => ({ f, gap: Math.abs((new Date(f.d) - new Date(t.date)) / 864e5) })).filter(z => z.gap <= 5).sort((a, b) => a.gap - b.gap)[0];
+    if (!m) continue;
+    const slip = side === 'B' ? 100 * (t.price / m.f.px - 1) : 100 * (m.f.px / t.price - 1);
+    out.push({ ...t, side, sys: m.f.px, sd: m.f.d, book: m.f.book, slip, rs: (side === 'B' ? t.price - m.f.px : m.f.px - t.price) * t.qty });
+  }
+  if (!out.length) return `<div class="card c12"><h3>🎯 Fills check <span class="r mute">your price vs the system's</span></h3><div class="empty">No trade matched yet. Add your MID 10 / GROWTH 10 buys and sells below with the Zerodha price and date; each one is compared with the system's own price for that stock (within 5 days).</div></div>`;
+  out.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const avg = out.reduce((a, r) => a + r.slip, 0) / out.length, tot = out.reduce((a, r) => a + r.rs, 0), col = v => v > 0.5 ? 'var(--dn)' : v < -0.1 ? 'var(--up)' : 'inherit';
+  return `<div class="card c12"><h3>🎯 Fills check <span class="r mute">${out.length} trades matched</span></h3>
+    <div class="kv"><div><div class="k">Average gap vs system price</div><div class="v" style="color:${col(avg)}">${avg >= 0 ? '+' : ''}${avg.toFixed(2)}%</div><div class="s mute">+ = cost to you</div></div>
+      <div><div class="k">In rupees</div><div class="v">${rs(-tot)}</div></div><div><div class="k">Backtest assumes</div><div class="v">0.00%</div><div class="s mute">close price, + 0.3% costs a side</div></div></div>
+    <div class="wrap"><table><thead><tr><th style="text-align:left">Stock</th><th>Side</th><th class="hide-s">Your date</th><th>Your price</th><th>System</th><th>Gap</th><th class="hide-s">₹</th></tr></thead><tbody>
+    ${out.slice(0, 25).map(r => `<tr data-s="${r.sym}"><td style="text-align:left"><span class="symb">${r.sym}</span><small>${esc(r.book)} · ${r.sd}</small></td><td>${r.side === 'S' ? 'SELL' : 'BUY'}</td><td class="hide-s">${r.date}</td><td>${f2(r.price)}</td><td>${f2(r.sys)}</td><td style="color:${col(r.slip)}">${r.slip >= 0 ? '+' : ''}${r.slip.toFixed(2)}%</td><td class="hide-s">${rs(-r.rs)}</td></tr>`).join('')}</tbody></table></div>
+    <p class="hint">The tests assume you trade at the closing price. If your average gap stays above about +0.5% over 2–3 months, real returns will run below the tested ones by roughly that much per trade, so try placing orders as near the close as you can (3:20–3:29 PM) with a limit price. Info only.</p></div>`;
+}
 const n5now = () => { const k = (D.indices.find(i => i.name === 'NIFTY 500') || {}).key, p = P[k] || {}; return p.ltp || p.cp; };
 let mySel = LS.get('mysel', 'mid10');
 function renderMy(PF, bk = book, el = 'v-my') {
@@ -1296,6 +1321,7 @@ function renderMy(PF, bk = book, el = 'v-my') {
         return `<tr data-s="${h.sym}"><td style="text-align:left"><span class="symb">${h.sym}</span>${lk(h.sym)}<small>${stt ? `<span class="pill p-${stt.k}" style="font-size:9.5px;padding:1px 6px">${stt.t}</span>` : esc(sectorOf(h.sym))}</small></td><td>${f0(h.qty)}<small>@ ${f2(h.avg)}</small></td><td>${f2(h.lv)}<small>${pc(h.today)}</small></td>
         <td class="hide-s x">${pc(h.today)}<small>${rs(h.todayRs)}</small></td><td>${rs(h.pnl)}<small>${pc(h.pnlp)}</small></td><td class="hide-s">₹${f0(h.val)}<small>${val ? (100 * h.val / val).toFixed(1) + '%' : ''}</small></td><td class="hide-s mute x" style="font-size:12px">${(paperSyms.get(h.sym) || ['–']).join(', ')}</td></tr>`; }).join('')}</tbody></table></div>`
       : `<div class="empty">${pap ? 'Pick any stocks below to paper trade them. Leave the price empty to buy at the live price.' : 'Add your Zerodha buys below. They stay on this device only, never in the cloud.'}</div>`}</div>
+    ${pap ? '' : fillsCheck()}
     <div class="card c5"><h3>${pap ? 'Paper buy or sell' : 'Add a trade'}</h3>
       <label>Stock symbol</label><input class="f" id="tsym" list="symlist" autocomplete="off" autocapitalize="characters" placeholder="e.g. SBC"><datalist id="symlist">${[...u.keys()].sort().map(s => `<option value="${s}">`).join('')}</datalist>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label>Buy or sell</label><select class="f" id="tside"><option value="B">Buy</option><option value="S">Sell</option></select></div><div><label>Date</label><input class="f" id="tdate" type="date" value="${ist().date}"></div>
@@ -3169,7 +3195,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.34 · 15 Dec';
+const APPV = 'v12.35 · 17 Dec';
 function freshHtml() {
   const t = ist(), hm = ms => new Date(ms + 5.5 * 3600e3).toISOString().slice(11, 16);
   let pr;
