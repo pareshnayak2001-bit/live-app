@@ -690,6 +690,7 @@ function setupHtml(open) {
     <label>GitHub read-only token (paper portfolios and levels)</label><input class="f" id="tGh" type="password" autocomplete="off" placeholder="github_pat_…" value="${esc(gh())}">
     <label>Google Gemini API key (free, for 🔍 Analyse; goes only to Google) · <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">get one ↗</a></label><input class="f" id="tGem" type="password" autocomplete="off" placeholder="AIza…" value="${esc(gem())}">
     <label>Groq API key (free, optional backup for 🔍 Analyse when Gemini's daily limit is used up; goes only to Groq) · <a href="https://console.groq.com/keys" target="_blank" rel="noopener">get one ↗</a></label><input class="f" id="tGroq" type="password" autocomplete="off" placeholder="gsk_…" value="${esc(grq())}">
+    <label>Kite API key (free Personal app, for 📲 Send to Kite on My money → 🔁 Rebalance; goes only to Zerodha) · <a href="https://developers.kite.trade" target="_blank" rel="noopener">get one ↗</a></label><input class="f" id="tKite" autocomplete="off" placeholder="the app's API key, not the secret" value="${esc(LS.get('kiteKey', ''))}">
     <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="tMinis" ${LS.get('minis', true) ? 'checked' : ''}> Tiny profit bars + P/E line beside every stock in the lists</label>
     <label style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" id="tQchip" ${LS.get('qchip', true) ? 'checked' : ''}> 🏅 Business quality score (0–100) beside every stock</label>
     <h3 style="margin-top:16px">☁︎ Sync across your devices (free, private)</h3>
@@ -706,7 +707,7 @@ function showSetup(on) {
   if ($('syncgo')) $('syncgo').onclick = async () => { $('syncgo').textContent = '☁︎ Syncing…'; const ch = await syncNow('button'); toast(SYNC.err ? 'Sync failed: ' + SYNC.err : ch ? 'Synced: brought in changes from your other devices.' : 'Synced: already the same everywhere.'); showSetup(true); };
   $('save').onclick = async () => { const sr0 = syncRepo() + syncTok(); LS.set('tSyncRepo', $('tSyncRepo').value.trim()); LS.set('tSync', $('tSync').value.trim()); LS.set('syncDev', $('tSyncDev').value.trim());
     if (syncRepo() + syncTok() !== sr0) { SYNC.err = ''; if (syncOn()) { toast('☁︎ Syncing your data…'); await syncNow('setup'); toast(SYNC.err ? 'Sync failed: ' + SYNC.err : '☁︎ Sync is on. Your data from this device and the repo is merged.'); } }
-    LS.set('tUp', $('tUp').value.trim()); LS.set('tGh', $('tGh').value.trim()); LS.set('tGem', $('tGem').value.trim()); LS.set('tGroq', $('tGroq').value.trim()); LS.set('minis', !!($('tMinis') || {}).checked); LS.set('qchip', !!($('tQchip') || {}).checked); GMOD = null; showSetup(false); errMsg = ''; disconnect(); await loadData(true); await loadSectors(true); await snapshot(); connect(); render(); };
+    LS.set('tUp', $('tUp').value.trim()); LS.set('tGh', $('tGh').value.trim()); LS.set('tGem', $('tGem').value.trim()); LS.set('tGroq', $('tGroq').value.trim()); if ($('tKite')) LS.set('kiteKey', $('tKite').value.replace(/[^A-Za-z0-9]/g, '')); LS.set('minis', !!($('tMinis') || {}).checked); LS.set('qchip', !!($('tQchip') || {}).checked); GMOD = null; showSetup(false); errMsg = ''; disconnect(); await loadData(true); await loadSectors(true); await snapshot(); connect(); render(); };
   $('notif').onclick = () => { if ('Notification' in window) Notification.requestPermission(); else alert('No notifications here. On iPhone, add the app to the Home Screen first.'); };
   $('closeSet').onclick = () => showSetup(false);
 }
@@ -3209,7 +3210,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.36 · 17 Dec';
+const APPV = 'v12.37 · 17 Dec';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
@@ -4111,7 +4112,7 @@ function kiteOrders(xs) {
              order_type: 'LIMIT', product: 'CNC', validity: 'DAY', quantity: Math.abs(x.d), price: kiteLimit(x.lv, x.side), tag: 'rebal' }; });
 }
 function kiteSend(xs) {
-  const key = (LS.get('kiteKey', '') || '').trim(); if (!key) { toast('Add your Kite API key first (⚙︎ Kite basket setup below).'); return; }
+  const key = (LS.get('kiteKey', '') || '').trim(); if (!key) { toast('Add your Kite API key first: ⚙︎ Settings, or ⚙︎ Kite basket setup below the orders.'); return; }
   const o = kiteOrders(xs).slice(0, 50); if (!o.length) { toast('No orders to send.'); return; }
   const f = document.createElement('form'); f.method = 'POST'; f.action = 'https://kite.zerodha.com/connect/basket'; f.target = '_blank'; f.style.display = 'none';
   for (const [n, v] of [['api_key', key], ['data', JSON.stringify(o)]]) { const i = document.createElement('input'); i.type = 'hidden'; i.name = n; i.value = v; f.appendChild(i); }
