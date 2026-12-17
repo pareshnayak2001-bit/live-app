@@ -217,11 +217,11 @@ const $ = id => document.getElementById(id);
 const LS = { get: (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
              set: (k, v) => { const j = JSON.stringify(v); try { localStorage.setItem(k, j); return true; } catch (e) {}
                // storage full: drop the caches that reload from GitHub (never your trades, watchlist or tokens) and try once more
-               for (const c of ['lists', 'master', 'lastP', 'themes', 'smart', 'crisk', 'adl', 'gana', 'gmods']) if (c !== k) try { localStorage.removeItem(c); } catch (e) {}
+               for (const c of ['lists', 'master', 'lastP', 'themes', 'smart', 'crisk', 'adl', 'gana', 'gmods', 'jx', 'idxm']) if (c !== k) try { localStorage.removeItem(c); } catch (e) {}
                try { localStorage.setItem(k, j); return true; } catch (e) { return false; } } };
 // your own data (trades, paper list, watchlist, alerts, wealth, diary) is ALSO copied into IndexedDB, a second store on the
 // same device that browsers clear far less often; if localStorage ever loses it, it comes back from there on the next open.
-const MINE = ['mytrades', 'mypaper', 'paperUndo', 'watch', 'palerts', 'keyx', 'wealth', 'wealthHist', 'diary', 'realCap', 'scoreb'];
+const MINE = ['mytrades', 'mypaper', 'paperUndo', 'watch', 'palerts', 'keyx', 'wealth', 'wealthHist', 'diary', 'realCap', 'scoreb', 'rbTicks'];
 const IDB = { db: null, open() { return this.db || (this.db = new Promise(res => { try { const r = indexedDB.open('liveapp', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch (e) { res(null); } })); },
   async put(k, v) { const d = await this.open(); if (!d) return; try { d.transaction('kv', 'readwrite').objectStore('kv').put(v, k); } catch (e) {} },
   async get(k) { const d = await this.open(); if (!d) return undefined; return new Promise(res => { try { const q = d.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(undefined); } catch (e) { res(undefined); } }); } };
@@ -307,7 +307,7 @@ async function syncPut(doc, sha) {
 function syncNow(why) {
   if (!syncOn()) return Promise.resolve(false);
   if (SYNC.busy) { SYNC.again = true; return SYNC.busy; }
-  SYNC.busy = (async () => { let changed = false;
+  SYNC.busy = (async () => { let changed = false; SYNC.ok = 0;
     try {
       for (let tries = 0; tries < 4; tries++) {
         const { sha, doc } = await syncGet(), remote = (doc && doc.data) || {}, base = LS.get('syncBase', {}), kept = [], gone = [], merged = {};
@@ -321,8 +321,9 @@ function syncNow(why) {
         finally { SYNC.applying = false; }
         const same = Object.keys(SYNC_KEYS).every(k => sjs(merged[k]) === sjs(remote[k]));
         if (!same && !(await syncPut({ v: 1, at: new Date().toISOString(), by: syncDev(), data: merged }, sha))) continue;
-        LS.set('syncBase', merged); SYNC.at = Date.now(); LS.set('syncAt', SYNC.at); SYNC.err = ''; break;
+        LS.set('syncBase', merged); SYNC.at = Date.now(); LS.set('syncAt', SYNC.at); SYNC.err = ''; SYNC.ok = 1; break;
       }
+      if (!SYNC.ok) { SYNC.err = 'another device kept saving at the same time; trying again in 30 s'; SYNC.again = false; setTimeout(() => syncNow('retry'), 30e3); }
     } catch (e) { SYNC.err = String(e.message || e); if (navigator.onLine === false) SYNC.err = 'offline'; }
     SYNC.busy = null;
     if (changed && typeof render === 'function') { const a = document.activeElement; if (!(a && /INPUT|TEXTAREA|SELECT/.test(a.tagName))) render(); else SYNC.later = true; }
@@ -337,7 +338,7 @@ const syncBadge = () => !syncOn() ? '' : SYNC.err ? `<span class="r" id="syncb" 
   : SYNC.busy ? '<span id="syncb"><i></i>☁︎ Syncing…</span>' : `<span class="g" id="syncb"><i></i>☁︎ Synced ${SYNC.at ? new Date(SYNC.at + 5.5 * 3600e3).toISOString().slice(11, 16) : '–'}</span>`;
 let D = LS.get('appdata', null), SECT = LS.get('sectors', null);
 const P = {};
-let ws = null, wsState = 'idle', lastTick = null, segStatus = '', errMsg = '', reconnectDelay = 3000;
+let ws = null, wsState = 'idle', lastTick = null, segStatus = '', errMsg = '', reconnectDelay = 3000, upBad = '';
 let view = LS.get('view3', 'today'), sortBy = LS.get('sort3', { mid10: { k: 'status', asc: true }, main: { k: 'pnlp', asc: false } });
 let heatFilter = 'all', heatMetric = 'today', idxChartKey = null, drawerSym = null;
 const TABS = [['today', 'Today', '◉'], ['heat', 'Heatmap', '▦'], ['paper', 'Paper', '◆'], ['lists', 'Lists', '⭐'], ['risk', 'Risk', '🚨'], ['my', 'My money', '₹'], ['more', 'More', '☰']], MTABS = ['today', 'paper', 'lists', 'my', 'more'];
@@ -348,10 +349,12 @@ const applyDetail = () => { document.body.classList.toggle('full', !!LS.get('ful
 // ───── time (IST) ─────
 function ist() { const d = new Date(Date.now() + 5.5 * 3600e3); return { day: d.getUTCDay(), min: d.getUTCHours() * 60 + d.getUTCMinutes(),
   date: d.toISOString().slice(0, 10), txt: d.toISOString().slice(11, 19), y: d.getUTCFullYear(), m: d.getUTCMonth() }; }
-const inWindow = () => { const t = ist(); return t.day >= 1 && t.day <= 5 && t.min >= 540 && t.min <= 940; };
-const inMarket = () => { const t = ist(); return t.day >= 1 && t.day <= 5 && t.min >= 556 && t.min <= 930; };
-function nextRebalance() {        // first weekday of next month (NSE holidays not counted)
-  const t = ist(); const d = new Date(Date.UTC(t.y, t.m + 1, 1)); while ([0, 6].includes(d.getUTCDay())) d.setUTCDate(d.getUTCDate() + 1);
+// NSE weekday holidays (17 Dec 2026, audit). Only dates NSE has fixed: add the 2027 list when NSE publishes it (its circular comes in late Dec).
+const HOLI = new Set(['2026-12-25', '2027-01-26']), isHoli = d => HOLI.has(d);
+const inWindow = () => { const t = ist(); return t.day >= 1 && t.day <= 5 && !isHoli(t.date) && t.min >= 540 && t.min <= 940; };
+const inMarket = () => { const t = ist(); return t.day >= 1 && t.day <= 5 && !isHoli(t.date) && t.min >= 556 && t.min <= 930; };
+function nextRebalance() {        // first weekday of next month (known NSE holidays skipped)
+  const t = ist(); const d = new Date(Date.UTC(t.y, t.m + 1, 1)); while ([0, 6].includes(d.getUTCDay()) || isHoli(d.toISOString().slice(0, 10))) d.setUTCDate(d.getUTCDate() + 1);
   return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 }
 
@@ -422,8 +425,8 @@ async function snapshot() {
     try {
       const r = await fetch('https://api.upstox.com/v3/market-quote/ltp?instrument_key=' + encodeURIComponent(all.slice(i, i + 450).join(',')),
         { headers: { Authorization: 'Bearer ' + up(), Accept: 'application/json' } });
-      const j = await r.json();
-      if (!r.ok) { errMsg = 'Upstox said ' + r.status + (r.status === 401 ? ' (token wrong or expired: make a new Analytics Token)' : ''); return; }
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { errMsg = 'Upstox said ' + r.status + (r.status === 401 ? ' (token wrong or expired: make a new Analytics Token)' : ''); if (r.status === 401) return; continue; }   // one busy batch no longer drops the rest
       for (const v of Object.values(j.data || {})) {
         const key = v.instrument_token; if (!key) continue; const p = P[key] || (P[key] = {});
         if (v.last_price != null) p.ltp = v.last_price; if (v.cp != null) p.cp = v.cp;   // 8 Dec 2026: always take the fresh previous close (it used to stick from the first load, so an app left open over a weekend compared today with Friday)
@@ -436,11 +439,12 @@ let snapAt = 0, tickAt = 0;
 
 // ───── websocket ─────
 async function connect() {
-  if (ws || !inWindow() || !up() || !D || document.visibilityState !== 'visible') return;
+  if (ws || !inWindow() || !up() || !D || document.visibilityState !== 'visible' || upBad === up()) return;   // a refused token is not retried until it changes
   wsState = 'connecting'; dirty();
   try {
     const r = await fetch('https://api.upstox.com/v3/feed/market-data-feed/authorize', { headers: { Authorization: 'Bearer ' + up(), Accept: 'application/json' } });
     const j = await r.json().catch(() => ({}));
+    if (r.status === 401) upBad = up();
     if (!r.ok) throw new Error('Upstox said ' + r.status + (r.status === 401 ? ' (token wrong or expired: make a new Analytics Token)' : ''));
     const url = (j.data || {}).authorized_redirect_uri || (j.data || {}).authorizedRedirectUri;
     if (!url) throw new Error('no feed address from Upstox');
@@ -457,7 +461,7 @@ async function connect() {
     ws.onclose = () => { ws = null; wsState = 'idle'; dirty(); if (inWindow() && document.visibilityState === 'visible') { setTimeout(connect, reconnectDelay); reconnectDelay = Math.min(reconnectDelay * 2, 60000); } };
   } catch (e) {
     ws = null; wsState = 'idle'; errMsg = String(e.message || e); dirty();
-    setTimeout(connect, reconnectDelay); reconnectDelay = Math.min(reconnectDelay * 2, 60000);
+    if (upBad !== up()) { setTimeout(connect, reconnectDelay); reconnectDelay = Math.min(reconnectDelay * 2, 60000); }
   }
 }
 function disconnect() { if (ws) { const w = ws; ws = null; w.onclose = null; w.close(); } wsState = 'idle'; }
@@ -466,7 +470,8 @@ function disconnect() { if (ws) { const w = ws; ws = null; w.onclose = null; w.c
 const chg = (l, c) => l && c ? 100 * (l / c - 1) : null;
 let refOf = {};
 // Previous close: once tonight's evening run is in, NSE's own previous close (ref[8]) is exact; otherwise Upstox cp, else last evening's close
-function price(sym, key) { const p = P[key] || {}, r = refOf[sym]; const c = (r && r[8] && D && D.date === ist().date) ? r[8] : p.cp || (r ? r[2] : null); return { ltp: p.ltp, cp: c, lv: p.ltp || c, h: p.h, l: p.l }; }
+function price(sym, key) { const p = P[key] || {}, r = refOf[sym], eve = !!(r && r[8] && D && D.date === ist().date); const c = eve ? r[8] : p.cp || (r ? r[2] : null);
+  return { ltp: p.ltp, cp: c, lv: p.ltp || (eve ? r[2] : c), h: p.h, l: p.l }; }   // no live price after the evening run: today's close, not yesterday's
 // 6 Dec 2026: GROWTH 10/20 (real money) use the same weekly SuperTrend exit as MID 10
 const stx = id => /^(mid10|growth)/.test(id);
 const PEND = {};   // pending buy list per portfolio, read from state/holdings_<id>.json before the first fill
@@ -507,7 +512,7 @@ function pendHtml(p) {
     <p class="hint">${p.rows.length ? 'New list at the next close: buy the new names, sell holdings not on it.' : 'Not bought yet: these ' + q.t.length + ' are bought in equal amounts at the next trading day\'s close. Holdings and P&amp;L show here after that.'}</p></div>`;
 }
 function status(pid, row, x) {
-  const t = ist(), fri = t.day === 5 && t.min >= 885;
+  const t = ist(), fri = t.day === 5 && t.min >= 885 && !isHoli(t.date);
   if (pid === 'nitin9') {     // daily stop: the evening run sells if the low touched it
     if (!row.exit || !x.lv) return { k: 'hold', t: 'HOLD', why: '' };
     const g = 100 * (x.lv / row.exit - 1);
@@ -518,6 +523,7 @@ function status(pid, row, x) {
   if (!stx(pid) || !row.exit || !x.lv) return { k: 'hold', t: 'HOLD', why: stx(pid) ? '' : 'until the ' + nextRebalance() + ' review' };
   const g = 100 * (x.lv / row.exit - 1);
   if (g <= 0) return fri && inMarket() ? { k: 'sell', t: 'SELL at close', why: 'Friday, below the weekly SuperTrend line' }
+       : fri && t.min > 930 ? { k: 'sell', t: 'SELL', why: 'closed below the weekly SuperTrend line on Friday; the evening run books the exit' }
                                        : { k: 'below', t: 'WATCH · below', why: 'below the line; the rule decides at Friday close' };
   if (g <= NEAR_EXIT) return { k: 'watch', t: 'WATCH', why: 'within 2% of the exit line' };
   return { k: 'hold', t: 'HOLD', why: '' };
@@ -528,7 +534,7 @@ function portfolio(p) {
   const rows = p.rows.map(r => {
     let x = price(r.sym, r.key); if (!x.lv && r.last) x = { ...x, lv: r.last, cp: x.cp || r.last };   // NITIN 9 rows carry the evening close
     const val = x.lv ? r.units * x.lv : null;
-    if (val) value += val; if (x.cp) prev += r.units * x.cp;
+    if (val) { value += val; prev += x.cp ? r.units * x.cp : val; }   // no previous close: count it as unchanged today, not as all gain
     const st = status(p.id, r, x);
     return { ...r, ...x, val, today: chg(x.ltp, x.cp), todayRs: x.ltp && x.cp ? r.units * (x.ltp - x.cp) : null,
              pnl: r.entry && x.lv ? r.units * (x.lv - r.entry) : null, pnlp: r.entry && x.lv ? 100 * (x.lv / r.entry - 1) : null,
@@ -587,6 +593,7 @@ const cls = x => x > 0 ? 'up' : x < 0 ? 'dn' : '';
 const pc = x => x == null || isNaN(x) ? '<span class="mute">–</span>' : `<span class="${cls(x)}">${x > 0 ? '+' : ''}${x.toFixed(2)}%</span>`;
 const rs = x => x == null || isNaN(x) ? '–' : `<span class="${cls(x)}">${x > 0 ? '+' : x < 0 ? '−' : ''}₹${f0(Math.abs(x))}</span>`;
 const fp = x => x == null ? '–' : x.toFixed(1) + '%';
+const safeUrl = u => /^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '#';   // only web links (never javascript:)
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const tvUrl = s => { const b = typeof boardOf === 'function' ? boardOf(s) : null; return b && b.exch === 'BSE' ? `https://www.tradingview.com/chart/?symbol=BSE:${encodeURIComponent(s.replace(/-BSE$/, ''))}` : `https://www.tradingview.com/chart/?symbol=NSE:${encodeURIComponent(s)}`; };
 const brColor = v => v == null ? 'var(--mute)' : v >= 40 ? 'var(--up)' : v >= 25 ? 'var(--warn)' : 'var(--dn)';
@@ -630,7 +637,7 @@ document.addEventListener('pointermove', e => {
     ln.setAttribute('x1', c.X(i)); ln.setAttribute('x2', c.X(i)); ln.setAttribute('opacity', .6); tip.style.display = 'block'; tip.style.left = (c.X(i) / c.W * r.width) + 'px'; tip.style.top = (c.Y(k[2]) / c.H * r.height) + 'px';
     tip.style.whiteSpace = r.width < 420 ? 'normal' : 'nowrap'; tip.style.width = r.width < 420 ? '200px' : ''; tip.textContent = `${c.xf(tms(k[0]))}  O ${c.yf(k[1])}  H ${c.yf(k[2])}  L ${c.yf(k[3])}  C ${c.yf(k[4])}  ${k[4] >= k[1] ? '▲' : '▼'}${(100 * (k[4] / (i ? c.cs[i - 1][4] : k[1]) - 1)).toFixed(2)}%  Vol ${f0(k[5])}${c.R && c.R[i] != null ? '  RSI ' + c.R[i].toFixed(0) : ''}`;
     const tw = tip.offsetWidth / 2, lx = c.X(i) / c.W * r.width; tip.style.left = Math.max(tw, Math.min(r.width - tw, lx)) + 'px'; return; }
-  const xv = c.x0 + (vx - c.pl) / (c.W - c.pl - c.pr) * (c.x1 - c.x0); const s = c.series[0];
+  const xv = c.x0 + (vx - c.pl) / (c.W - c.pl - c.pr) * (c.x1 - c.x0); const s = c.series.find(z => z.pts.length); if (!s) return;
   let best = s.pts[0]; for (const p of s.pts) if (Math.abs(p[0] - xv) < Math.abs(best[0] - xv)) best = p;
   const line = svg.querySelector('.cx'); line.setAttribute('x1', c.X(best[0])); line.setAttribute('x2', c.X(best[0])); line.setAttribute('opacity', .6);
   const tip = svg.nextElementSibling; tip.style.display = 'block'; tip.style.left = (c.X(best[0]) / c.W * r.width) + 'px'; tip.style.top = (c.Y(best[1]) / c.H * r.height) + 'px';
@@ -650,9 +657,14 @@ function gauge(v) {
 // ───── Upstox candles (charts) ─────
 const CC = {};
 const ymd = d => d.toISOString().slice(0, 10);
+let ccBusy = 0; const ccQ = [];   // at most 6 chart reads at once (the index cards ask for ~27)
 async function candles(key, kind) {
-  const ck = key + '|' + kind, hit = CC[ck], ttl = kind === 'intra' ? (inMarket() ? 60e3 : 30 * 60e3) : 6 * 3600e3;
+  const ck = key + '|' + kind, hit = CC[ck], ttl = hit && hit.fail ? 60e3 : kind === 'intra' ? (inMarket() ? 60e3 : 30 * 60e3) : 6 * 3600e3;
   if (hit && Date.now() - hit.at < ttl) return hit.c;
+  if (ccBusy >= 6) await new Promise(r => ccQ.push(r)); ccBusy++;
+  try { return await candles0(key, kind, ck, hit); } finally { ccBusy--; const n = ccQ.shift(); if (n) n(); }
+}
+async function candles0(key, kind, ck, hit) {
   const h = { headers: { Authorization: 'Bearer ' + up(), Accept: 'application/json' } }, k = encodeURIComponent(key), now = new Date(Date.now() + 5.5 * 3600e3);
   const get = async u => { const r = await fetch('https://api.upstox.com' + u, h); if (!r.ok) throw new Error('chart ' + r.status); const j = await r.json(); return ((j.data || {}).candles || []).slice().reverse(); };
   let c = [];
@@ -661,7 +673,7 @@ async function candles(key, kind) {
       c = await get(`/v3/historical-candle/intraday/${k}/minutes/5`).catch(() => []);
       if (!c.length) { const all = await get(`/v3/historical-candle/${k}/minutes/5/${ymd(now)}/${ymd(new Date(now - 8 * 864e5))}`); const last = all.length ? all[all.length - 1][0].slice(0, 10) : ''; c = all.filter(x => x[0].startsWith(last)); }
     } else c = await get(`/v3/historical-candle/${k}/days/1/${ymd(now)}/${ymd(new Date(now - 800 * 864e5))}`);
-  } catch (e) { c = hit ? hit.c : []; }
+  } catch (e) { CC[ck] = { at: Date.now(), c: hit ? hit.c : [], fail: 1 }; return CC[ck].c; }   // a failed read is retried after 1 min, not 6 h
   CC[ck] = { at: Date.now(), c }; return c;
 }
 const tms = s => new Date(s).getTime();
@@ -1249,6 +1261,12 @@ const extraKeys = () => { const u = universe(); return [...new Set([...LS.get('w
 
 // ───── your real portfolio (kept only on this device) ─────
 const BK = b => b === 'paper' ? 'mypaper' : 'mytrades', TR = (b = 'real') => LS.get(BK(b), []);
+// 17 Dec 2026 (audit): ids were Date.now(), so trades/alerts saved in one loop (Save ticked as trades, buy-zone alerts) got the SAME id
+// and sync (which keys by id) kept only one of them. uid() never repeats; fixIds() gives old duplicates their own id once.
+let lastUid = 0; const uid = () => (lastUid = Math.max(Date.now(), lastUid + 1));
+function fixIds() { for (const k of ['mytrades', 'mypaper', 'palerts']) { const a = LS.get(k, []); if (!Array.isArray(a)) continue; const seen = new Set(); let ch = 0;
+  for (const x of a) { if (!x || x.id == null) continue; while (seen.has(x.id)) { x.id = x.id + 1; ch++; } seen.add(x.id); lastUid = Math.max(lastUid, +x.id || 0); }
+  if (ch) LS.set(k, a); } }
 let book = LS.get('book', 'real');
 function myHoldings(raw, b = 'real') {
   const m = new Map();
@@ -1263,7 +1281,7 @@ function myHoldings(raw, b = 'real') {
     return { ...h, ...x, avg, val, pnl: h.qty && x.lv ? val - h.cost : 0, pnlp: avg && x.lv ? 100 * (x.lv / avg - 1) : null,
              today: chg(x.ltp, x.cp), todayRs: h.qty && x.ltp && x.cp ? h.qty * (x.ltp - x.cp) : 0 }; });
 }
-function addTrade(t, b = 'real') { const a = TR(b); a.push({ id: Date.now(), ...t }); try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
+function addTrade(t, b = 'real') { const a = TR(b); a.push({ id: uid(), ...t }); try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
   if (LS.set(BK(b), a) && TR(b).some(x => x.id === a[a.length - 1].id)) toast(`Saved: ${t.side === 'S' ? 'SELL' : 'BUY'} ${t.qty} ${t.sym} in ${b === 'paper' ? 'My paper list' : 'your real portfolio'} (${TR(b).length} trades on this ${inApp() ? 'home-screen app' : 'browser'})`); else alert('This device has no room left to save the trade. Use "Back up to a file", then clear some browser data.'); }
 // ───── 🎯 Fills check (17 Dec 2026, pro-practice gaps): your Zerodha prices vs the price the system's book used ─────
 // The backtests assume every trade fills at the close (plus 0.3% costs a side). Pros measure the real gap ("slippage").
@@ -1378,9 +1396,10 @@ function renderMy(PF, bk = book, el = 'v-my') {
 // ───── watchlist + price alerts ─────
 function toggleWatch(sym) { const w = LS.get('watch', []); LS.set('watch', w.includes(sym) ? w.filter(s => s !== sym) : [...w, sym]); const k = keyOf(sym); if (k) { subFull([k]); snapshotKeys([k]); } }
 const alertText = a => `${a.sym} ${a.kind === 'above' ? 'rises to ₹' + f2(a.v) : a.kind === 'below' ? 'falls to ₹' + f2(a.v) : a.kind === 'up' ? 'is up ' + a.v + '% today' : 'is down ' + a.v + '% today'}`;
-function addAlert(sym, kind, v) { const a = LS.get('palerts', []); a.push({ id: Date.now(), sym, kind, v, done: false }); LS.set('palerts', a); if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); }
+function addAlert(sym, kind, v) { const a = LS.get('palerts', []); a.push({ id: uid(), sym, kind, v, done: false }); LS.set('palerts', a); if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); }
 function delAlert(id) { LS.set('palerts', LS.get('palerts', []).filter(a => a.id !== id)); }
 function checkPriceAlerts() {
+  if (!snapAt && wsState !== 'live') return;   // prices saved on an earlier day are not checked until this session's first fresh read
   const a = LS.get('palerts', []); let hit = [];
   for (const x of a) { if (x.done) continue; const p = P[keyOf(x.sym)] || {}; if (!p.ltp) continue; const c = chg(p.ltp, p.cp);
     if ((x.kind === 'above' && p.ltp >= x.v) || (x.kind === 'below' && p.ltp <= x.v) || (x.kind === 'up' && c != null && c >= x.v) || (x.kind === 'down' && c != null && c <= -x.v)) {
@@ -1583,7 +1602,7 @@ const num = v => v === '' || v == null || isNaN(+v) ? null : +v;
 let listSel = LS.get('listSel2', 'stocks'), qFilt = LS.get('qFilt', 'all'), lSort = LS.get('lSort', {});
 function sortRows(id, rows, cols, def) {
   const so = lSort[id] || def, f = cols[so.k] || (() => 0);
-  return { so, rows: rows.slice().sort((a, b) => { const va = f(a), vb = f(b); const c = typeof va === 'string' || typeof vb === 'string' ? String(va).localeCompare(String(vb)) : (va ?? -1e12) - (vb ?? -1e12); return so.asc ? c : -c; }) };
+  return { so, rows: rows.slice().sort((a, b) => { const va = f(a), vb = f(b); const c = typeof va === 'string' || typeof vb === 'string' ? String(va).localeCompare(String(vb)) : (va ?? -1e12) - (vb ?? -1e12); const na = va == null || va === '', nb = vb == null || vb === ''; return na !== nb ? (na ? 1 : -1) : so.asc ? c : -c; }) };   // blanks always last
 }
 const sth = (id, so, k, l, c = '') => `<th data-ls="${id}|${k}" class="${c} ${so.k === k ? 's' + (so.asc ? ' asc' : '') : ''}">${l}</th>`;
 const live = s => { const x = price(s, universe().get(s)); return { ...x, c: chg(x.ltp, x.cp) }; };
@@ -1707,7 +1726,7 @@ function bindLists() {
   el.querySelectorAll('[data-rf]').forEach(b => b.onclick = () => { rFilt = b.dataset.rf; LS.set('rFilt', rFilt); render(); });
   el.querySelectorAll('[data-bf]').forEach(b => b.onclick = () => { bFilt = b.dataset.bf; LS.set('bFilt', bFilt); bAll = false; render(); });
   const ba = el.querySelector('#ball'); if (ba) ba.onclick = () => { bAll = true; render(); };
-  const bq = el.querySelector('#bq'); if (bq) bq.oninput = () => { bQ = bq.value.trim(); const p = bq.selectionStart; render(); const nb = $('bq'); if (nb) { nb.focus(); nb.setSelectionRange(p, p); } };
+  const bq = el.querySelector('#bq'); if (bq) bq.oninput = () => { bQ = bq.value.trim(); const p = bq.selectionStart; renderLists(); const nb = $('bq'); if (nb) { nb.focus(); nb.setSelectionRange(p, p); } };
   el.querySelectorAll('[data-qf]').forEach(b => b.onclick = () => { qFilt = b.dataset.qf; LS.set('qFilt', qFilt); render(); });
   el.querySelectorAll('th[data-ls]').forEach(h => h.onclick = e => { e.stopPropagation(); const [id, k] = h.dataset.ls.split('|'), cur = lSort[id]; lSort[id] = cur && cur.k === k ? { k, asc: !cur.asc } : { k, asc: ['i', 'n', 'rank', 'rk', 'sym', 'o', 'eng', 'sec', 'listed', 'de', 'ped', 'pe', 'peg', 'ps'].includes(k) }; LS.set('lSort', lSort); render(); });
 }
@@ -2051,7 +2070,9 @@ function multiRows() {
   const GR = new Set((listRows('growth_list.csv') || []).map(r => r.symbol)), daily = new Map(dailyRows().map(o => [o.sym, o.src]));
   const out = [];
   for (const [sym, r] of F) {
-    const b = boardOf(sym) || {}, g = k => num(r[k] !== undefined && r[k] !== '' ? r[k] : b[k]);
+    const b = boardOf(sym) || {}, g0 = k => num(r[k] !== undefined && r[k] !== '' ? r[k] : b[k]);
+    // banks / NBFCs / insurers borrow by design: debt, cash-flow and ROCE tests don't apply, ROE 15%+ stands in for ROCE (17 Dec 2026, audit)
+    const lender = (qOf(sym) || {}).lender === '1', g = !lender ? g0 : k => k === 'de' ? 0 : k === 'cfo_np' ? 1 : k === 'roce' || k === 'roce3' ? (g0('roe') != null ? g0('roe') + 3 : null) : g0(k);
     const cr = num(b.cr_day ?? r.cr_day);
     if (cr != null && cr < 1) continue;   // skip stocks trading under ₹1 Cr a day (hard to buy and sell)
     const pass = MB_TESTS.map(t => !!t[3](g)), n = pass.filter(Boolean).length, P = k => pass[MB_TESTS.findIndex(t => t[0] === k)];
@@ -2101,11 +2122,11 @@ function strongHtml() {
   const held = new Map(); for (const p of ports()) for (const r of p.rows) held.set(r.sym, [...(held.get(r.sym) || []), p.title]);
   const R = S0.filter(F[stFilt] || F.strong).map((r, i) => ({ ...r, n: i + 1 }));
   const cols = { n: r => r.n, sc: r => V(r, 'score'), m1: r => V(r, 'r30'), d100: r => V(r, 'r100'), sym: r => r.symbol, ltp: r => live(r.symbol).lv, roce: r => V(r, 'roce') ?? V(r, 'roe'), pg: r => V(r, 'pg3'), eps: r => V(r, 'eps_g'), de: r => V(r, 'de'), pe: r => V(r, 'pe'), rs: r => V(r, 'rs'), mc: r => V(r, 'mcap') };
-  const { so, rows } = sortRows('st', R, cols, { k: 'sc', asc: false });
+  const { so, rows } = sortRows('stg', R, cols, { k: 'sc', asc: false });
   const pc0 = v => v == null ? '–' : `<span class="${v >= 0 ? 'up' : 'dn'}">${v > 0 ? '+' : ''}${v.toFixed(0)}%</span>`;
   return `<div class="card"><h3>💎 Strong shares <span class="r mute">${S0.filter(F.strong).length} pass all 8 · ${S0.filter(F.leader).length} big leaders · ${(S0[0] || {}).date || ''}</span></h3>
     <div class="chips">${Object.keys(F).map(k => `<button data-stf="${k}" class="${stFilt === k ? 'on' : ''}">${L[k]} ${S0.filter(F[k]).length}</button>`).join('')}</div>
-    <div class="wrap"><table><thead><tr>${sth('st', so, 'sc', 'Score')}${sth('st', so, 'sym', 'Stock · why strong / risk')}${sth('st', so, 'ltp', 'Price', 'hide-s')}${sth('st', so, 'm1', '1M')}${sth('st', so, 'd100', '100D', 'hide-s')}${sth('st', so, 'roce', 'ROCE')}${sth('st', so, 'pg', 'Profit 3y', 'hide-s')}${sth('st', so, 'eps', 'EPS TTM')}${sth('st', so, 'de', 'D/E', 'hide-s')}${sth('st', so, 'pe', 'P/E')}${sth('st', so, 'rs', 'RS', 'hide-s')}${sth('st', so, 'mc', 'M.cap ₹Cr', 'hide-s x')}</tr></thead><tbody>
+    <div class="wrap"><table><thead><tr>${sth('stg', so, 'sc', 'Score')}${sth('stg', so, 'sym', 'Stock · why strong / risk')}${sth('stg', so, 'ltp', 'Price', 'hide-s')}${sth('stg', so, 'm1', '1M')}${sth('stg', so, 'd100', '100D', 'hide-s')}${sth('stg', so, 'roce', 'ROCE')}${sth('stg', so, 'pg', 'Profit 3y', 'hide-s')}${sth('stg', so, 'eps', 'EPS TTM')}${sth('stg', so, 'de', 'D/E', 'hide-s')}${sth('stg', so, 'pe', 'P/E')}${sth('stg', so, 'rs', 'RS', 'hide-s')}${sth('stg', so, 'mc', 'M.cap ₹Cr', 'hide-s x')}</tr></thead><tbody>
     ${rows.slice(0, 200).map(r => { const x = live(r.symbol), h = held.get(r.symbol);
       return `<tr data-s="${r.symbol}"><td><b>${V(r, 'score') == null ? '–' : V(r, 'score').toFixed(0)}</b></td><td style="text-align:left;min-width:200px;max-width:360px;white-space:normal">${stFilt === 'best' ? (r.status === 'STRONG' ? '💎 ' : '🏛 ') : ''}<span class="symb">${r.symbol}</span>${lk(r.symbol)}${h ? [...new Set(h)].map(t => ` <span class="pill p-hold" style="font-size:9.5px">${esc(t)}</span>`).join('') : ''} <span class="mute" style="font-size:11px">${esc(r.sector || '')}</span>
         ${r.why ? `<div style="font-size:12px;line-height:1.35;margin-top:3px">✅ ${esc(r.why)}</div>` : `<div class="mute" style="font-size:11.5px;line-height:1.35;margin-top:2px">${esc((r.about || '').slice(0, 150))}</div>`}
@@ -2182,7 +2203,7 @@ const g = (r, k) => num(r[k]), has = (r, k) => g(r, k) != null, gr = (r, a, b) =
   vcp: ['2. VCP Trend Template', 'Minervini, a little looser: above the 50/150/200-day averages, 200-day rising, within 30% of the 52w high, 25%+ above the low, RS 60+, volume drying up (last 10 days ≤ the 50 before)', r => g(r, 'vs50') > 0 && g(r, 'vs150') > 0 && g(r, 'vs200') > 0 && g(r, 'up200') > 0 && g(r, 'off_high') >= -30 && g(r, 'from_low') >= 25 && (g(r, 'rs') ?? 0) >= 60 && has(r, 'dry') && g(r, 'dry') <= 1.0],
   darvas: ['3. Darvas Breakout', 'Within 10% of the 52w high, 80%+ above the 52w low, with quality: ROCE 12%+, debt/equity < 1', r => g(r, 'off_high') >= -10 && g(r, 'from_low') >= 80 && g(r, 'roce') >= 12 && (g(r, 'de') ?? 9) < 1],
   qc: ['4. Quality Compounder', '5-yr profit growth 12%+ and sales 10%+ (3-yr if no 5-yr), ROE and ROCE 15%+, debt/equity ≤ 0.5', r => gr(r, 'pg5', 'pg3') >= 12 && gr(r, 'sg5', 'sg3') >= 10 && g(r, 'roe') >= 15 && g(r, 'roce') >= 15 && has(r, 'de') && g(r, 'de') <= 0.5],
-  gem: ['5. Hidden Gem', 'Small cap (≤ ₹10,000 Cr) with quality at a fair price: ROCE 15%+, ROE 12%+, P/E 0–35, debt/equity ≤ 0.5, 3-yr profit growth 12%+', r => g(r, 'mcap') <= 10000 && g(r, 'roce') >= 15 && g(r, 'roe') >= 12 && g(r, 'pe') > 0 && g(r, 'pe') <= 35 && has(r, 'de') && g(r, 'de') <= 0.5 && g(r, 'pg3') >= 12],
+  gem: ['5. Hidden Gem', 'Small cap (≤ ₹10,000 Cr) with quality at a fair price: ROCE 15%+, ROE 12%+, P/E 0–35, debt/equity ≤ 0.5, 3-yr profit growth 12%+', r => has(r, 'mcap') && g(r, 'mcap') <= 10000 && g(r, 'roce') >= 15 && g(r, 'roe') >= 12 && g(r, 'pe') > 0 && g(r, 'pe') <= 35 && has(r, 'de') && g(r, 'de') <= 0.5 && g(r, 'pg3') >= 12],
   growth: ['Fast growers (our test)', 'EPS +30% vs a year ago, 3-yr sales growth 20%+ (the version that beat MID 10 also needs a top-50 momentum rank)', r => g(r, 'eps_g') >= 30 && g(r, 'sg3') >= 20],
   strong: ['Strong business + bullish', 'Fundamentals ≥ 65 and technicals ≥ 65 in this list', r => g(r, 'fund') >= 65 && g(r, 'tech') >= 65] };
 const SCR_SHORT = { em: 'Earn mom', vcp: 'VCP template', darvas: 'Darvas', qc: 'Compounder', gem: 'Hidden gem', growth: 'Fast grower', strong: 'Strong+bullish' };
@@ -2355,7 +2376,7 @@ function tightHtml() {
     else { const R = J.runs || [];
       body = `<div class="wrap"><table style="font-size:12.5px"><thead><tr><th style="text-align:left">Version (exit · market filter · risk)</th><th>%/yr</th><th>2015–20</th><th>2021–now</th><th>Worst fall</th><th>Win rate</th><th>Trades/yr</th><th class="hide-s">Avg win / loss (R)</th></tr></thead><tbody>
         ${R.map(r => `<tr style="${r.name === J.best ? 'font-weight:700' : ''}"><td style="text-align:left">${esc(r.name)}${r.name === J.best ? ' ⭐' : ''}</td><td>${pp1(100 * r.cagr)}</td><td>${pp1(100 * r.a)}</td><td>${pp1(100 * r.b)}</td><td class="dn">${pp1(100 * r.maxdd)}</td><td>${r.win == null ? '–' : (100 * r.win).toFixed(0) + '%'}</td><td>${r.per_year == null ? '–' : (+r.per_year).toFixed(0)}</td><td class="hide-s">${r.avg_win_r == null ? '–' : (+r.avg_win_r).toFixed(1) + ' / ' + (+r.avg_loss_r).toFixed(1)}</td></tr>`).join('')}</tbody></table></div>
-        <p class="hint">Jan 2015 to ${esc(J.date)}, NSE data incl. delisted stocks, after 0.2% costs per side and short-term capital-gains tax. For comparison, the live MID 10 tested 26.6%/yr and GROWTH 10 32.4%/yr. Exits: ma20 = close below the 20-day average; e10 = breakeven at +2R then close below the 10-day EMA; half3r = sell half at +3R, rest on the 20-day average; ma50 = close below the 50-day average; time20 = sell after 20 sessions. Filters: healthy = Breadth Ledger Healthy or better; notweak = not Soft / Broad weakness.</p>`; }
+        <p class="hint">Jan 2015 to ${esc(J.date)}, NSE data incl. delisted stocks, after 0.2% costs per side (the MID 10 / GROWTH 10 tests use 0.3%) and short-term capital-gains tax. For comparison, the live MID 10 tested 26.6%/yr and GROWTH 10 32.4%/yr. Exits: ma20 = close below the 20-day average; e10 = breakeven at +2R then close below the 10-day EMA; half3r = sell half at +3R, rest on the 20-day average; ma50 = close below the 50-day average; time20 = sell after 20 sessions. Filters: healthy = Breadth Ledger Healthy or better; notweak = not Soft / Broad weakness.</p>`; }
   } else if (!T) body = '<div class="mute">The scanner runs with the evening engine; the first list arrives after tonight\'s run.</div>';
   else {
     const R0 = T.filter(F[tFilt][1]), cap = num(LS.get('realCap', ''));
@@ -2961,7 +2982,7 @@ function techOf(daily, lv) {    // chart facts from ~2 years of daily candles [t
   const sup = uniq(lows.filter(v => v < last).sort((a, b) => b - a)).slice(0, 3), res = uniq(highs.filter(v => v > last).sort((a, b) => a - b)).slice(0, 3);
   return { last, a50, a200, a200up: a200 && a200m ? a200 > a200m : null, hi, lo, st, rsi: R, r1m: ret(21), r3m: ret(63), r6m: ret(126), r1y: ret(250), vol: v50 ? v20 / v50 : null, sup, res };
 }
-const GSYS = `MID 10 (real money, 50%): NSE mid caps (size rank 101-250) trading at least ₹10 Cr a day, above a rising 200-day average, most volatile 10% skipped, top 10 by risk-adjusted momentum, IPOs need 6 months of history, skipped if promoters cut holding 1+ pt last quarter or sold 1%+ in 90 days; picked monthly (two halves, 1st and 11th); exit when the weekly close is below the weekly SuperTrend(10,3); when fewer than 40% of stocks are above their 50-day average half goes to gold, below 25% all gold.
+const GSYS = `MID 10 (real money, 50%): NSE mid caps (size rank 101-250) trading at least ₹10 Cr a day, above a rising 200-day average, most volatile 10% skipped, top 10 by risk-adjusted momentum, IPOs need 6 months of history, skipped if promoters cut holding 1+ pt last quarter or sold 1%+ in 90 days; picked monthly (two halves, 1st and 11th); exit when the weekly close is below the weekly SuperTrend(10,3); when fewer than 40% of the 500 most-traded stocks are above their 200-day average half goes to gold, below 25% all gold.
 GROWTH 10 (real money, 50%): top 50 mid+small caps by the same momentum, fast growers first (TTM EPS +50% or sales +30%, latest quarter must agree), same protections and SuperTrend exit, plus sell on a 5%+ one-day fall within 3 days of results.
 💎 Strong share: all 8 pass: ROCE 20%+ (3-yr 18%+), debt/equity ≤ 0.5, profit growth 20%+/yr over 3 and 5 yrs, TTM EPS +20% and last-quarter profit not below a year ago, cash flow ≥ 70% of profit, promoter not cut 1+ pt, above 200-day average, P/E ≤ 2x its 5-yr median.
 🏆 Excellent business: RPEL-type: high ROCE, low debt, strong multi-year profit growth (info tag).`;
@@ -3221,14 +3242,15 @@ function gemCard(sym) {
       ${sec('🏢 Business', s(a.business))}${sec('📊 Results', s(a.results))}${peerTable(sym, a.peers, g.grounded)}${sec('📈 Chart', s(a.chart))}
       <div style="margin-top:9px"><b>🎯 Levels</b><div class="kv" style="margin-top:4px">${[['Support', lv.support], ['Resistance', lv.resistance], ['Buy above', lv.buy_above], ['Stop', lv.stop]].filter(z => z[1]).map(([k, v]) => `<div><div class="k">${k}</div><div class="v" style="font-size:13.5px">${s(v)}</div></div>`).join('')}</div></div>
       <div style="margin-top:9px"><b>🧩 Fits our systems</b>${[['MID 10', fit.mid10], ['GROWTH 10', fit.growth10], ['💎 Strong', fit.strong], ['🏆 Excellent', fit.excellent]].filter(z => z[1]).map(([k, v]) => `<div>${yn(v)} <b>${k}</b>: ${s(String(v).replace(/^\s*(💎|🏆)?\s*(yes|no)\s*[,:;.–-]?\s*/i, ''))}</div>`).join('')}</div></details></div>
-    <div style="font-size:11.5px;margin-top:10px"><b>Sources</b><div style="display:flex;flex-direction:column;gap:2px;margin-top:2px">${srcs.map(([u, t]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${s(t)}</a>`).join('')}</div></div>
+    <div style="font-size:11.5px;margin-top:10px"><b>Sources</b><div style="display:flex;flex-direction:column;gap:2px;margin-top:2px">${srcs.map(([u, t]) => `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener">${s(t)}</a>`).join('')}</div></div>
     ${g.note ? `<div class="warn" style="font-size:12px;margin-top:8px">${g.note}</div>` : ''}
     <div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap"><button class="btn" id="gemgo">${b && b[0] !== '⚠' ? s(b) : '↻ Ask again'}</button><button class="btn" id="deepnew" style="font-size:12px">⟳ Fresh Screener data</button>${b && b[0] === '⚠' ? `<span class="dn" style="font-size:12px">${s(b)}</span>` : ''}</div>
     <p class="hint">Info only. AI opinion from the app's numbers${g.grounded ? ' + Google Search' : ' (no web search)'} · ${s(g.m)} · kept for today and saved on your 🏁 Scoreboard. It can be wrong, and forward EPS is an estimate: check the filings. Real money follows MID 10 / GROWTH 10 only.</p></div>`;
 }
 function bindDeep(sym) {
   const g = GA[sym];
-  if ($('dzal')) $('dzal').onclick = () => { const zs = ((g.a.plan || {}).tranches || []).map(z => num(z.hi) || num(z.lo)).filter(Boolean), have = LS.get('palerts', []).filter(a => a.sym === sym && a.kind === 'below' && !a.done).map(a => a.v);
+  if ($('dzal')) $('dzal').onclick = () => { const nowP = price(sym, keyOf(sym)).lv || num(g.px), zs = ((g.a.plan || {}).tranches || []).map(z => num(z.hi) || num(z.lo)).filter(v => v && (!nowP || (v < nowP && v > nowP * 0.5))), have = LS.get('palerts', []).filter(a => a.sym === sym && a.kind === 'below' && !a.done).map(a => a.v);
+    if (!zs.length) { toast('No buy zone below today\'s price (zones above the price or over 50% below it are skipped).'); return; }
     zs.filter(v => !have.includes(v)).forEach(v => addAlert(sym, 'below', v)); toast(`🔔 ${zs.length} alert${zs.length > 1 ? 's' : ''} set: rings when ${sym} falls to ${zs.map(v => '₹' + f0(v)).join(', ')}.`); drawDrawer(); };
   if ($('deepnew')) $('deepnew').onclick = async () => { GBUSY[sym] = 'Asking GitHub for fresh Screener data…'; drawDrawer(); const ok = await deepRequest(sym);
     GBUSY[sym] = ok ? 'Fresh data asked for: ready in about 2 minutes, then tap ↻ Ask again.' : '⚠ Your app\'s GitHub token can only read. Open the "Deep data" workflow on GitHub, tap Run workflow and type ' + sym + '.'; drawDrawer();
@@ -3241,12 +3263,12 @@ function scoreHtml() {
   const S = Object.values(SB()), n = { all: S.length }; Object.keys(DGRP).forEach(k => n[k] = S.filter(e => e.g === k).length);
   const R = S.filter(e => sbFilt === 'all' || e.g === sbFilt).map(e => { const x = live(e.sym), z = (e.zones || []).find(z => z[0] || z[1]), top = z ? (z[1] || z[0]) : null;
     return { ...e, x, since: x.lv && e.px ? 100 * (x.lv / e.px - 1) : null, toZone: x.lv && top ? 100 * (x.lv / top - 1) : null, top }; })
-    .sort((a, b) => DGRP[a.g][2] - DGRP[b.g][2] || (b.sc ?? -1) - (a.sc ?? -1));
+    .sort((a, b) => (DGRP[a.g] || [0, 0, 9])[2] - (DGRP[b.g] || [0, 0, 9])[2] || (b.sc ?? -1) - (a.sc ?? -1));
   let lastG = '';
   return `<div class="card"><h3>🏁 Scoreboard <span class="r mute">${S.length} stocks you analysed · newest verdict each · synced ☁︎</span></h3>
     <div class="chips">${[['all', 'All'], ...Object.entries(DGRP).map(([k, v]) => [k, v[0]])].map(([k, l]) => `<button data-sbf="${k}" class="${sbFilt === k ? 'on' : ''}">${l} ${n[k] || 0}</button>`).join('')}</div>
     ${R.length ? `<div class="wrap"><table><thead><tr><th style="text-align:left">Stock</th><th>Price</th><th class="hide-s">Then</th><th>To buy zone 1</th><th class="hide-s">Score</th><th class="hide-s" style="text-align:left">Exit if</th></tr></thead><tbody>
-      ${R.map(r => { const hd = r.g !== lastG ? `<tr><td colspan="6" style="text-align:left;padding-top:10px"><span class="pill ${DGRP[r.g][1]}" style="font-size:11px">${DGRP[r.g][0]}</span></td></tr>` : ''; lastG = r.g;
+      ${R.map(r => { const hd = r.g !== lastG ? `<tr><td colspan="6" style="text-align:left;padding-top:10px"><span class="pill ${(DGRP[r.g] || DGRP.watch)[1]}" style="font-size:11px">${(DGRP[r.g] || DGRP.watch)[0]}</span></td></tr>` : ''; lastG = r.g;
         return `${hd}<tr data-s="${esc(r.sym)}"><td style="text-align:left;max-width:340px"><span class="symb">${esc(r.sym)}</span>${lk(r.sym)}<span data-sbdel="${esc(r.sym)}" title="Remove from the scoreboard" style="cursor:pointer;margin-left:6px;color:var(--mute);font-size:12px">✕</span><small style="white-space:normal">${esc(r.line)}</small></td>
           <td>${r.x.lv ? `${f2(r.x.lv)}<small>${pc(r.x.c)}</small>` : `<span class="mute">${f2(r.px)}</span><small class="mute">at verdict</small>`}</td><td class="hide-s">${f2(r.px)}<small>${esc(r.d)} · ${r.since == null ? '' : pc(r.since)}</small></td>
           <td>${r.top && r.toZone != null ? `${r.toZone <= 0 ? '<span class="up"><b>in zone</b></span>' : `<span class="mute">${r.toZone.toFixed(0)}% above</span>`}<small>₹${f0(r.zones[0][0] || r.top)}${r.zones[0][1] && r.zones[0][0] && r.zones[0][1] !== r.zones[0][0] ? '–' + f0(r.zones[0][1]) : ''}</small>` : '<span class="mute">–</span>'}</td>
@@ -3275,7 +3297,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.41 · 17 Dec';
+const APPV = 'v12.42 · 17 Dec';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
@@ -3440,7 +3462,7 @@ function guidanceHtml(sym) {
     <div style="font-size:13.5px;line-height:1.45"><b class="${col}" style="text-transform:capitalize">${esc(g.tone)}</b> · ${esc(g.outlook)}</div>
     ${g.numbers ? `<div style="font-size:13px;margin-top:6px"><b>${esc(g.numbers)}</b></div>` : ''}
     ${g.watch ? `<div class="mute" style="font-size:12.5px;margin-top:6px">⚠ ${esc(g.watch)}</div>` : ''}
-    <div class="mute" style="font-size:11.5px;margin-top:6px">🤖 AI summary of the ${g.kind === 'presentation' ? 'investor presentation' : 'call transcript'} · <a href="${esc(g.source)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">read ↗</a></div></div>`;
+    <div class="mute" style="font-size:11.5px;margin-top:6px">🤖 AI summary of the ${g.kind === 'presentation' ? 'investor presentation' : 'call transcript'} · <a href="${esc(safeUrl(g.source))}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">read ↗</a></div></div>`;
 }
 const mySyms = () => new Set([...LS.get('watch', []), ...myHoldings(true).map(h => h.sym), ...myHoldings(true, 'paper').map(h => h.sym), ...ports().flatMap(p => p.rows.map(r => r.sym))]);
 const newsOf = (sym, days = 30) => (NEWS || []).filter(x => x.s === sym && x.t >= Date.now() - days * 864e5);
@@ -3513,7 +3535,7 @@ function notifyNews() {
 }
 const newsDot = x => x.lvl === 'red' ? '🔴' : x.lvl === 'amber' ? '🟠' : x.good ? '🟢' : '⚪';
 const newsRow = x => { const main = x.ai && x.ai.line ? x.ai.line : x.sub.slice(0, 180);
-  return `<div style="display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--line,#8882)"><span style="font-size:11px;line-height:20px">${newsDot(x)}</span><div style="flex:1;min-width:0;font-size:13px;line-height:1.4"><b>${x.s}</b> ${esc(main)}<div class="mute" style="font-size:11.5px">${x.t ? new Date(x.t + 19800e3).toUTCString().slice(5, 11) + ' ' + new Date(x.t + 19800e3).toISOString().slice(11, 16) : ''} · ${x.src === 'news' ? 'news headline' : x.ai ? '🤖 AI summary of NSE filing' : 'NSE filing'} · <a href="${esc(x.link)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">read ↗</a>${x.ai ? `<span class="x"> · ${esc(x.sub.slice(0, 100))}</span>` : ''}</div></div></div>`; };
+  return `<div style="display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--line,#8882)"><span style="font-size:11px;line-height:20px">${newsDot(x)}</span><div style="flex:1;min-width:0;font-size:13px;line-height:1.4"><b>${x.s}</b> ${esc(main)}<div class="mute" style="font-size:11.5px">${x.t ? new Date(x.t + 19800e3).toUTCString().slice(5, 11) + ' ' + new Date(x.t + 19800e3).toISOString().slice(11, 16) : ''} · ${x.src === 'news' ? 'news headline' : x.ai ? '🤖 AI summary of NSE filing' : 'NSE filing'} · <a href="${esc(safeUrl(x.link))}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">read ↗</a>${x.ai ? `<span class="x"> · ${esc(x.sub.slice(0, 100))}</span>` : ''}</div></div></div>`; };
 const goodMine = (days = 14) => { const S = mySyms(); return (NEWS || []).filter(x => x.good && S.has(x.s) && x.t >= Date.now() - days * 864e5); };
 function newsCard() {
   const f = flaggedMine(30), g = goodMine(14);
@@ -3586,10 +3608,10 @@ function sipDue(it, today) {
   return out;
 }
 async function applySips() {
-  const today = ist().date; if (sipDone === today) return; sipDone = today; let n = 0;
+  const today = ist().date, hr = today + '|' + new Date().getHours(); if (sipDone === today || sipDone === hr) return; sipDone = today; let n = 0;
   for (const it of W0().items.filter(i => i.code && +i.sip > 0 && (i.sipFreq === 'W' ? i.sipWd != null : +i.sipDay >= 1))) {
     for (const d of sipDue(it, today)) {
-      const nv = await navOn(String(it.code), d); if (!nv) break;           // NAV for that day not out yet: try again tomorrow
+      const nv = await navOn(String(it.code), d); if (!nv) { sipDone = hr; break; }   // NAV not out yet (or no network): try again next hour
       const w = W0(), x = w.items.find(i => i.id === it.id); if (!x || (x.sipLast || today) >= d) break;
       const u = +x.sip * (1 - 0.00005) / nv[1];
       x.units = +((+x.units || 0) + u).toFixed(4); x.cost = (+x.cost || 0) + +x.sip; x.sipLast = d;
@@ -3660,12 +3682,12 @@ function parseCas(lines) {
   }
   for (const s of out.schemes) {        // SIP still running? (a SIP-type buy in the last 45 days): amount and day of month
     if (s.units == null && s.txns.length) s.units = s.txns[s.txns.length - 1].bal;
-    const sipAll = s.txns.filter(t => t.u > 0 && /sys|sip|instal/i.test(t.desc)), sip = sipAll.slice(-3), recent = out.to ? sipAll.filter(t => t.d >= addDays(out.to, -35)) : [];
+    const sipAll = s.txns.filter(t => t.u > 0 && /sys|sip|instal/i.test(t.desc) && !/transfer|\bstp\b|switch/i.test(t.desc)), sip = sipAll.slice(-3), recent = out.to ? sipAll.filter(t => t.d >= addDays(out.to, -35)) : [];
     if (recent.length >= 3) {       // 3+ SIP buys in 5 weeks = a weekly SIP: amount = the usual one, weekday = the usual one
-      const am = recent.map(t => Math.round(t.amt * 1.00005 / 50) * 50).sort((a, b) => a - b), wds = recent.map(t => new Date(t.d + 'T00:00:00Z').getUTCDay());
+      const am = recent.map(t => Math.round(t.amt * 1.00005)).sort((a, b) => a - b), wds = recent.map(t => new Date(t.d + 'T00:00:00Z').getUTCDay());
       s.sip = am[am.length >> 1] || null; s.sipFreq = 'W'; s.sipWd = wds.sort((a, b) => wds.filter(v => v === b).length - wds.filter(v => v === a).length)[0]; s.missed = [];
     } else    if (sip.length && out.to && sip[sip.length - 1].d >= addDays(out.to, -45)) {
-      const last = sip[sip.length - 1], days = sip.map(t => +t.d.slice(8)); s.sip = Math.round(last.amt * 1.00005 / 50) * 50 || null;
+      const last = sip[sip.length - 1], days = sip.map(t => +t.d.slice(8)); s.sip = Math.round(last.amt * 1.00005) || null;
       s.sipDay = days.sort((a, b) => days.filter(v => v === b).length - days.filter(v => v === a).length || a - b)[0];
       // SIP dates in the last 3 months with no buy within 2 days before / 6 days after = missed (bounced mandate etc.)
       s.missed = []; for (let k = 0; k <= 3; k++) { const dt = new Date(Date.UTC(+out.to.slice(0, 4), +out.to.slice(5, 7) - 1 - k, 1)), dim = new Date(Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth() + 1, 0)).getUTCDate();
@@ -3870,9 +3892,14 @@ function wealthNow() {
       + (it.casDate ? ` · CAS ${dShort(it.casDate)}` : '') + (est ? ` · +${est} SIP${est > 1 ? 's' : ''} added since` : '') };
     parts.push(p); if (it.bucket === 'outside') outside += val; else tot[it.bucket] += val;
   }
+  // 17 Dec 2026 (audit): GOLDBEES the breadth rule makes MID 10 / GROWTH 10 hold belongs to the 40% stock part, not the 15% gold part.
+  // Your trades don't say which gold is which, so the rule's gold share of your stock money is moved back to stocks (up to the gold you hold).
+  const tac = Math.min(tot.gold, tacticalGold()); if (tac > 0) { tot.gold -= tac; tot.stocks += tac; const gp = parts.find(x => x.auto && x.bucket === 'gold'); if (gp) gp.note += ` · ≈₹${f0(tac)} of it counted under stocks (breadth gold rule)`; }
   const total = Object.values(tot).reduce((a, v) => a + v, 0);
-  return { w, parts, tot, total, outside, pct: Object.fromEntries(Object.keys(WB).map(k => [k, total ? 100 * tot[k] / total : 0])) };
+  return { w, parts, tot, total, outside, tac, pct: Object.fromEntries(Object.keys(WB).map(k => [k, total ? 100 * tot[k] / total : 0])) };
 }
+function tacticalGold() { try { const cap = num(LS.get('realCap', '')) || 0; if (!cap || !D) return 0;
+  const { gold } = rbWeights(ports().map(p => ({ id: p.id, title: p.title, ...portfolio(p) }))); return gold > 0.5 ? cap * gold / 100 : 0; } catch (e) { return 0; } }
 function newMoneySplit(W, m) {   // build-up phase: put new money where the gaps are, never sell (plan rule until Mar 2028)
   const T = W.total + m, need = Object.fromEntries(Object.keys(WB).map(k => [k, Math.max(0, T * WB[k][1] / 100 - W.tot[k])]));
   const s = Object.values(need).reduce((a, v) => a + v, 0) || 1;
@@ -3961,7 +3988,7 @@ function navAt(h, d) {             // first NAV on/after d (else the last one be
 function xirr(fl) {                // fl: [[isoDate, amount]] (money in = negative); annual rate or null
   if (fl.length < 2 || !fl.some(f => f[1] < 0) || !fl.some(f => f[1] > 0)) return null;
   const t0 = new Date(fl[0][0]).getTime(), f = r => fl.reduce((a, [d, v]) => a + v / Math.pow(1 + r, (new Date(d).getTime() - t0) / 3.15576e10), 0);
-  let lo = -0.95, hi = 10; if (f(lo) * f(hi) > 0) return null;
+  let lo = -0.99, hi = 1000; if (f(lo) * f(hi) > 0) return null;
   for (let i = 0; i < 100; i++) { const m = (lo + hi) / 2; if (f(lo) * f(m) <= 0) hi = m; else lo = m; } return (lo + hi) / 2;
 }
 const isEquityTax = it => it.bucket === 'funds' && !/^(debt|solution|other: fof overseas)/i.test(it.cat || '') && !/debt|liquid|gilt|overnight|money market/i.test(it.cat || '');
@@ -3997,15 +4024,23 @@ function fundReport() {
     for (const a of Object.values(g)) { a.fl.sort((x, y) => x[0].localeCompare(y[0])); a.x = xirr([...a.fl, [today, a.xv]]); const ins = a.fl.filter(f => f[1] < 0), tin = ins.reduce((x, f) => x - f[1], 0); a.age = tin ? ins.reduce((x, f) => x - f[1] * (new Date(today) - new Date(f[0])) / 2.63e9, 0) / tin : null; a.bx = a.ok && a.fl.length ? xirr([...a.fl, [today, a.bv]]) : null; } return g; };
   return { rows, people: group(r => r.it.owner), all: group(() => 'All')['All'] };
 }
+const isElss = it => /elss|tax ?saver|long term equity/i.test((it.cat || '') + ' ' + (it.name || ''));
+function stockLtFY() {             // long-term gain already booked this April–March on your Zerodha share sales (FIFO, held over 1 year)
+  const fy = fyStart(ist().date), lots = {}; let g = 0;
+  for (const t of TR('real').slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''))) { const L = lots[t.sym] = lots[t.sym] || [];
+    if (t.side !== 'S') { L.push({ d: t.date, q: +t.qty, p: +t.price }); continue; } let q = +t.qty;
+    while (q > 0 && L.length) { const l = L[0], k = Math.min(q, l.q); if (t.date >= fy && l.d && l.d <= addDays(t.date, -366)) g += k * (+t.price - l.p); l.q -= k; q -= k; if (l.q <= 0) L.shift(); } }
+  return g; }
 function harvestPlan(rep) {        // per person: book up to ₹1.25 L of long-term equity gain tax-free each financial year
-  const today = ist().date, fy = fyStart(today), lt = addDays(today, -366), out = {};
+  const today = ist().date, fy = fyStart(today), lt0 = addDays(today, -366), out = {};
   for (const r of rep.rows) { if (!isEquityTax(r.it) || !r.nav || (r.b.noX && /match/.test(r.b.why))) continue; const o = r.it.owner || '–', P = out[o] = out[o] || { booked: 0, avail: 0, sells: [] };
     for (const x of r.b.real) if (x.d >= fy && x.gain != null && x.buyD && x.buyD <= addDays(x.d, -366)) P.booked += x.gain;
+    const lt = isElss(r.it) ? addDays(today, -1096) : lt0;   // ELSS units are locked for 3 years
     let units = 0, gain = 0; for (const l of r.b.lots) { if (!l.d || l.d > lt) break; units += l.u; gain += l.u * r.nav - l.c; }    // FIFO: only the oldest lots can be sold first
-    if (gain > 0) P.sells.push({ it: r.it, units, gain, nav: r.nav, lots: r.b.lots, exact: r.b.exact }); }
+    if (gain > 0) P.sells.push({ it: r.it, units, gain, nav: r.nav, lots: r.b.lots, exact: r.b.exact, lt }); }
   for (const P of Object.values(out)) { P.room = Math.max(0, 125000 - P.booked); let room = P.room; P.plan = [];
     for (const s of P.sells.sort((a, b) => b.gain - a.gain)) { if (room <= 100) break; let u = 0, g = 0;
-      for (const l of s.lots) { if (!l.d || l.d > lt) break; const gpu = s.nav - l.c / l.u; if (gpu <= 0) { u += l.u; g += l.u * gpu; continue; } const take = Math.min(l.u, (room - g) / gpu); u += take; g += take * gpu; if (take < l.u) break; }
+      for (const l of s.lots) { if (!l.d || l.d > s.lt) break; const gpu = s.nav - l.c / l.u; if (gpu <= 0) { u += l.u; g += l.u * gpu; continue; } const take = Math.min(l.u, (room - g) / gpu); u += take; g += take * gpu; if (take < l.u) break; }
       if (g > 500) { P.plan.push({ it: s.it, u, g, amt: u * s.nav, exact: s.exact }); room -= g; } }
     P.avail = P.sells.reduce((a, s) => a + s.gain, 0); }
   return out;
@@ -4049,7 +4084,8 @@ function reportHtml() {
     ${Object.keys(H).length ? Object.entries(H).filter(([, P]) => P.plan.length || P.booked > 0 || P.avail > 0).map(([o, P]) => `<div style="margin:8px 0"><b>${esc(o)}</b>: <span class="mute">booked this year ₹${f0(P.booked)} · room left ₹${f0(P.room)} · long-term gain sitting now ₹${f0(P.avail)}</span>
       ${P.plan.length ? `<ul style="margin:4px 0 0 18px;padding:0">${P.plan.map(x => `<li>Sell <b>${x.u.toLocaleString('en-IN', { maximumFractionDigits: 3 })} units</b> of ${esc(x.it.name.replace(/ - (Direct Plan|Direct).*$/i, ''))} (≈₹${f0(x.amt)}) → books ₹${f0(x.g)} gain tax-free${x.exact ? '' : ' <span class="warn">(estimate)</span>'}</li>`).join('')}</ul>` : `<div class="mute" style="font-size:12.5px">${P.room <= 100 ? 'This year\'s ₹1.25 L is used up.' : 'Nothing held over 1 year with a gain yet.'}</div>`}</div>`).join('')
       : '<div class="mute" style="font-size:12.5px">No equity fund units older than 1 year with a gain yet.</div>'}
-    <p class="hint">Only equity funds count. Only units held over 1 year (the oldest go out first: FIFO). Sell, then buy the same fund back the same or next day: the gain is booked tax-free, and the cost goes up, so future tax is lower. Best done in Feb–March. Check exit load first. A guide, not tax advice.</p>`;
+    ${(() => { const g = stockLtFY(); return g > 0 ? `<p class="warn" style="font-size:12.5px">Your Zerodha share sales booked ₹${f0(g)} long-term gain this year. The ₹1.25 L is shared between shares and equity funds for the same person, so take this off that person's room above.</p>` : ''; })()}
+    <p class="hint">Only equity funds count (ELSS units only after their 3-year lock). Only units held over 1 year (the oldest go out first: FIFO). Sell, then buy the same fund back the same or next day: the gain is booked tax-free, and the cost goes up, so future tax is lower. Best done in Feb–March. Check exit load first. A guide, not tax advice.</p>`;
 }
 function casCardHtml(W) {
   const byO = {}; for (const p of W.parts.filter(p => p.folio || ((p.code || p.casDate) && p.val > 0))) { const o = p.owner || '–', b = byO[o] = byO[o] || { v: 0, c: 0, n: 0, sip: 0 }; b.v += p.val; b.c += +p.cost || 0; b.n++; b.sip += sipM(p); }
@@ -4113,8 +4149,8 @@ async function restoreAll(e) { try { const j = JSON.parse(await e.target.files[0
   loadNavs(true); render(); toast('Restored from the file.'); } catch (x) { alert('That file is not a backup from this app.'); } }
 
 // ───── 🔁 Rebalance day: what to sell and buy in Zerodha, as a tick-off list ─────
-function kthTradingDay(y, m, k) { const d = new Date(Date.UTC(y, m, 1)); let n = 0; for (;;) { if (![0, 6].includes(d.getUTCDay()) && ++n === k) return d.toISOString().slice(0, 10); d.setUTCDate(d.getUTCDate() + 1); } }
-const nextWeekday = s => { let d = addDays(s, 1); while ([0, 6].includes(new Date(d + 'T00:00:00Z').getUTCDay())) d = addDays(d, 1); return d; };
+function kthTradingDay(y, m, k) { const d = new Date(Date.UTC(y, m, 1)); let n = 0; for (;;) { if (![0, 6].includes(d.getUTCDay()) && !isHoli(d.toISOString().slice(0, 10)) && ++n === k) return d.toISOString().slice(0, 10); d.setUTCDate(d.getUTCDate() + 1); } }
+const nextWeekday = s => { let d = addDays(s, 1); while ([0, 6].includes(new Date(d + 'T00:00:00Z').getUTCDay()) || isHoli(d)) d = addDays(d, 1); return d; };
 function rbDates() {
   const t = ist(), out = [];
   for (const [k, who] of [[1, 'MID 10 (half A) + GROWTH 10'], [11, 'MID 10 B (half B)']]) {
@@ -4155,6 +4191,7 @@ function rbPlan(PF) {
   for (const o of M.values()) {
     const h = mine.get(o.sym), have = h ? h.qty : 0, { lv } = price(o.sym, (refOf[o.sym] || [])[1] || keyOf[o.sym] || (h || {}).key);
     if (!have && o.w <= 0) continue;   // a rule exit you never bought
+    if (!lv) { L.push({ sym: o.sym, flag: o.tags.size > 1 ? 'BOTH' : [...o.tags][0] || '', w: o.w, lv, have, want: o.w <= 0 ? 0 : null, d: o.w <= 0 ? -have : 0, side: o.w <= 0 ? 'S' : 'ok', act: o.act, why: o.w <= 0 ? '' : 'no price yet: tap ↻' }); continue; }   // full exits still show without a price
     const want = cap && lv ? Math.floor(cap * o.w / 100 / lv) : 0, d = cap && lv ? want - have : 0;
     const inBand = have && want && Math.abs(d) / want <= 0.25;
     const flag = o.tags.size > 1 ? 'BOTH' : [...o.tags][0] || '';
@@ -4178,7 +4215,8 @@ function kiteOrders(xs) {
 }
 function kiteSend(xs) {
   const key = (LS.get('kiteKey', '') || '').trim(); if (!key) { toast('Add your Kite API key first: ⚙︎ Settings, or ⚙︎ Kite basket setup below the orders.'); return; }
-  const o = kiteOrders(xs).slice(0, 50); if (!o.length) { toast('No orders to send.'); return; }
+  const all = kiteOrders(xs), o = all.slice(0, 50); if (!o.length) { toast('No orders to send.'); return; }
+  if (all.length > 50) alert(`Kite takes 50 orders at a time. Sending the first 50 of ${all.length}: tick them off here, then tap Send again for the rest.`);
   const f = document.createElement('form'); f.method = 'POST'; f.action = 'https://kite.zerodha.com/connect/basket'; f.target = '_blank'; f.style.display = 'none';
   for (const [n, v] of [['api_key', key], ['data', JSON.stringify(o)]]) { const i = document.createElement('input'); i.type = 'hidden'; i.name = n; i.value = v; f.appendChild(i); }
   document.body.appendChild(f); f.submit(); f.remove();
@@ -4188,7 +4226,7 @@ function renderRebal(PF) {
   const el = $('v-my'), P0 = rbPlan(PF), ticks = LS.get('rbTicks', {}), dates = rbDates(), t = ist(), pend = ports().filter(p => isFinal(p) && p.pending);
   const W = wealthNow(), stockTarget = W.total ? W.total * WB.stocks[1] / 100 : 0;
   const sells = P0.L.filter(x => x.side === 'S'), buys = P0.L.filter(x => x.side === 'B'), oks = P0.L.filter(x => x.side === 'ok');
-  const tk = x => `${t.date.slice(0, 7)}|${x.sym}|${x.side}`, done = [...sells, ...buys].filter(x => ticks[tk(x)]).length;
+  const tk = x => `${t.date}|${x.sym}|${x.side}`, done = [...sells, ...buys].filter(x => ticks[tk(x)]).length;
   const exitWatch = PF.filter(p => isFinal(ports().find(q => q.id === p.id) || {})).flatMap(p => p.rows.filter(r => r.st && r.st.k !== 'hold').map(r => ({ ...r, pt: p.title })));
   const line = x => { const amt = Math.abs(x.d) * (x.lv || 0), on = ticks[tk(x)];
     return `<div class="rbl" style="display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid var(--line);${on ? 'opacity:.5;' : ''}">
@@ -4220,7 +4258,7 @@ function renderRebal(PF) {
           <input class="f" id="rbkkey" placeholder="Kite API key" value="${esc(LS.get('kiteKey', ''))}" autocomplete="off" style="max-width:260px">
           <p class="hint" style="margin:6px 0 0">The app opens Kite with the orders filled in. You log in to Kite, check each order (you can edit or remove any) and press <b>Place all</b>. You place the orders yourself, so no static IP or paid API is needed. Sell first: if cash is short, send <b>Buys only</b> again after the sells fill. Then tick the lines here and tap Save ticked as trades.</p></details></div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px"><button class="btn pri" id="rbsave" ${done ? '' : 'disabled'}>Save ticked as trades</button><span class="mute" style="font-size:12px">adds them to Real (Zerodha) at the live price, with a diary note</span></div>
-      <p class="hint">Place orders near the close (3:20–3:29 PM) on the buy day, like the paper portfolio. Holdings within 25% of their target are left alone, which saves costs. NSE holidays are not counted in the dates.</p></div>
+      <p class="hint">Place orders near the close (3:20–3:29 PM) on the buy day, like the paper portfolio. Holdings within 25% of their target are left alone, which saves costs. Known NSE holidays are skipped in the dates.</p></div>
     <div class="card c5"><h3>Holding, nothing to do <span class="r mute">${oks.length}</span></h3>
       ${oks.map(x => `<div class="mv" data-s="${x.sym}"><span class="symb">${x.sym}</span><span class="mute" style="font-size:12px">${f0(x.have)} / ${f0(x.want)}${x.why ? ' · ' + x.why : ''}</span></div>`).join('') || '<div class="mute">–</div>'}
       ${exitWatch.length ? `<h3 style="margin-top:16px">Exit watch · Friday close</h3>${exitWatch.map(r => `<div class="mv" data-s="${r.sym}"><span><span class="symb">${r.sym}</span> <span class="mute" style="font-size:11px">${r.pt}</span></span><span class="pill p-${r.st.k}">${r.st.t}</span></div>`).join('')}` : ''}
@@ -4229,7 +4267,7 @@ function renderRebal(PF) {
   bindSeg(el);
   $('rbcap').onchange = () => { LS.set('realCap', $('rbcap').value.replace(/[^0-9.]/g, '')); render(); };
   if ($('rbuse')) $('rbuse').onclick = e => { e.preventDefault(); LS.set('realCap', String(Math.round(stockTarget))); render(); };
-  el.querySelectorAll('[data-tick]').forEach(c => c.onchange = () => { const k = LS.get('rbTicks', {}); for (const x of Object.keys(k)) if (!x.startsWith(t.date.slice(0, 7))) delete k[x]; if (c.checked) k[c.dataset.tick] = Date.now(); else delete k[c.dataset.tick]; LS.set('rbTicks', k); render(); });
+  el.querySelectorAll('[data-tick]').forEach(c => c.onchange = () => { const k = LS.get('rbTicks', {}); for (const x of Object.keys(k)) if (!x.startsWith(t.date)) delete k[x]; if (c.checked) k[c.dataset.tick] = Date.now(); else delete k[c.dataset.tick]; LS.set('rbTicks', k); render(); });
   $('rbclear').onclick = () => { LS.set('rbTicks', {}); render(); };
   const open_ = xs => xs.filter(x => !ticks[tk(x)]);
   $('rbkite').onclick = () => kiteSend([...open_(sells), ...open_(buys)]);
@@ -4359,6 +4397,7 @@ function render() {
   else if (view === 'paper') { const i = Math.max(0, ports().findIndex(p => p.id === paperSel)); if (ports()[i]) renderPort(ports()[i], PF[i]); }
   if (drawerSym && !document.activeElement.closest('#drawer input, #drawer select')) drawDrawer();
   savePrices();
+  for (const k of Object.keys(CHARTS)) if (!document.getElementById(k)) delete CHARTS[k];   // forget charts no longer on screen
   $('foot').textContent = `Evening data ${D.date} · made ${D.made || ''} IST · prices from Upstox · info only, not advice`;
 }
 let adlAt = 0;
@@ -4436,8 +4475,8 @@ $('reload').onclick = async () => { toast('Refreshing…');
   try { if (window.caches) for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}
   location.reload(); };
 $('theme').onclick = () => { const cur = LS.get('theme', 'auto'), dark = cur === 'dark' || (cur === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); LS.set('theme', dark ? 'light' : 'dark'); applyTheme(); };
-document.addEventListener('keydown', e => { if (e.key === '/' && document.activeElement !== $('q') && !e.target.closest('input')) { e.preventDefault(); $('q').focus(); } if (e.key === 'Escape') closeDrawer();
-  if (/^[1-8]$/.test(e.key) && !e.target.closest('input, select, textarea') && !e.metaKey && !e.ctrlKey) { view = TABS[+e.key - 1][0]; LS.set('view3', view); render(); } });
+document.addEventListener('keydown', e => { if (e.key === '/' && document.activeElement !== $('q') && !e.target.closest('input, textarea, select, [contenteditable]')) { e.preventDefault(); $('q').focus(); } if (e.key === 'Escape') closeDrawer();
+  if (/^[1-9]$/.test(e.key) && TABS[+e.key - 1] && !e.target.closest('input, select, textarea, [contenteditable]') && !e.metaKey && !e.ctrlKey) { view = TABS[+e.key - 1][0]; LS.set('view3', view); render(); } });
 $('gear').onclick = () => { showSetup(!setupOpen); window.scrollTo(0, 0); };
 
 async function tick() {
@@ -4454,6 +4493,7 @@ document.addEventListener('visibilitychange', async () => {
 (async () => {
   if (!TABS.some(t => t[0] === view)) view = 'today';
   if (view === 'watch') { view = 'lists'; listSel = 'watch'; }
+  try { fixIds(); } catch (e) {}
   if (await restoreMine()) toast('Your saved trades / lists were restored from this device\'s backup store.');
   render(); if (syncOn()) await Promise.race([syncNow('start'), new Promise(r => setTimeout(r, 8000))]); await loadData(!D || !D.ports); await loadSectors(false); await loadLists(false); await snapshot(); connect(); render(); await loadNews(false); render();
   setInterval(tick, 60000);
