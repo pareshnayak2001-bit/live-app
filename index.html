@@ -588,7 +588,7 @@ const pc = x => x == null || isNaN(x) ? '<span class="mute">–</span>' : `<span
 const rs = x => x == null || isNaN(x) ? '–' : `<span class="${cls(x)}">${x > 0 ? '+' : x < 0 ? '−' : ''}₹${f0(Math.abs(x))}</span>`;
 const fp = x => x == null ? '–' : x.toFixed(1) + '%';
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const tvUrl = s => `https://www.tradingview.com/chart/?symbol=NSE:${encodeURIComponent(s)}`;
+const tvUrl = s => { const b = typeof boardOf === 'function' ? boardOf(s) : null; return b && b.exch === 'BSE' ? `https://www.tradingview.com/chart/?symbol=BSE:${encodeURIComponent(s.replace(/-BSE$/, ''))}` : `https://www.tradingview.com/chart/?symbol=NSE:${encodeURIComponent(s)}`; };
 const brColor = v => v == null ? 'var(--mute)' : v >= 40 ? 'var(--up)' : v >= 25 ? 'var(--warn)' : 'var(--dn)';
 function heat(x) {   // diverging colour for a % change
   if (x == null || isNaN(x)) return '#5a6270';
@@ -1536,13 +1536,16 @@ let keysTried = false;
 async function resolveKeys() {   // stocks on the lists that the live feed does not track yet: look their Upstox keys up once
   if (!D) return; const u = universe(), need = new Set();
   for (const n of ['universe_board.csv', 'quality_app.csv', 'quality_list.csv', 'watch150.csv', 'ipo_tracker.csv', 'patterns.csv']) for (const r of listRows(n) || []) if (r.symbol && (r.exch || 'NSE') === 'NSE' && !u.has(r.symbol)) need.add(r.symbol);
-  if (!need.size || keysTried) return; keysTried = true;
+  const bseNew = (listRows('universe_board.csv') || []).some(r => r.exch === 'BSE' && r.isin && !u.has(r.symbol));
+  if ((!need.size && !bseNew) || keysTried) return; keysTried = true;
   const m = await loadMaster(), x = LS.get('keyx', {}), ks = [];
   for (const s of need) if (m[s]) { x[s] = m[s][0]; ks.push(m[s][0]); }
+  for (const r of listRows('universe_board.csv') || []) if (r.exch === 'BSE' && r.isin && !u.has(r.symbol)) { x[r.symbol] = 'BSE_EQ|' + r.isin; ks.push(x[r.symbol]); }   // BSE-only board stocks (NSE Ltd)
   LS.set('keyx', x); for (let i = 0; i < ks.length; i += 400) await snapshotKeys(ks.slice(i, i + 400)); if (ws) { ws.close(); } render();
 }
 const listKeys = () => { const u = universe(), out = []; for (const n of ['universe_board.csv', 'quality_app.csv', 'quality_list.csv', 'watch150.csv', 'ipo_tracker.csv', 'patterns.csv']) for (const r of listRows(n) || []) { const k = u.get(r.symbol); if (k) out.push(k); } return out; };
-const lk = s => `${badge(s)}${qualChip(s)}${miniHtml(s)}<span class="lks"><a href="${tvUrl(s)}" target="_blank" rel="noopener" title="TradingView">TV</a><a href="https://www.screener.in/company/${encodeURIComponent(s)}/consolidated/" target="_blank" rel="noopener" title="Screener">SC</a></span>`;
+const lk = s => `${badge(s)}${qualChip(s)}${miniHtml(s)}<span class="lks"><a href="${tvUrl(s)}" target="_blank" rel="noopener" title="TradingView">TV</a><a href="https://www.screener.in/company/${encodeURIComponent(scId(s))}/consolidated/" target="_blank" rel="noopener" title="Screener">SC</a></span>`;
+const scId = s => { const b = boardOf(s); return b && b.exch === 'BSE' && b.bse_code ? String(b.bse_code).split('.')[0] : s; };   // BSE-only: Screener uses the BSE code
 const num = v => v === '' || v == null || isNaN(+v) ? null : +v;
 let listSel = LS.get('listSel2', 'stocks'), qFilt = LS.get('qFilt', 'all'), lSort = LS.get('lSort', {});
 function sortRows(id, rows, cols, def) {
@@ -1623,7 +1626,7 @@ function renderLists() {
       const { so, rows } = sortRows('i', I, cols, { k: 'o', asc: true });
       body = `<div class="card"><h3>🆕 New listings · IPOs of the last 12 months <span class="r mute">${I.length} · ${I.filter(r => +r.strong === 1).length} 💪 strong · strong first</span></h3><div class="wrap"><table><thead><tr>${sth('i', so, 'sym', 'Stock')}${sth('i', so, 'listed', 'Listed', 'hide-s x')}<th class="hide-s x">Issue ₹</th>${sth('i', so, 'ltp', 'Price')}${sth('i', so, 'g', 'Gain vs issue')}${sth('i', so, 'lg', 'Listing day', 'hide-s x')}${sth('i', so, 'hi', 'From high', 'hide-s')}${sth('i', so, 'cr', '₹ Cr/day', 'hide-s x')}${sth('i', so, 'o', 'Signal')}</tr></thead><tbody>
         ${rows.map(r => { const bse = r.exch === 'BSE', x = bse ? { lv: num(r.close), c: null } : live(r.symbol), lv = x.lv || num(r.close), g = lv && num(r.issue) ? 100 * (lv / r.issue - 1) : num(r.gain_pct);
-          return `<tr ${bse ? '' : `data-s="${r.symbol}"`}><td style="text-align:left"><span class="symb">${r.symbol}</span>${bse ? `<span class="lks"><a href="https://www.tradingview.com/chart/?symbol=BSE:${encodeURIComponent(r.symbol)}" target="_blank" rel="noopener">TV</a><a href="https://www.screener.in/company/${encodeURIComponent(r.symbol)}/" target="_blank" rel="noopener">SC</a></span>` : lk(r.symbol)}<small>${r.exch}${r.days ? ' · ' + r.days + ' days' : ''}${+r.strong === 1 ? ' · <b style="color:var(--up,#16a34a)">💪 strong</b>' : ''}</small></td>
+          return `<tr ${bse ? '' : `data-s="${r.symbol}"`}><td style="text-align:left"><span class="symb">${r.symbol}</span>${bse ? `<span class="lks"><a href="https://www.tradingview.com/chart/?symbol=BSE:${encodeURIComponent(r.symbol)}" target="_blank" rel="noopener">TV</a><a href="https://www.screener.in/company/${encodeURIComponent(((boardOf(r.symbol) || {}).bse_code || r.symbol).split('.')[0])}/" target="_blank" rel="noopener">SC</a></span>` : lk(r.symbol)}<small>${r.exch}${r.days ? ' · ' + r.days + ' days' : ''}${+r.strong === 1 ? ' · <b style="color:var(--up,#16a34a)">💪 strong</b>' : ''}</small></td>
             <td class="hide-s x">${r.listed}</td><td class="hide-s x">${num(r.issue) == null ? '–' : f2(+r.issue)}</td><td>${f2(lv)}<small>${pc(x.c)}</small></td><td>${g == null ? '–' : pc(g)}</td><td class="hide-s x">${num(r.list_gain_pct) == null ? '–' : pc(+r.list_gain_pct)}</td>
             <td class="hide-s">${num(r.from_high_pct) == null ? '–' : pc(+r.from_high_pct)}</td><td class="hide-s x">${num(r.cr_day) == null ? '–' : (+r.cr_day).toFixed(1)}</td><td style="font-size:12px">${+r.strong === 1 ? `<span class="pill p-hold" style="font-size:10.5px" title="above listing-day high ₹${esc(r.list_high || '')}, within 10% of its high, above its 50-day average, ₹10 Cr+/day, gain since day 5 ${esc(r.ret_since_d5 || '')}% vs top-20% bar ${esc(r.rs_cut || '')}%">💪 Strong new listing</span> ` : ''}${esc(r.signal || '')}</td></tr>`; }).join('')}</tbody></table></div>
         <p class="hint"><b>💪 Strong new listing</b> = trading above its listing-day high, within 10% of its high since listing, above its 50-day average, at least ₹10 Cr a day, and its gain since day 5 is in the top 20% of all stocks' 6-month gains. <b>Info only</b>: on 11 Dec 2026 we tested buying these early (from 2 or 3 months) inside MID 10 and it lost to the 6-month wait (25.1% vs 26.4% a year, worse in both halves, worst fall −33.5% vs −31.8%), so they stay out of the portfolios. Watch only: these are not in MID 10 yet because the momentum rule needs about a year of prices. 🚀 = at its highest since listing (IPO-base breakout), 📈 = above its first-10-day high, 🔻 = below issue price. Prices live for NSE listings.</p></div>`; }
@@ -1710,12 +1713,14 @@ function stocksHtml() {
 
 // ───── 💪 Daily ranked (PARESH 10 Dec: "list of stocks which we see everyday, ranked from the strongest"): the stocks on the daily lists, once, strongest first ─────
 let dFilt = LS.get('dFilt', 'all');
-const DKC = { real: 'var(--up)', mine: '#e0a800', next: 'var(--acc)', paper: '#8a6cff', list: 'var(--mute)', setup: 'var(--warn)' };
+const DKC = { real: 'var(--up)', mine: '#e0a800', next: 'var(--acc)', paper: '#8a6cff', list: 'var(--mute)', setup: 'var(--warn)', new: '#0ea5a4' };
 function strengthOf(sym) {   // Strength 0–100 = RS rating 50 + trend 20 (above 50/150/200-day, 200-day rising) + near 52-week high 20 (0 at −30%) + 1-month move 10 (−20%…+30%)
   const b = boardOf(sym) || {}, v = k => num(b[k]);
-  const rs = v('rs'), hi = v('off_high'), r30 = v('r30'), tr = ['vs50', 'vs150', 'vs200', 'up200'].filter(k => v(k) > 0).length, has = rs != null;
+  // 17 Dec 2026: a young listing (no 150/200-day average yet) is checked against its average since listing instead (vs_list, up_list)
+  const young = v('vs200') == null && v('vs_list') != null, tv = [v('vs50'), v('vs150') ?? (young ? v('vs_list') : null), young ? v('vs_list') : v('vs200'), young ? v('up_list') : v('up200')];
+  const rs = v('rs'), hi = v('off_high'), r30 = v('r30'), tr = tv.filter(x => x > 0).length, has = rs != null;
   const pRs = has ? rs / 99 * 50 : 0, pTr = tr * 5, pHi = hi == null ? 0 : Math.max(0, 1 + Math.min(0, hi) / 30) * 20, pM = r30 == null ? 0 : (Math.max(-20, Math.min(30, r30)) + 20) / 50 * 10;
-  return { rs, hi, r30, r5: v('r5'), r100: v('r100'), close: v('close'), tr, str: has ? pRs + pTr + pHi + pM : null, parts: [pRs, pTr, pHi, pM] };
+  return { rs, hi, r30, r5: v('r5'), r100: v('r100'), close: v('close'), tr, young, age: v('age'), bse: b.exch === 'BSE', str: has ? pRs + pTr + pHi + pM : null, parts: [pRs, pTr, pHi, pM] };
 }
 function dailyRows() {
   const M = new Map(), add = (s, label, kind) => { if (!s || s === 'GOLDBEES') return; s = String(s).trim(); if (!M.has(s)) M.set(s, { sym: s, src: [] }); const o = M.get(s); if (!o.src.some(t => t[0] === label)) o.src.push([label, kind]); };
@@ -1732,7 +1737,13 @@ function dailyRows() {
   (listRows('verdicts.csv') || []).filter(r => r.verdict === 'BUY').forEach(r => add(r.symbol, '⚖️ BUY verdict', 'setup'));
   (listRows('tight_setups.csv') || []).filter(r => r.status === 'READY' || r.status === 'TRIGGERED').forEach(r => add(r.symbol, '🎯 tight ' + r.status.toLowerCase(), 'setup'));
   (listRows('nitin_setups.csv') || []).forEach(r => add(r.symbol, '🏹 Nitin setup', 'setup'));
-  const F = new Map((listRows('fund_app.csv') || []).map(r => [r.symbol, r])), w = { real: 6, mine: 5, next: 4, paper: 3, list: 2, setup: 1 };
+  // 17 Dec 2026 (PARESH: "why am I not getting stocks like Indo-MIM and NSE"): strong new listings and strong BSE-only stocks join too
+  (listRows('ipo_tracker.csv') || []).filter(r => +r.strong === 1).forEach(r => add(r.symbol, '🆕 strong new listing', 'new'));
+  (listRows('universe_board.csv') || []).forEach(r => { const rs = num(r.rs), age = num(r.age), cr = num(r.cr_day);
+    if (rs == null || rs < 80 || (cr != null && cr < 10)) return;
+    if (r.exch === 'BSE') add(r.symbol, '🏦 BSE-only, RS ' + rs.toFixed(0), 'new');
+    else if (age != null && age < 250) add(r.symbol, '🆕 listed ' + age.toFixed(0) + ' days, RS ' + rs.toFixed(0), 'new'); });
+  const F = new Map((listRows('fund_app.csv') || []).map(r => [r.symbol, r])), w = { real: 6, mine: 5, next: 4, paper: 3, list: 2, new: 1.5, setup: 1 };
   return [...M.values()].map(o => {
     const f = F.get(o.sym) || {};
     o.src.sort((a, z) => w[z[1]] - w[a[1]]);
@@ -1742,8 +1753,8 @@ function dailyRows() {
 function dailyHtml() {
   const A = dailyRows();
   if (!A.length) return '<div class="card empty">The daily lists arrive with the evening run.</div>';
-  const F = { all: () => true, top: o => o.str != null && o.str >= 90, real: o => o.kinds.has('real'), mine: o => o.kinds.has('mine'), next: o => o.kinds.has('next') || o.kinds.has('paper'), list: o => o.kinds.has('list'), setup: o => o.kinds.has('setup'), multi: o => o.src.length >= 3 };
-  const L = { all: 'All', top: '💪 Strength 90+', real: 'Real money', mine: '✅ ★ Mine', next: 'Next / paper', list: '💎 🏛 🔥 Top 150', setup: 'Setups & BUY verdicts', multi: 'On 3+ lists' };
+  const F = { all: () => true, top: o => o.str != null && o.str >= 90, real: o => o.kinds.has('real'), mine: o => o.kinds.has('mine'), next: o => o.kinds.has('next') || o.kinds.has('paper'), list: o => o.kinds.has('list'), new: o => o.kinds.has('new') || o.young || o.bse, setup: o => o.kinds.has('setup'), multi: o => o.src.length >= 3 };
+  const L = { all: 'All', top: '💪 Strength 90+', real: 'Real money', mine: '✅ ★ Mine', next: 'Next / paper', list: '💎 🏛 🔥 Top 150', new: '🆕 New & BSE-only', setup: 'Setups & BUY verdicts', multi: 'On 3+ lists' };
   const ranked = A.filter(o => o.str != null).sort((a, b) => b.str - a.str); ranked.forEach((o, i) => o.rank = i + 1);
   const cols = { rk: o => o.rank ?? 9999, sym: o => o.sym, ltp: o => live(o.sym).lv, c: o => live(o.sym).c, str: o => o.str, rs: o => o.rs, hi: o => o.hi, r30: o => o.r30, r5: o => o.r5, rt: o => o.rating, n: o => o.src.length };
   const { so, rows } = sortRows('dl', A.filter(F[dFilt] || F.all), cols, { k: 'rk', asc: true });
@@ -1752,11 +1763,11 @@ function dailyHtml() {
   const dots = n => `<span title="${n} of 4: above 50, 150, 200-day average, 200-day rising" style="letter-spacing:1px;font-size:10px">${'●'.repeat(n)}<span class="mute">${'○'.repeat(4 - n)}</span></span>`;
   return `<div class="card"><h3>💪 Daily stocks, strongest first <span class="r mute">${A.length} stocks from the lists you see every day · ${((listRows('universe_board.csv') || [])[0] || {}).date || ''}</span></h3>
     <div class="chips">${Object.keys(F).map(k => `<button data-df="${k}" class="${dFilt === k ? 'on' : ''}">${L[k]} ${A.filter(F[k]).length}</button>`).join('')}</div>
-    <p class="hint" style="margin:0 0 8px">Tags show where each stock comes from: <b style="color:${DKC.real}">real money</b> · <b style="color:${DKC.mine}">mine</b> · <b style="color:${DKC.next}">next for MID 10</b> · <b style="color:${DKC.paper}">paper list</b> · <b class="mute">strong / leader / theme / Top 150</b> · <b style="color:${DKC.setup}">setup</b>. Tap a row for chart, news and numbers.</p>
+    <p class="hint" style="margin:0 0 8px">Tags show where each stock comes from: <b style="color:${DKC.real}">real money</b> · <b style="color:${DKC.mine}">mine</b> · <b style="color:${DKC.next}">next for MID 10</b> · <b style="color:${DKC.paper}">paper list</b> · <b class="mute">strong / leader / theme / Top 150</b> · <b style="color:${DKC.new}">new listing / BSE-only</b> · <b style="color:${DKC.setup}">setup</b>. Tap a row for chart, news and numbers.</p>
     <div class="wrap"><table><thead><tr>${sth('dl', so, 'rk', '#')}${sth('dl', so, 'sym', 'Stock · where it comes from')}${sth('dl', so, 'str', 'Strength')}${sth('dl', so, 'ltp', 'Price', 'hide-s')}${sth('dl', so, 'rs', 'RS')}<th class="hide-s">Trend</th>${sth('dl', so, 'hi', 'From high', 'hide-s')}${sth('dl', so, 'r30', '1M', 'hide-s')}${sth('dl', so, 'r5', '5D', 'hide-s x')}${sth('dl', so, 'rt', 'Rating', 'hide-s x')}</tr></thead><tbody>
     ${rows.map(o => { const x = live(o.sym); return `<tr data-s="${o.sym}"><td>${o.rank ?? '–'}</td><td style="text-align:left;min-width:150px;max-width:260px;white-space:normal"><span class="symb">${o.sym}</span>${lk(o.sym)}<div style="white-space:normal;line-height:1.2">${o.src.slice(0, 6).map(pill).join('')}${o.src.length > 6 ? `<span class="mute" style="font-size:10.5px">+${o.src.length - 6}</span>` : ''}</div></td>
       <td>${sbar(o)}</td><td class="hide-s">${f2(x.lv || num((boardOf(o.sym) || {}).close))}<small>${pc(x.c)}</small></td><td>${o.rs == null ? '–' : o.rs.toFixed(0)}</td><td class="hide-s">${o.str == null ? '–' : dots(o.tr)}</td><td class="hide-s">${o.hi == null ? '–' : o.hi >= -0.5 ? '<span class="up">at high</span>' : pc(o.hi)}</td>${heatTd(o.r30, 20, 'hide-s')}${heatTd(o.r5, 6, 'hide-s x')}<td class="hide-s x">${o.rating == null ? '–' : o.rating.toFixed(0)}</td></tr>`; }).join('') || '<tr><td colspan="10" class="mute">No stocks here.</td></tr>'}</tbody></table></div>
-    <p class="hint"><b>Which stocks</b>: MID 10 (A and B) and GROWTH 10 holdings (real money), the paper lists (GROWTH 20, GROWTH 30, QUALITY 10, QUALITY 30, MID+SMALL 20, MOMENTUM 20, NITIN 9), the next 10 for MID 10, your ✅ real portfolio, 📝 paper book and ★ watch list, 💎 Strong and 🏛 Leaders, the top 5 stocks of each 🔥 improving theme, Top 150 🟢/🔵, ⚖️ BUY verdicts, 🎯 tight setups that are ready or triggered, and 🏹 Nitin setups. Each stock appears once. <b>Strength 0–100</b> (from last evening's close) = RS rating 1–99 (strength vs ~900 stocks, half the score) + trend (5 each for above the 50, 150 and 200-day averages and a rising 200-day: ●●●●) + nearness to the 52-week high (20 at the high, 0 at 30% below) + the 1-month move (up to 10). Green 90+, amber 75–89, red below 75. Hover over the score (Mac) to see its parts. Stocks with no price history (very new or BSE-only) go to the end. Info only: MID 10 and GROWTH 10 buy only their own lists on their own dates.</p></div>`;
+    <p class="hint"><b>Which stocks</b>: MID 10 (A and B) and GROWTH 10 holdings (real money), the paper lists (GROWTH 20, GROWTH 30, QUALITY 10, QUALITY 30, MID+SMALL 20, MOMENTUM 20, NITIN 9), the next 10 for MID 10, your ✅ real portfolio, 📝 paper book and ★ watch list, 💎 Strong and 🏛 Leaders, the top 5 stocks of each 🔥 improving theme, Top 150 🟢/🔵, ⚖️ BUY verdicts, 🎯 tight setups that are ready or triggered, 🏹 Nitin setups, and <b>🆕 new listings and 🏦 BSE-only stocks</b> with RS 80+ and ₹10 Cr+/day (e.g. Indo-MIM, NSE Ltd), plus every 💪 strong new listing. A stock listed under 200 days is judged on its trend since listing (above its 50-day and its rising average since listing) instead of the 150/200-day averages it does not have yet. Each stock appears once. <b>Strength 0–100</b> (from last evening's close) = RS rating 1–99 (strength vs ~900 stocks, half the score) + trend (5 each for above the 50, 150 and 200-day averages and a rising 200-day: ●●●●) + nearness to the 52-week high (20 at the high, 0 at 30% below) + the 1-month move (up to 10). Green 90+, amber 75–89, red below 75. Hover over the score (Mac) to see its parts. Stocks with under 20 days of prices go to the end. Info only: MID 10 and GROWTH 10 buy only their own lists on their own dates (new listings only after 6 months of trading, mid/small caps only, NSE only: our tests found earlier entry and BSE-only stocks did not add returns).</p></div>`;
 }
 
 // ───── 🛒 Everyday brands (PARESH 10 Dec: "the items a general person sees every day"): listed NSE companies behind household brands, strongest first, info only ─────
@@ -3210,7 +3221,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.37 · 17 Dec';
+const APPV = 'v12.38 · 17 Dec';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
