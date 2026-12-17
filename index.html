@@ -164,6 +164,10 @@
     .tiles { grid-template-columns:repeat(auto-fill, minmax(66px, 1fr)); }
   }
   @media (max-width: 760px) { body:not(.full) .sx { display:none; } }
+  body.focus .nf { display:none !important; }
+  /* 17 Dec 2026 phone fixes: header buttons fit on a 390 px screen; tables drop the mini charts and TV/SC links (in the stock card) */
+  @media (max-width: 460px) { .hbar { gap:6px; padding:8px 8px; } .brand { font-size:14.5px; gap:6px; } .brand img { width:24px; height:24px; } .iconbtn { min-width:30px; height:30px; font-size:14px; padding:0 4px; } }
+  @media (max-width: 760px) { td .minis, td .lks { display:none !important; } }
   .heat td.h { font-variant-numeric:tabular-nums; font-size:12.5px; }
   @media (min-width: 761px) { .show-s { display:none; } .mbtn { display:none; } }
 </style>
@@ -686,6 +690,7 @@ function setupHtml(open) {
     <label>GitHub read-only token (paper portfolios and levels)</label><input class="f" id="tGh" type="password" autocomplete="off" placeholder="github_pat_…" value="${esc(gh())}">
     <label>Google Gemini API key (free, for 🔍 Analyse; goes only to Google) · <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">get one ↗</a></label><input class="f" id="tGem" type="password" autocomplete="off" placeholder="AIza…" value="${esc(gem())}">
     <label>Groq API key (free, optional backup for 🔍 Analyse when Gemini's daily limit is used up; goes only to Groq) · <a href="https://console.groq.com/keys" target="_blank" rel="noopener">get one ↗</a></label><input class="f" id="tGroq" type="password" autocomplete="off" placeholder="gsk_…" value="${esc(grq())}">
+    <label>Kite API key (free Personal app, for 📲 Send to Kite on My money → 🔁 Rebalance; goes only to Zerodha) · <a href="https://developers.kite.trade" target="_blank" rel="noopener">get one ↗</a></label><input class="f" id="tKite" autocomplete="off" placeholder="the app's API key, not the secret" value="${esc(LS.get('kiteKey', ''))}">
     <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="tMinis" ${LS.get('minis', true) ? 'checked' : ''}> Tiny profit bars + P/E line beside every stock in the lists</label>
     <label style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" id="tQchip" ${LS.get('qchip', true) ? 'checked' : ''}> 🏅 Business quality score (0–100) beside every stock</label>
     <h3 style="margin-top:16px">☁︎ Sync across your devices (free, private)</h3>
@@ -702,7 +707,7 @@ function showSetup(on) {
   if ($('syncgo')) $('syncgo').onclick = async () => { $('syncgo').textContent = '☁︎ Syncing…'; const ch = await syncNow('button'); toast(SYNC.err ? 'Sync failed: ' + SYNC.err : ch ? 'Synced: brought in changes from your other devices.' : 'Synced: already the same everywhere.'); showSetup(true); };
   $('save').onclick = async () => { const sr0 = syncRepo() + syncTok(); LS.set('tSyncRepo', $('tSyncRepo').value.trim()); LS.set('tSync', $('tSync').value.trim()); LS.set('syncDev', $('tSyncDev').value.trim());
     if (syncRepo() + syncTok() !== sr0) { SYNC.err = ''; if (syncOn()) { toast('☁︎ Syncing your data…'); await syncNow('setup'); toast(SYNC.err ? 'Sync failed: ' + SYNC.err : '☁︎ Sync is on. Your data from this device and the repo is merged.'); } }
-    LS.set('tUp', $('tUp').value.trim()); LS.set('tGh', $('tGh').value.trim()); LS.set('tGem', $('tGem').value.trim()); LS.set('tGroq', $('tGroq').value.trim()); LS.set('minis', !!($('tMinis') || {}).checked); LS.set('qchip', !!($('tQchip') || {}).checked); GMOD = null; showSetup(false); errMsg = ''; disconnect(); await loadData(true); await loadSectors(true); await snapshot(); connect(); render(); };
+    LS.set('tUp', $('tUp').value.trim()); LS.set('tGh', $('tGh').value.trim()); LS.set('tGem', $('tGem').value.trim()); LS.set('tGroq', $('tGroq').value.trim()); if ($('tKite')) LS.set('kiteKey', $('tKite').value.replace(/[^A-Za-z0-9]/g, '')); LS.set('minis', !!($('tMinis') || {}).checked); LS.set('qchip', !!($('tQchip') || {}).checked); GMOD = null; showSetup(false); errMsg = ''; disconnect(); await loadData(true); await loadSectors(true); await snapshot(); connect(); render(); };
   $('notif').onclick = () => { if ('Notification' in window) Notification.requestPermission(); else alert('No notifications here. On iPhone, add the app to the Home Screen first.'); };
   $('closeSet').onclick = () => showSetup(false);
 }
@@ -732,7 +737,10 @@ function fiiCard() {   // FII / DII cash flows on Today (PARESH 6 Dec: keep visi
     <table style="margin-top:6px;font-size:12px"><tbody>${F.slice(-5).reverse().map(r => `<tr><td class="mute" style="text-align:left">${dmy(tms(r[0] + 'T18:00:00+05:30'))}</td><td>${bar(+r[1])} ${f0(+r[1])}</td><td>${bar(+r[2])} ${f0(+r[2])}</td></tr>`).join('')}
       <tr><td class="mute" style="text-align:left">${F.length} days</td><td>FII ${cr(sum(1))}</td><td>DII ${cr(sum(2))}</td></tr></tbody></table></div>`;
 }
+// 🎯 Focus (17 Dec 2026, pro-practice review): only what the real-money rules act on. Hides the cards and paper books marked .nf
+const FOCUS = () => !!LS.get('focus', false);
 function renderToday(M, PF) {
+  document.body.classList.toggle('focus', FOCUS());
   const b = M.br, m = D.mood || {}, n50 = M.idx.find(i => i.name === 'NIFTY 50') || {};
   const rule = b.above200 == null ? '' : b.above200 >= 40 ? '100% stocks' : b.above200 >= 25 ? '50% stocks · 50% gold' : 'All gold';
   const att = [];
@@ -749,25 +757,26 @@ function renderToday(M, PF) {
   const cdh = countdowns().map(([k, v, c]) => `<div><div class="k">${k}</div><div class="v ${c}">${v}</div></div>`).join('') + (myH.length
     ? `<div data-gov="my" style="cursor:pointer"><div class="k">My portfolio today</div><div class="v">${rs(myD)} <span style="font-size:13px">${myV - myD ? pc(100 * myD / (myV - myD)) : ''}</span></div></div>`
     : `<div data-gov="my" style="cursor:pointer"><div class="k">My portfolio</div><div class="v" style="font-size:14px;color:var(--acc)">Add your real trades →</div></div>`);
-  $('v-today').innerHTML = `<div class="grid"><div class="c12 cd">${cdh}</div>${verdictHtml(M, PF, rule)}${ideasHtml()}
+  $('v-today').innerHTML = `<div class="grid"><div class="c12" style="display:flex;justify-content:flex-end;margin-bottom:-4px"><button class="chipbtn" id="focusbtn" title="Focus: only what the real-money rules act on" style="border:1px solid var(--line);background:${FOCUS() ? 'var(--acc)' : 'var(--card)'};color:${FOCUS() ? '#fff' : 'var(--ink)'};border-radius:16px;padding:4px 12px;font:600 12.5px inherit;cursor:pointer">🎯 Focus ${FOCUS() ? 'on' : 'off'}</button></div><div class="c12 cd">${cdh}</div>${verdictHtml(M, PF, rule)}${ideasHtml()}
     <div class="card c8"><h3>NIFTY 50 · today <span class="r">${n50.ltp ? `<b class="num" style="font-size:15px;color:var(--ink)">${f2(n50.ltp)}</b> ${pc(n50.chg)}` : ''}</span></h3><div id="niftyChart"><div class="empty">Loading chart…</div></div></div>
-    ${fiiCard()}
+    <div class="c12 nf" style="display:contents">${fiiCard()}</div>
     <div class="card c4"><h3>Market regime <span class="r mute">live</span></h3>${gauge(b.above200)}
       <div style="text-align:center"><div class="mute" style="font-size:12px">stocks above their 200-day average</div><div style="font-weight:700;margin-top:4px">MID 10 rule now: <span style="color:${brColor(b.above200)}">${rule}</span></div></div>
       <div style="margin-top:12px;font-size:12.5px">${m.signal ? `<b>${esc(m.signal)}</b> <span class="mute">last evening</span>` : ''}${(m.warnings || []).map(w => `<div class="warn">⚠ ${esc(w)}</div>`).join('')}</div></div>
-    ${PF.map(pf => `<div class="card c6" data-go="${pf.id}" style="cursor:pointer"><h3>${pf.title} <span class="r">${statusPills(pf.rows)}</span></h3>
+    ${PF.map(pf => `<div class="card c6${isFinal(ports().find(q => q.id === pf.id) || {}) ? '' : ' nf'}" data-go="${pf.id}" style="cursor:pointer"><h3>${pf.title} <span class="r">${statusPills(pf.rows)}</span></h3>
       <div class="kv"><div><div class="k">Value</div><div class="v">₹${f0(pf.value)}</div></div><div><div class="k">Today</div><div class="v">${rs(pf.dayRs)}</div><div class="s">${pc(pf.day)}</div></div>
       <div><div class="k">Since start</div><div class="v">${pc(pf.total)}</div><div class="s mute">NIFTY 500 ${pf.bench == null ? '–' : (pf.bench >= 0 ? '+' : '') + pf.bench.toFixed(2) + '%'}</div></div></div></div>`).join('')}
     <div class="card c5 x"><h3>Needs attention <span class="r mute">${att.length || 'nothing'}</span></h3><div class="list">${att.length ? att.slice(0, 8).map(a => `<div class="row" data-s="${a.s}"><span class="symb">${a.s}</span>${lk(a.s)}<span class="grow mute" style="font-size:12px">${esc(a.why)}</span>${a.html}</div>`).join('') : '<div class="mute" style="padding:8px 0">All holdings comfortably above their exit lines. Nothing to do.</div>'}</div>
       ${LS.get('alertlog', []).filter(a => a.d === ist().date).slice(0, 3).map(a => `<div class="al"><small>${a.t}</small>${esc(a.m)}</div>`).join('')}</div>
-    <div class="card c7 x"><h3>Breadth today <span class="r mute">${b.live}/${b.n} live</span></h3>
+    <div class="card c7 x nf"><h3>Breadth today <span class="r mute">${b.live}/${b.n} live</span></h3>
       <div class="kv" style="margin-bottom:12px"><div><div class="k">Advances / declines</div><div class="v"><span class="up">${b.adv}</span> / <span class="dn">${b.dec}</span></div></div>
         <div><div class="k">Above 50 / 20-day</div><div class="v">${fp(b.above50)} <span class="mute" style="font-size:15px">/ ${fp(b.above20)}</span></div></div>
         <div><div class="k">Up / down 4%+</div><div class="v"><span class="up">${b.up4}</span> / <span class="dn">${b.dn4}</span></div></div><div><div class="k">20-day highs</div><div class="v">${b.hi20}</div></div></div>
       <div class="stack"><i style="width:${b.n ? 100 * b.adv / b.n : 0}%;background:var(--up)"></i><i style="width:${b.n ? 100 * (b.n - b.adv - b.dec) / b.n : 0}%;background:var(--mute)"></i><i style="width:${b.n ? 100 * b.dec / b.n : 0}%;background:var(--dn)"></i></div>
       <div style="margin-top:12px">${lineChart([{ pts: adl.map(p => [p[0], p[1]]), color: 'var(--acc)', area: true }], { h: 120, refs: [{ y: 0, label: '' }], xfmt: hhmm, yfmt: v => (v > 0 ? '+' : '') + Math.round(v), empty: 'Advance − decline line builds up while the app is open in market hours.' })}</div></div>
-    <div class="card c12 x"><h3>Top movers <span class="r mute">of ${all.length} stocks tracked</span></h3><div class="movers"><div><div class="mute" style="font-size:12px;margin-bottom:4px">Gainers</div>${mv(all.slice(0, 8))}</div><div><div class="mute" style="font-size:12px;margin-bottom:4px">Losers</div>${mv(all.slice(-8).reverse())}</div></div></div>
+    <div class="card c12 x nf"><h3>Top movers <span class="r mute">of ${all.length} stocks tracked</span></h3><div class="movers"><div><div class="mute" style="font-size:12px;margin-bottom:4px">Gainers</div>${mv(all.slice(0, 8))}</div><div><div class="mute" style="font-size:12px;margin-bottom:4px">Losers</div>${mv(all.slice(-8).reverse())}</div></div></div>
   </div>`;
+  const fb = $('focusbtn'); if (fb) fb.onclick = () => { LS.set('focus', !FOCUS()); document.body.classList.toggle('focus', FOCUS()); render(); };
   const nk = (D.indices.find(i => i.name === 'NIFTY 50') || {}).key;
   if (nk) candles(nk, 'intra').then(c => { const el = $('niftyChart'); if (!el || view !== 'today') return;
     el.innerHTML = lineChart([{ pts: c.map(x => [tms(x[0]), x[4]]), color: (n50.chg || 0) >= 0 ? 'var(--up)' : 'var(--dn)', area: true, w: 2.2 }], { h: 230, refs: [{ y: (P[nk] || {}).cp, label: 'prev close' }], xfmt: hhmm, yfmt: f0, empty: 'Chart appears once Upstox returns today’s candles.' }); });
@@ -884,7 +893,7 @@ async function renderIdx() {
 // Paper tab segment: every rule portfolio + PARESH's own paper list (6 Dec 2026)
 // 7 Dec 2026 (PARESH: "tag the list as final"): the decided real-money system = MID 10 (both halves) + GROWTH 10; engine sends final: true
 const isFinal = q => q.final != null ? !!q.final : ['mid10', 'mid10b', 'growth10'].includes(q.id);
-const paperSeg = cur => `<div class="seg" style="margin-bottom:12px">${ports().slice().sort((a, b) => isFinal(b) - isFinal(a)).map(q => `<button data-psel="${q.id}" class="${q.id === cur ? 'on' : ''}">${isFinal(q) ? '✅ ' : ''}${q.title}</button>`).join('')}<button data-psel="mylist" class="${cur === 'mylist' ? 'on' : ''}">⭐ My list</button></div>`.replace('<div class="seg" style="margin-bottom:12px">', `<div class="seg" style="margin-bottom:12px"><button data-psel="real" class="${cur === 'real' ? 'on' : ''}">✅ My real portfolio</button>`);
+const paperSeg = cur => `<div class="seg" style="margin-bottom:12px">${ports().slice().sort((a, b) => isFinal(b) - isFinal(a)).map(q => `<button data-psel="${q.id}" class="${q.id === cur ? 'on' : ''}${isFinal(q) ? '' : ' nf'}">${isFinal(q) ? '✅ ' : ''}${q.title}</button>`).join('')}<button data-psel="mylist" class="${cur === 'mylist' ? 'on' : ''} nf">⭐ My list</button></div>`.replace('<div class="seg" style="margin-bottom:12px">', `<div class="seg" style="margin-bottom:12px"><button data-psel="real" class="${cur === 'real' ? 'on' : ''}">✅ My real portfolio</button>`);
 // ───── ✅ My real portfolio (PARESH 7 Dec: "where is mid 10 + growth 10. Give me a single list. flagging") ─────
 // One list of the final system: 50% MID 10 (half A; 25% + 25% once half B holds or has a list) + 50% GROWTH 10. Inside a portfolio:
 // held stocks by current value; a portfolio still waiting for its first buy uses its target list, equal weight.
@@ -1256,6 +1265,31 @@ function myHoldings(raw, b = 'real') {
 }
 function addTrade(t, b = 'real') { const a = TR(b); a.push({ id: Date.now(), ...t }); try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
   if (LS.set(BK(b), a) && TR(b).some(x => x.id === a[a.length - 1].id)) toast(`Saved: ${t.side === 'S' ? 'SELL' : 'BUY'} ${t.qty} ${t.sym} in ${b === 'paper' ? 'My paper list' : 'your real portfolio'} (${TR(b).length} trades on this ${inApp() ? 'home-screen app' : 'browser'})`); else alert('This device has no room left to save the trade. Use "Back up to a file", then clear some browser data.'); }
+// ───── 🎯 Fills check (17 Dec 2026, pro-practice gaps): your Zerodha prices vs the price the system's book used ─────
+// The backtests assume every trade fills at the close (plus 0.3% costs a side). Pros measure the real gap ("slippage").
+// Each real trade is matched to the same stock and side in MID 10 / MID 10 B / GROWTH 10 within 5 days.
+// Slippage > 0 = you paid more on a buy (or got less on a sell) than the system's price. Info only, nothing trades.
+function fillsCheck() {
+  const F = ports().filter(p => ['mid10', 'mid10b', 'growth10'].includes(p.id)).flatMap(p => (p.fills || []).map(f => ({ d: f[0], sym: f[1], side: f[2], px: f[3], book: p.title })));
+  if (!F.length) return '';
+  const out = [];
+  for (const t of TR('real')) {
+    if (!t.date || !(t.price > 0)) continue; const side = t.side === 'S' ? 'S' : 'B';
+    const m = F.filter(f => f.sym === t.sym && f.side === side && f.px > 0).map(f => ({ f, gap: Math.abs((new Date(f.d) - new Date(t.date)) / 864e5) })).filter(z => z.gap <= 5).sort((a, b) => a.gap - b.gap)[0];
+    if (!m) continue;
+    const slip = side === 'B' ? 100 * (t.price / m.f.px - 1) : 100 * (m.f.px / t.price - 1);
+    out.push({ ...t, side, sys: m.f.px, sd: m.f.d, book: m.f.book, slip, rs: (side === 'B' ? t.price - m.f.px : m.f.px - t.price) * t.qty });
+  }
+  if (!out.length) return `<div class="card c12"><h3>🎯 Fills check <span class="r mute">your price vs the system's</span></h3><div class="empty">No trade matched yet. Add your MID 10 / GROWTH 10 buys and sells below with the Zerodha price and date; each one is compared with the system's own price for that stock (within 5 days).</div></div>`;
+  out.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const avg = out.reduce((a, r) => a + r.slip, 0) / out.length, tot = out.reduce((a, r) => a + r.rs, 0), col = v => v > 0.5 ? 'var(--dn)' : v < -0.1 ? 'var(--up)' : 'inherit';
+  return `<div class="card c12"><h3>🎯 Fills check <span class="r mute">${out.length} trades matched</span></h3>
+    <div class="kv"><div><div class="k">Average gap vs system price</div><div class="v" style="color:${col(avg)}">${avg >= 0 ? '+' : ''}${avg.toFixed(2)}%</div><div class="s mute">+ = cost to you</div></div>
+      <div><div class="k">In rupees</div><div class="v">${rs(-tot)}</div></div><div><div class="k">Backtest assumes</div><div class="v">0.00%</div><div class="s mute">close price, + 0.3% costs a side</div></div></div>
+    <div class="wrap"><table><thead><tr><th style="text-align:left">Stock</th><th>Side</th><th class="hide-s">Your date</th><th>Your price</th><th>System</th><th>Gap</th><th class="hide-s">₹</th></tr></thead><tbody>
+    ${out.slice(0, 25).map(r => `<tr data-s="${r.sym}"><td style="text-align:left"><span class="symb">${r.sym}</span><small>${esc(r.book)} · ${r.sd}</small></td><td>${r.side === 'S' ? 'SELL' : 'BUY'}</td><td class="hide-s">${r.date}</td><td>${f2(r.price)}</td><td>${f2(r.sys)}</td><td style="color:${col(r.slip)}">${r.slip >= 0 ? '+' : ''}${r.slip.toFixed(2)}%</td><td class="hide-s">${rs(-r.rs)}</td></tr>`).join('')}</tbody></table></div>
+    <p class="hint">The tests assume you trade at the closing price. If your average gap stays above about +0.5% over 2–3 months, real returns will run below the tested ones by roughly that much per trade, so try placing orders as near the close as you can (3:20–3:29 PM) with a limit price. Info only.</p></div>`;
+}
 const n5now = () => { const k = (D.indices.find(i => i.name === 'NIFTY 500') || {}).key, p = P[k] || {}; return p.ltp || p.cp; };
 let mySel = LS.get('mysel', 'mid10');
 function renderMy(PF, bk = book, el = 'v-my') {
@@ -1296,6 +1330,7 @@ function renderMy(PF, bk = book, el = 'v-my') {
         return `<tr data-s="${h.sym}"><td style="text-align:left"><span class="symb">${h.sym}</span>${lk(h.sym)}<small>${stt ? `<span class="pill p-${stt.k}" style="font-size:9.5px;padding:1px 6px">${stt.t}</span>` : esc(sectorOf(h.sym))}</small></td><td>${f0(h.qty)}<small>@ ${f2(h.avg)}</small></td><td>${f2(h.lv)}<small>${pc(h.today)}</small></td>
         <td class="hide-s x">${pc(h.today)}<small>${rs(h.todayRs)}</small></td><td>${rs(h.pnl)}<small>${pc(h.pnlp)}</small></td><td class="hide-s">₹${f0(h.val)}<small>${val ? (100 * h.val / val).toFixed(1) + '%' : ''}</small></td><td class="hide-s mute x" style="font-size:12px">${(paperSyms.get(h.sym) || ['–']).join(', ')}</td></tr>`; }).join('')}</tbody></table></div>`
       : `<div class="empty">${pap ? 'Pick any stocks below to paper trade them. Leave the price empty to buy at the live price.' : 'Add your Zerodha buys below. They stay on this device only, never in the cloud.'}</div>`}</div>
+    ${pap ? '' : fillsCheck()}
     <div class="card c5"><h3>${pap ? 'Paper buy or sell' : 'Add a trade'}</h3>
       <label>Stock symbol</label><input class="f" id="tsym" list="symlist" autocomplete="off" autocapitalize="characters" placeholder="e.g. SBC"><datalist id="symlist">${[...u.keys()].sort().map(s => `<option value="${s}">`).join('')}</datalist>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label>Buy or sell</label><select class="f" id="tside"><option value="B">Buy</option><option value="S">Sell</option></select></div><div><label>Date</label><input class="f" id="tdate" type="date" value="${ist().date}"></div>
@@ -2793,23 +2828,26 @@ function verdictHtml(M, PF, rule) {
   if (below.length) L.push(['warn', '🟠', `${below.map(r => r.sym).join(', ')} ${below.length > 1 ? 'are' : 'is'} below the exit line. Nothing to do yet: the rule decides at Friday's close.`]);
   if (watch.length) L.push(['warn', '🟡', `${watch.map(r => r.sym).join(', ')} within 2% of the exit line.`]);
   if (!sell.length && !below.length) L.push(['up', '🟢', `All ${rows.length} MID 10 stocks are HOLD. No buying or selling until the ${nextRebalance()} rebalance${sell.length ? '' : ' (or a Friday exit)'}.`]);
-  if (M.br.above200 != null) L.push([M.br.above200 >= 40 ? 'up' : 'warn', '🌡', `Breadth ${M.br.above200.toFixed(0)}% → MID 10 rule now: <b>${rule}</b>. It is applied only on rebalance day.`]);
+  if (M.br.above200 != null) L.push([M.br.above200 >= 40 ? 'up' : 'warn', '🌡', `Breadth ${M.br.above200.toFixed(0)}% → MID 10 rule now: <b>${rule}</b>. If the rule changes, the evening run acts the same day (trade at the next close).`]);
   if (listRows('crash_auto.csv') || (CRISK && CRISK.j)) { const k = crashCheck(); L.push([k.tone === 'r' ? 'dn' : k.tone === 'a' ? 'warn' : 'up', '🚨', `<span data-gov="risk" style="cursor:pointer">Crash check: <b>${esc(k.head)}</b> →</span>`]); }
   const fl = flaggedMine(7); if (fl.length) { const r = fl.filter(x => x.lvl === 'red'); L.unshift([r.length ? 'dn' : 'warn', r.length ? '🔴' : '🟠', `<span data-gov="lists" style="cursor:pointer">${r.length ? '<b>Bad news</b>' : 'News to read'} on ${[...new Set(fl.map(x => x.s))].slice(0, 4).join(', ')}: ${esc(fl[0].sub.slice(0, 90))}… →</span>`]); }
   const hit = LS.get('palerts', []).filter(a => a.done && a.at).length; if (hit) L.push(['', '🔔', `${hit} of your price alerts have hit. <span data-gov="lists" style="cursor:pointer;color:var(--acc)">See them →</span>`]);
   return `<div class="card c5"><h3>Today's verdict <span class="r mute">plain English</span></h3>${L.map(([c, ic, t]) => `<div style="display:flex;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:13.5px"><span>${ic}</span><span class="${c === 'dn' ? 'dn' : ''}">${t}</span></div>`).join('')}</div>`;
 }
+const EDGE_RX = /accumulation|near (52|high|resist)|rsi/i;
 function ideasHtml() {
   const S = new Map(), tag = (s, t, w = 1) => { const x = S.get(s) || { s, t: [], w: 0 }; if (!x.t.includes(t)) { x.t.push(t); x.w += w; } S.set(s, x); };
   for (const r of listRows('quality_app.csv') || []) { if (r.up === 'True') tag(r.symbol, r.list === 'STRICT' ? '⭐ strict quality' : '⭐ quality'); const st = num(r.eps_streak), e = num(r.eps_yoy), pe = num(r.pe), p1 = num(r.pe_1y); if (LS.get('showRet', false) && st >= 2 && e > 0 && pe && p1 && pe < p1) tag(r.symbol, 'EPS↑ PE↓'); }
   for (const r of listRows('watch150.csv') || []) if (/STRONG|MID 10|🔵|🟢/.test(r.verdict)) tag(r.symbol, /MID 10|🟢/.test(r.verdict) ? '🟢 MID 10' : '🔵 strong momentum', 1.5);
-  for (const r of listRows('patterns.csv') || []) tag(r.symbol, '📐 ' + r.pattern);
+  // 17 Dec 2026: only patterns that showed an edge in the 9 Dec screen scorecard count (accumulation, near the high / resistance,
+  // RSI > 60). Inside bar, NR7, gap-up, gap filling, highest-volume day, shakeout and 3 weeks tight showed none, so they no longer add checks.
+  for (const r of listRows('patterns.csv') || []) if (EDGE_RX.test(r.pattern)) tag(r.symbol, '📐 ' + r.pattern);
   (D.cands || []).slice(0, 20).forEach(c => tag(c.sym, 'engine top 20'));
   const A = [...S.values()].filter(x => x.t.length >= 2).sort((a, b) => b.w - a.w || b.t.length - a.t.length).slice(0, 8);
-  if (!A.length) return `<div class="card c7"><h3>Ideas most lists agree on</h3><div class="mute">Fills in once the evening run has made the quality, Top 150 and pattern lists.</div></div>`;
-  return `<div class="card c7"><h3>Ideas most lists agree on <span class="r mute">quality · momentum · patterns · engine rank</span></h3><div class="list">${A.map(x => { const v = live(x.s);
+  if (!A.length) return `<div class="card c7 nf"><h3>Ideas most lists agree on</h3><div class="mute">Fills in once the evening run has made the quality, Top 150 and pattern lists.</div></div>`;
+  return `<div class="card c7 nf"><h3>Ideas most lists agree on <span class="r mute">quality · momentum · tested patterns · engine rank</span></h3><div class="list">${A.map(x => { const v = live(x.s);
     return `<div class="row" data-s="${x.s}" style="align-items:flex-start"><div class="grow"><span class="symb">${x.s}</span> <span class="mute" style="font-size:11.5px">${x.t.length} checks</span><div class="mute" style="font-size:11.5px;margin-top:2px">${x.t.join(' · ')}</div></div><span class="num" style="white-space:nowrap">${f2(v.lv)}<small style="display:block;text-align:right">${pc(v.c)}</small></span></div>`; }).join('')}</div>
-    <p class="hint">Watch list, not buy signals: only MID 10 is the tested system. A name here has passed several separate checks, so it is worth a look on the chart.</p></div>`;
+    <p class="hint">Watch list, not buy signals: only MID 10 is the tested system. A name here has passed several separate checks, so it is worth a look on the chart. Only patterns that showed an edge in the 9 Dec test count; inside bars, gaps, volume spikes and shakeouts do not.</p></div>`;
 }
 
 // ───── fund-style risk analytics (1 year of daily closes from Upstox) ─────
@@ -2844,6 +2882,9 @@ function anaHtml(id, hold, value) {
     <div style="margin-top:12px">${lineChart([{ pts: a.curve.map(p => [p[0], p[1]]), color: 'var(--acc)', area: true, w: 2.2 }, { pts: a.curve.map(p => [p[0], p[2]]), color: 'var(--mute)' }], { h: 170, refs: [{ y: 0, label: '' }], xfmt: dmy, yfmt: v => (v > 0 ? '+' : '') + v.toFixed(0) + '%' })}
       <div class="mute" style="font-size:12px"><span style="color:var(--acc)">━</span> these stocks at today's weights &nbsp;<span>━</span> NIFTY 500 · a look-back, not a forecast (it ignores what you actually held when)</div></div></div>`;
 }
+// 17 Dec 2026: on a phone there is no hover, so tapping a badge (🔴 🟠 ⚠️ 🔑 📦 📅 ✅ ↗ and the quality score chip) shows what it means
+document.addEventListener('click', e => { if (innerWidth > 760) return; const t = e.target.closest('span[title]'); if (!t || !t.title || t.closest('button,a,th')) return;
+  if (!t.classList.contains('qchip') && !/[\u{1F300}-\u{1FAFF}\u2190-\u27BF]/u.test(t.textContent)) return; e.stopPropagation(); e.preventDefault(); toast(t.title); }, true);
 document.addEventListener('click', e => { const b = e.target.closest('[data-cmx]'); if (!b) return; e.preventDefault(); const [k, v] = b.dataset.cmx.split(':'); LS.set(k, isNaN(+v) ? v : +v); if (k.startsWith('ix')) { renderIdx(); return; } render(); });
 document.addEventListener('click', e => { const b = e.target.closest('[data-ana]'); if (!b) return; e.preventDefault(); const id = b.dataset.ana, h = ANAH[id]; if (h) analyse(id, h); });
 const ANAH = {};
@@ -3214,7 +3255,11 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.35 · 17 Dec';
+const APPV = 'v12.38 · 17 Dec';
+// Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
+(() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
+  const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
+  setTimeout(() => toast(ok ? '📲 Back from Kite: check Orders in Kite, then tick the lines in 🔁 Rebalance.' : 'Kite basket was cancelled or failed: nothing was placed.'), 1500); })();
 function freshHtml() {
   const t = ist(), hm = ms => new Date(ms + 5.5 * 3600e3).toISOString().slice(11, 16);
   let pr;
@@ -4058,16 +4103,66 @@ function rbDates() {
   }
   return out.sort((a, b) => a.buy.localeCompare(b.buy));
 }
+// 17 Dec 2026 (Kite basket): weights AFTER the coming rebalance. A portfolio with a new list (pending) counts only its new list, equal
+// weight × its stock share (the rest goes to gold); held stocks off the list weigh 0 (= sell). Stocks the rules sold since the last
+// rebalance (weekly SuperTrend, results-day fall) also weigh 0, so exit days give an exact SELL too.
+function rbWeights(PF) {
+  const P_ = ports(), byId = id => { const i = P_.findIndex(p => p.id === id); return i < 0 ? null : { p: P_[i], x: PF[i] }; };
+  const A = byId('mid10'), Bh = byId('mid10b'), G = byId('growth10');
+  const bLive = Bh && (Bh.p.rows.length || (Bh.p.targets || []).length);
+  const parts = [[A, bLive ? 25 : 50, 'MID 10'], [bLive ? Bh : null, 25, 'MID 10'], [G, 50, 'GROWTH 10']].filter(z => z[0]);
+  const M = new Map(), get = s => { if (!M.has(s)) M.set(s, { sym: s, w: 0, tags: new Set(), act: [] }); return M.get(s); };
+  let gold = 0; const keyOf = {};
+  for (const [z, share, tag] of parts) {
+    const { p, x } = z, tg = p.targets || [], held = x.rows.filter(r => r.val);
+    for (const r of p.rows) if (r.key) keyOf[r.sym] = r.key;
+    if (p.pending && tg.length) {
+      const ex = p.pend_exposure ?? p.exposure ?? 1;
+      for (const s of tg) { const o = get(s); o.w += share * ex / tg.length; o.tags.add(tag); if (!held.some(r => r.sym === s)) o.act.push(`new in ${tag}`); }
+      for (const r of held) if (!tg.includes(r.sym)) { const o = get(r.sym); o.tags.add(tag); o.act.push(`off the ${tag} list`); }
+      gold += share * (1 - ex);
+    } else if (held.length && x.value) {
+      for (const r of held) { const o = get(r.sym); o.w += share * r.val / x.value; o.tags.add(tag); }
+      gold += share * (1 - (p.exposure ?? 1));
+    }
+    for (const s of p.stopped || []) if (!held.some(r => r.sym === s) && !tg.includes(s)) { const o = get(s); o.tags.add(tag); o.act.push(`rule exit (${tag})`); }
+  }
+  return { M, gold, keyOf };
+}
 function rbPlan(PF) {
   const cap = num(LS.get('realCap', '')) || 0, R = realRows(PF), mine = new Map(myHoldings(false).filter(h => h.qty > 0 && bucketOfSym(h.sym) === 'stocks').map(h => [h.sym, h]));
-  const L = [];
-  for (const r of R) {
-    const h = mine.get(r.sym), have = h ? h.qty : 0, want = cap && r.lv ? Math.floor(cap * r.tot / 100 / r.lv) : 0, d = want - have;
+  const { M, gold, keyOf } = rbWeights(PF), L = [];
+  for (const o of M.values()) {
+    const h = mine.get(o.sym), have = h ? h.qty : 0, { lv } = price(o.sym, (refOf[o.sym] || [])[1] || keyOf[o.sym] || (h || {}).key);
+    if (!have && o.w <= 0) continue;   // a rule exit you never bought
+    const want = cap && lv ? Math.floor(cap * o.w / 100 / lv) : 0, d = cap && lv ? want - have : 0;
     const inBand = have && want && Math.abs(d) / want <= 0.25;
-    L.push({ sym: r.sym, flag: r.flag, w: r.tot, lv: r.lv, have, want, d, side: inBand || !d ? 'ok' : d > 0 ? 'B' : 'S', act: r.act, why: inBand && d ? 'within the 25% band: leave it' : '' });
+    const flag = o.tags.size > 1 ? 'BOTH' : [...o.tags][0] || '';
+    L.push({ sym: o.sym, flag, w: o.w, lv, have, want, d, side: inBand || !d ? 'ok' : d > 0 ? 'B' : 'S', act: o.act, why: inBand && d ? 'within the 25% band: leave it' : '' });
   }
-  const own = [...mine.values()].filter(h => !R.some(r => r.sym === h.sym));
-  return { cap, L, own, R };
+  const own = [...mine.values()].filter(h => !M.has(h.sym));
+  return { cap, L, own, R, gold };
+}
+// ───── 📲 Kite basket (17 Dec 2026, PARESH): Zerodha's free "offsite order" basket (Kite Publisher). The app posts the unticked
+// orders to kite.zerodha.com/connect/basket; he logs in to Kite, checks each order and presses Place all. Orders are placed by him in
+// Kite, so no static IP and no paid API. Needs only the api_key of his own free Kite Connect "Personal" app (kept on this device).
+const kiteTick = v => v < 1000 ? 0.05 : v < 5000 ? 0.1 : v < 10000 ? 0.5 : v < 20000 ? 1 : 5;   // coarse enough for NSE's price-band ticks
+function kiteLimit(lv, side) {   // marketable limit: buys up to 0.5% above the live price, sells down to 0.5% below, on the tick grid
+  const t = kiteTick(lv), v = lv * (side === 'B' ? 1.005 : 0.995), q = side === 'B' ? Math.ceil(v / t) : Math.floor(v / t);
+  return +(q * t).toFixed(2);
+}
+function kiteOrders(xs) {
+  return xs.filter(x => x.lv && x.d).map(x => { const bse = /-BSE$/.test(x.sym);
+    return { variety: 'regular', exchange: bse ? 'BSE' : 'NSE', tradingsymbol: x.sym.replace(/-BSE$/, ''), transaction_type: x.side === 'S' ? 'SELL' : 'BUY',
+             order_type: 'LIMIT', product: 'CNC', validity: 'DAY', quantity: Math.abs(x.d), price: kiteLimit(x.lv, x.side), tag: 'rebal' }; });
+}
+function kiteSend(xs) {
+  const key = (LS.get('kiteKey', '') || '').trim(); if (!key) { toast('Add your Kite API key first: ⚙︎ Settings, or ⚙︎ Kite basket setup below the orders.'); return; }
+  const o = kiteOrders(xs).slice(0, 50); if (!o.length) { toast('No orders to send.'); return; }
+  const f = document.createElement('form'); f.method = 'POST'; f.action = 'https://kite.zerodha.com/connect/basket'; f.target = '_blank'; f.style.display = 'none';
+  for (const [n, v] of [['api_key', key], ['data', JSON.stringify(o)]]) { const i = document.createElement('input'); i.type = 'hidden'; i.name = n; i.value = v; f.appendChild(i); }
+  document.body.appendChild(f); f.submit(); f.remove();
+  toast(`Opened Kite with ${o.length} orders. Log in, check them, then Place all.`);
 }
 function renderRebal(PF) {
   const el = $('v-my'), P0 = rbPlan(PF), ticks = LS.get('rbTicks', {}), dates = rbDates(), t = ist(), pend = ports().filter(p => isFinal(p) && p.pending);
@@ -4088,10 +4183,22 @@ function renderRebal(PF) {
         <div><div class="k">Ticked off</div><div class="v">${done} / ${sells.length + buys.length}</div><div class="s mute">${sells.length} sells · ${buys.length} buys</div></div></div>
       ${pend.length ? `<p style="margin:10px 0 0"><span class="pill p-watch">NEW LIST</span> ${pend.map(p => `<b>${p.title}</b> (signal ${esc(p.signal_date || '')})`).join(', ')}: buy at the next close.</p>` : ''}
       ${!P0.cap ? '<p class="warn" style="margin:10px 0 0">Type your stock money above to see shares.</p>' : ''}</div>
-    <div class="card c7"><h3>Orders to place <span class="r"><button class="btn" id="rbcopy" style="padding:4px 9px;font-size:12px">Copy list</button> <button class="btn" id="rbclear" style="padding:4px 9px;font-size:12px">Clear ticks</button></span></h3>
+    <div class="card c7"><h3>Orders to place <span class="r"><button class="btn" id="rbkite" style="padding:4px 9px;font-size:12px;border-color:var(--acc);color:var(--acc)">📲 Send to Kite</button> <button class="btn" id="rbcopy" style="padding:4px 9px;font-size:12px">Copy list</button> <button class="btn" id="rbclear" style="padding:4px 9px;font-size:12px">Clear ticks</button></span></h3>
       ${sells.length ? `<div class="mute" style="font-size:12px;margin-top:2px">1 · Sell first (frees the cash)</div>${sells.map(line).join('')}` : ''}
       ${buys.length ? `<div class="mute" style="font-size:12px;margin-top:12px">${sells.length ? '2 · Then buy' : 'Buy'}</div>${buys.map(line).join('')}` : ''}
       ${!sells.length && !buys.length ? `<div class="empty" style="padding:30px">${P0.cap ? '✓ Nothing to do: your Zerodha list matches the rules.' : 'Add stock money above.'}</div>` : ''}
+      ${P0.cap && P0.gold > 0.5 ? `<p class="warn" style="margin:10px 0 0">Breadth gold rule: ${P0.gold.toFixed(0)}% of stock money (≈₹${f0(P0.cap * P0.gold / 100)}) goes to GOLDBEES. Buy it yourself (kept apart from your weekly gold), it is not in the Kite basket.</p>` : ''}
+      <div style="margin-top:12px;padding:10px;border:1px dashed var(--line);border-radius:10px">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b style="font-size:13px">📲 Kite basket</b>
+          <button class="btn" id="rbkS" style="padding:4px 9px;font-size:12px" ${sells.some(x => !ticks[tk(x)]) ? '' : 'disabled'}>Sells only</button>
+          <button class="btn" id="rbkB" style="padding:4px 9px;font-size:12px" ${buys.some(x => !ticks[tk(x)]) ? '' : 'disabled'}>Buys only</button>
+          <span class="mute" style="font-size:12px">unticked orders · LIMIT, CNC · buys ≤0.5% above live, sells ≥0.5% below</span></div>
+        <details style="margin-top:8px" ${LS.get('kiteKey', '') ? '' : 'open'}><summary style="cursor:pointer;font-size:12.5px">⚙︎ Kite basket setup (one time, free)</summary>
+          <ol style="font-size:12.5px;margin:6px 0;padding-left:18px;line-height:1.55"><li>Open <a href="https://developers.kite.trade" target="_blank" rel="noopener">developers.kite.trade</a>, sign up with your Zerodha login and create a <b>Personal</b> app (free).</li>
+            <li>Redirect URL: <code>${esc(location.origin + location.pathname)}</code></li>
+            <li>Copy the app's <b>API key</b> (not the secret) into the box below. It stays on this device only; never paste it in chat.</li></ol>
+          <input class="f" id="rbkkey" placeholder="Kite API key" value="${esc(LS.get('kiteKey', ''))}" autocomplete="off" style="max-width:260px">
+          <p class="hint" style="margin:6px 0 0">The app opens Kite with the orders filled in. You log in to Kite, check each order (you can edit or remove any) and press <b>Place all</b>. You place the orders yourself, so no static IP or paid API is needed. Sell first: if cash is short, send <b>Buys only</b> again after the sells fill. Then tick the lines here and tap Save ticked as trades.</p></details></div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px"><button class="btn pri" id="rbsave" ${done ? '' : 'disabled'}>Save ticked as trades</button><span class="mute" style="font-size:12px">adds them to Real (Zerodha) at the live price, with a diary note</span></div>
       <p class="hint">Place orders near the close (3:20–3:29 PM) on the buy day, like the paper portfolio. Holdings within 25% of their target are left alone, which saves costs. NSE holidays are not counted in the dates.</p></div>
     <div class="card c5"><h3>Holding, nothing to do <span class="r mute">${oks.length}</span></h3>
@@ -4104,6 +4211,10 @@ function renderRebal(PF) {
   if ($('rbuse')) $('rbuse').onclick = e => { e.preventDefault(); LS.set('realCap', String(Math.round(stockTarget))); render(); };
   el.querySelectorAll('[data-tick]').forEach(c => c.onchange = () => { const k = LS.get('rbTicks', {}); for (const x of Object.keys(k)) if (!x.startsWith(t.date.slice(0, 7))) delete k[x]; if (c.checked) k[c.dataset.tick] = Date.now(); else delete k[c.dataset.tick]; LS.set('rbTicks', k); render(); });
   $('rbclear').onclick = () => { LS.set('rbTicks', {}); render(); };
+  const open_ = xs => xs.filter(x => !ticks[tk(x)]);
+  $('rbkite').onclick = () => kiteSend([...open_(sells), ...open_(buys)]);
+  $('rbkS').onclick = () => kiteSend(open_(sells)); $('rbkB').onclick = () => kiteSend(open_(buys));
+  $('rbkkey').onchange = () => { LS.set('kiteKey', $('rbkkey').value.replace(/[^A-Za-z0-9]/g, '')); toast('Kite API key saved on this device.'); };
   $('rbcopy').onclick = () => { const txt = [...sells, ...buys].map(x => `${x.side === 'S' ? 'SELL' : 'BUY'} ${x.sym} ${Math.abs(x.d)} (≈₹${f0(Math.abs(x.d) * (x.lv || 0))})`).join('\n'); navigator.clipboard && navigator.clipboard.writeText(txt).then(() => toast('Copied ' + (sells.length + buys.length) + ' orders')); };
   $('rbsave').onclick = () => { const u = universe(), n5 = n5now(); let n = 0;
     for (const x of [...sells, ...buys].filter(x => ticks[tk(x)])) { if (!x.lv) continue; addTrade({ sym: x.sym, key: u.get(x.sym), side: x.side, qty: Math.abs(x.d), price: x.lv, date: t.date, n5 }); addDiary({ sym: x.sym, kind: x.side === 'S' ? 'sell' : 'buy', why: `Rule rebalance (${x.flag})`, src: 'system', conv: 3, price: x.lv }); n++; }
