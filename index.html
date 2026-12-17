@@ -1544,15 +1544,28 @@ const live = s => { const x = price(s, universe().get(s)); return { ...x, c: chg
 const LGROUPS = [
   { id: 'mine', label: '📌 Mine & daily', sub: 'what I hold and watch', tabs: [['daily', '💪 Daily'], ['qs', '✅ My screen'], ['score', '🏁 Scoreboard'], ['imp', '↗ Improving'], ['stocks', '🧭 All my stocks'], ['watch', '★ Watch'], ['all', '🌐 All ~900'], ['rate', '📊 Ratings']] },
   { id: 'qual', label: '💎 Quality & growth', sub: 'businesses to own', tabs: [['qscore', '🏅 Quality score'], ['multi', '🚀 Multibagger ideas'], ['cheap', '🪙 Cheap growers'], ['strong', '💎 Strong'], ['growth', '🌱 Growth'], ['brands', '🛒 Everyday brands'], ['smart', '🧠 Superstars'], ['qual', '⭐ Quality', 'x']] },
-  { id: 'ideas', label: '💡 Ideas & setups', sub: 'trades and themes', tabs: [['themes', '🔥 Themes'], ['tight', '🎯 Tight'], ['nitin', '🏹 Nitin 9'], ['verdict', '⚖️ Verdicts'], ['epspe', '📈 EPS↑ P/E↓'], ['rerate', '🔄 Re-rating'], ['setups', '📐 Setups'], ['top', '🎯 Top 150', 'x'], ['ipo', '🆕 IPOs', 'x']] }];
+  { id: 'ideas', label: '💡 Ideas & setups', sub: 'trades and themes', tabs: [['themes', '🔥 Themes'], ['tight', '🎯 Tight'], ['verdict', '⚖️ Verdicts'], ['rerate', '🔄 Re-rating'], ['setups', '📐 Setups'], ['top', '🎯 Top 150', 'x'], ['ipo', '🆕 IPOs', 'x'], ['retired', '🗄 Retired'], ['nitin', '🏹 Nitin 9', 'ret'], ['epspe', '📈 EPS↑ P/E↓', 'ret']] }];
+// 17 Dec 2026 (PARESH chose): lists whose backtest found no edge sit in 🗄 Retired, one tap away. Untested lists carry a grey tag.
+const RET_PAT = new Set(['Weekly inside bar', 'NR7 / inside', 'Volume surge', 'Gap-up', 'Gap filling', 'Shakeout 200 EMA']), UNTESTED = new Set(['multi', 'imp', 'qscore', 'strong', 'smart', 'brands']);
+function retiredHtml() {
+  const it = [['nitin', '🏹 Nitin 9', 'Nitin-style swing book. Plain rules made about 0%/yr; the tuned version lost 8.1%/yr in the 2024–now holdout test.'],
+    ['epspe', '📈 EPS↑ P/E↓', 'EPS rising while P/E falls. Next 3 months +5.1% vs +4.8% for all stocks (2015–now): no edge.'],
+    ['pat', '📐 Chart setups: inside bar, NR7, gap-up, gap filling, volume surge, shakeout', 'Screen scorecard 2015–now: next 1 and 3 months no better than all liquid stocks.'],
+    ['ledger', '📒 Breadth Ledger label (Broad strength … Broad weakness)', 'The 5-step label had no forward edge (Broad weakness was followed by the best 3 months). The highs/lows numbers stay on the Risk tab.']];
+  return `<div class="card c12"><h3>🗄 Retired lists <span class="r mute">no edge in backtests</span></h3><p class="hint" style="margin-top:0">Moved here on 17 Dec 2026 because backtests found no edge. They still update every evening; tap to open.</p>
+    ${it.map(([k, l, w]) => `<div class="rkrow" style="margin:8px 0"><button class="btn" data-retgo="${k}">${l}</button><div class="hint" style="margin:4px 0 0">${w}</div></div>`).join('')}
+    <label style="display:flex;gap:6px;align-items:center;margin-top:10px;font-size:13px"><input type="checkbox" data-showret ${LS.get('showRet', false) ? 'checked' : ''}> Show the retired chart setups and the Ledger label in their old places too</label></div>`;
+}
 function renderLists() {
   const grp = LGROUPS.find(g => g.tabs.some(t => t[0] === listSel)) || LGROUPS[0];
   const seg = `<div class="mtabs">${LGROUPS.map(g => `<button data-lgrp="${g.id}" class="${g === grp ? 'on' : ''}">${g.label}<small>${g.sub}</small></button>`).join('')}</div>
-    <div class="subtabs">${grp.tabs.map(([k, l, c]) => `<button data-lsel="${k}" class="${listSel === k ? 'on' : ''} ${c || ''}">${l}</button>`).join('')}</div>`;
+    <div class="subtabs">${grp.tabs.filter(t => t[2] !== 'ret' || t[0] === listSel).map(([k, l, c]) => `<button data-lsel="${k}" class="${listSel === k ? 'on' : ''} ${c || ''}">${l}${UNTESTED.has(k) ? ' <small class="mute" style="font-size:9.5px">untested</small>' : ''}</button>`).join('')}</div>
+    ${grp.tabs.some(t => t[0] === listSel && t[2] === 'ret') ? `<div class="card c12" style="border-left:4px solid var(--mute);padding:8px 12px;margin-bottom:8px"><span class="mute" style="font-size:13px">🗄 Retired list: its backtest found no edge. Info only. <b data-lsel="retired" style="cursor:pointer;text-decoration:underline">All retired lists</b></span></div>` : ''}`;
   let body = '';
   if (listSel === 'watch') { $('v-lists').innerHTML = `${seg}<div id="v-watch"></div>`; renderWatch(); bindLists(); return; }
   if (listSel === 'setups') { $('v-lists').innerHTML = `${seg}<div id="v-setups2"></div>`; renderSetups(); bindLists(); return; }
-  if (listSel === 'daily') body = dailyHtml();
+  if (listSel === 'retired') body = retiredHtml();
+  else if (listSel === 'daily') body = dailyHtml();
   else if (listSel === 'imp') body = impHtml();
   else if (listSel === 'score') body = scoreHtml();
   else if (listSel === 'multi') body = multiHtml();
@@ -1620,6 +1633,12 @@ function renderLists() {
   $('v-lists').innerHTML = `${seg}${body}`; bindLists();
 }
 function bindLists() {
+  const vl = $('v-lists');
+  vl.querySelectorAll('[data-retgo]').forEach(b => b.onclick = () => { const k = b.dataset.retgo;
+    if (k === 'ledger') { LS.set('showRet', true); view = 'risk'; LS.set('view3', view); rkOpen.add('breadth'); LS.set('rkOpen', [...rkOpen]); render(); return; }
+    if (k === 'pat') { LS.set('showRet', true); listSel = 'setups'; } else listSel = k;
+    LS.set('listSel2', listSel); render(); });
+  vl.querySelectorAll('[data-showret]').forEach(b => b.onchange = () => { LS.set('showRet', b.checked); render(); });
   const el = $('v-lists');
   bindNew(el);
   el.querySelectorAll('[data-lsel]').forEach(b => b.onclick = () => { listSel = b.dataset.lsel; LS.set('listSel2', listSel); const g = LGROUPS.find(g => g.tabs.some(t => t[0] === listSel)); if (g) LS.set('lgrp_' + g.id, listSel); render(); });
@@ -1720,7 +1739,7 @@ function dailyRows() {
   (listRows('quality_screen.csv') || []).filter(r => r.status === 'PASS').forEach(r => add(r.symbol, '✅ My screen', 'list'));
   (listRows('verdicts.csv') || []).filter(r => r.verdict === 'BUY').forEach(r => add(r.symbol, '⚖️ BUY verdict', 'setup'));
   (listRows('tight_setups.csv') || []).filter(r => r.status === 'READY' || r.status === 'TRIGGERED').forEach(r => add(r.symbol, '🎯 tight ' + r.status.toLowerCase(), 'setup'));
-  (listRows('nitin_setups.csv') || []).forEach(r => add(r.symbol, '🏹 Nitin setup', 'setup'));
+  if (LS.get('showRet', false)) (listRows('nitin_setups.csv') || []).forEach(r => add(r.symbol, '🏹 Nitin setup', 'setup'));   // retired 17 Dec (no edge)
   const F = new Map((listRows('fund_app.csv') || []).map(r => [r.symbol, r])), w = { real: 6, mine: 5, next: 4, paper: 3, list: 2, setup: 1 };
   return [...M.values()].map(o => {
     const f = F.get(o.sym) || {};
@@ -2153,9 +2172,9 @@ function ratingsHtml() {
 let patSel = LS.get('patSel', 'all');
 const SE = () => document.querySelector('#v-lists #v-setups2') || $('v-setups');
 function renderSetups() {
-  const P0 = listRows('patterns.csv');
+  const PR0 = listRows('patterns.csv'), showRet = LS.get('showRet', false), P0 = PR0 && PR0.filter(r => showRet || !RET_PAT.has(r.pattern) || r.pattern === patSel);
   if (!P0) { SE().innerHTML = '<div class="card empty">The pattern scanner runs with the evening engine; the first list arrives after Monday evening’s run.</div>'; return; }
-  const pats = ['VCP setup', 'Volume breakout', 'Resistance breakout', 'RS high before price', 'Flag / pennant', 'Gap-up', 'Cup & handle', 'Flat base', '3 weeks tight', 'Weekly inside bar', 'NR7 / inside', 'Squeeze', 'Volume surge', 'Near resistance', 'Shakeout 200 EMA', 'Gap filling', 'IPO setup', 'Accumulation', 'Highest volume'].filter(p => P0.some(r => r.pattern === p) || ['VCP setup', 'Volume breakout'].includes(p));
+  const pats = ['VCP setup', 'Volume breakout', 'Resistance breakout', 'RS high before price', 'Flag / pennant', 'Gap-up', 'Cup & handle', 'Flat base', '3 weeks tight', 'Weekly inside bar', 'NR7 / inside', 'Squeeze', 'Volume surge', 'Near resistance', 'Shakeout 200 EMA', 'Gap filling', 'IPO setup', 'Accumulation', 'Highest volume'].filter(p => showRet || !RET_PAT.has(p) || p === patSel).filter(p => P0.some(r => r.pattern === p) || ['VCP setup', 'Volume breakout'].includes(p));
   const cnt = p => P0.filter(r => r.pattern === p).length, multi = P0.filter(r => +r.hits >= 2);
   let R = patSel === 'all' ? P0 : patSel === 'multi' ? multi : P0.filter(r => r.pattern === patSel);
   const held = new Set(ports().flatMap(p => p.rows.map(r => r.sym)));
@@ -2590,11 +2609,11 @@ function ledgerHtml() {
   const names = a => a.map(s => `<span class="symb" data-s="${esc(s)}" style="cursor:pointer">${esc(s)}</span>`).join(' · ');
   const sel = (id, opts, v) => `<select data-led="${id}" style="padding:3px 6px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink)">${opts.map(([k, l]) => `<option value="${esc(k)}" ${String(v) === String(k) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
   return `<div class="card c12"><h3>📒 Breadth Ledger <span class="r mute">${esc(J.date)} · ${L.n == null ? '' : L.n.toFixed(0) + ' liquid stocks'}</span></h3>
-    <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center"><div style="min-width:150px"><div style="font-size:26px;font-weight:800;color:${col}">${esc(J.label)}${impr}</div><div class="mute" style="font-size:11.5px">score ${J.score} (−7 to +7)</div></div>
+    <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center">${LS.get('showRet', false) ? `<div style="min-width:150px"><div style="font-size:26px;font-weight:800;color:${col}">${esc(J.label)}${impr}</div><div class="mute" style="font-size:11.5px">score ${J.score} (−7 to +7) · retired: no edge</div></div>` : ''}
       <div style="flex:1;min-width:240px;font-size:13.5px">${L['above50_%'] == null ? '' : L['above50_%'].toFixed(0)}% of stocks sit above their 50-day average. ${L.nh1m} stocks hit a one-month high against ${L.nl1m} one-month lows, and ${L.nh6m} reached six-month highs against ${L.nl6m} lows. Monthly thrust ${n1(L.thrust)}. NIFTY is ${Math.abs(J.nifty_vs50)}% ${J.nifty_vs50 >= 0 ? 'above' : 'below'} its 50-day average and ${Math.abs(J.nifty_off_high)}% under its one-year high.</div></div>
-    <div style="margin-top:12px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span class="mute" style="font-size:12px">Last ${strip.length} sessions, oldest left</span>${sel('span', [[63, '3 months'], [125, '6 months'], [250, '1 year'], [375, '1½ years']], LED.span)}</div>
+    ${LS.get('showRet', false) ? `<div style="margin-top:12px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span class="mute" style="font-size:12px">Last ${strip.length} sessions, oldest left</span>${sel('span', [[63, '3 months'], [125, '6 months'], [250, '1 year'], [375, '1½ years']], LED.span)}</div>
       <div style="display:flex;gap:1px;margin-top:4px">${strip.map(x => `<i title="${esc(x[0])}: ${esc(x[1])}" style="flex:1;height:20px;border-radius:2px;background:${LED_COL[x[1]] || 'var(--chip)'}"></i>`).join('')}</div>
-      <div class="chips" style="margin-top:6px">${Object.keys(LED_COL).map(l => `<span class="pill" style="background:${LED_COL[l]};color:#fff;font-size:11px">${l} ${cnt(l)}</span>`).join('')}</div></div>
+      <div class="chips" style="margin-top:6px">${Object.keys(LED_COL).map(l => `<span class="pill" style="background:${LED_COL[l]};color:#fff;font-size:11px">${l} ${cnt(l)}</span>`).join('')}</div></div>` : ''}
     <div class="wrap" style="margin-top:10px"><table style="font-size:13px"><thead><tr><th style="text-align:left">Fresh highs vs lows</th><th>New lows</th><th>Net</th><th>New highs</th></tr></thead><tbody>
       ${tbl.map(([l, a, b, c]) => `<tr><td style="text-align:left">${l}</td><td class="dn">${L[a] ?? '–'}</td><td class="${L[b] > 0 ? 'up' : L[b] < 0 ? 'dn' : ''}"><b>${n1(L[b])}</b></td><td class="up">${L[c] ?? '–'}</td></tr>`).join('')}</tbody></table></div>
     ${lineChart([ser('net1m', '#4aa3df'), ser('net3m', '#8bc34a'), ser('net6m', '#f0a020'), ser('thrust', '#e05a8a')], { h: 130, refs: [{ y: 0, label: '0', color: 'var(--mute)' }], xfmt: dmy, yfmt: v => v.toFixed(0) })}
@@ -2782,7 +2801,7 @@ function verdictHtml(M, PF, rule) {
 }
 function ideasHtml() {
   const S = new Map(), tag = (s, t, w = 1) => { const x = S.get(s) || { s, t: [], w: 0 }; if (!x.t.includes(t)) { x.t.push(t); x.w += w; } S.set(s, x); };
-  for (const r of listRows('quality_app.csv') || []) { if (r.up === 'True') tag(r.symbol, r.list === 'STRICT' ? '⭐ strict quality' : '⭐ quality'); const st = num(r.eps_streak), e = num(r.eps_yoy), pe = num(r.pe), p1 = num(r.pe_1y); if (st >= 2 && e > 0 && pe && p1 && pe < p1) tag(r.symbol, 'EPS↑ PE↓'); }
+  for (const r of listRows('quality_app.csv') || []) { if (r.up === 'True') tag(r.symbol, r.list === 'STRICT' ? '⭐ strict quality' : '⭐ quality'); const st = num(r.eps_streak), e = num(r.eps_yoy), pe = num(r.pe), p1 = num(r.pe_1y); if (LS.get('showRet', false) && st >= 2 && e > 0 && pe && p1 && pe < p1) tag(r.symbol, 'EPS↑ PE↓'); }
   for (const r of listRows('watch150.csv') || []) if (/STRONG|MID 10|🔵|🟢/.test(r.verdict)) tag(r.symbol, /MID 10|🟢/.test(r.verdict) ? '🟢 MID 10' : '🔵 strong momentum', 1.5);
   for (const r of listRows('patterns.csv') || []) tag(r.symbol, '📐 ' + r.pattern);
   (D.cands || []).slice(0, 20).forEach(c => tag(c.sym, 'engine top 20'));
