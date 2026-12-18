@@ -238,7 +238,7 @@ const inApp = () => (window.matchMedia && matchMedia('(display-mode: standalone)
 // is kept; a delete or edit on one device reaches the others; if two devices edited the same thing differently, this
 // device's version wins and the other is kept under ⚙︎ → "kept copies" (also in the Backup file). Every sync is a commit,
 // so GitHub keeps every old version too. The public app repo never sees your data.
-const SYNC_KEYS = { mytrades: 'list', mypaper: 'list', palerts: 'list', diary: 'list', watch: 'set', keyx: 'map', wealthHist: 'map', rbTicks: 'map', wealth: 'wealth', realCap: 'scalar', scoreb: 'map' };
+const SYNC_KEYS = { mytrades: 'list', mypaper: 'list', palerts: 'list', diary: 'list', watch: 'set', keyx: 'map', wealthHist: 'map', rbTicks: 'map', wealth: 'wealth', realCap: 'scalar', scoreb: 'map', zpl: 'scalar', casOwners: 'map', mycap: 'scalar' };
 const SYNC_FILE = 'appdata.json', SYNC_ASK = { mytrades: 'real trades', mypaper: 'paper trades', diary: 'diary notes' };
 const syncRepo = () => (LS.get('tSyncRepo', '') || '').trim().replace(/^https?:\/\/github\.com\//, '').replace(/\/+$/, '').replace(/\.git$/, '');
 const syncTok = () => LS.get('tSync', '') || '';
@@ -335,7 +335,7 @@ function syncNow(why) {
 }
 function syncSoon(ms = 4000) { if (!syncOn()) return; clearTimeout(SYNC.t); SYNC.t = setTimeout(() => syncNow('change'), ms); }
 { const _set = LS.set; LS.set = (k, v) => { const ok = _set(k, v); if (k in SYNC_KEYS && !SYNC.applying) syncSoon(); return ok; }; }
-const syncBadge = () => !syncOn() ? '' : SYNC.err ? `<span class="r" id="syncb" title="${esc(SYNC.err)}"><i></i>Sync failed · tap ⚙︎</span>`
+const syncBadge = () => !syncOn() ? '<span class="a" id="syncb" title="Your trades and My money stay on this device only. To sync your own devices, add the private repo + token in ⚙︎ → ☁︎ Sync."><i></i>☁︎ Sync off (this device only)</span>' : SYNC.err ? `<span class="r" id="syncb" title="${esc(SYNC.err)}"><i></i>Sync failed · tap ⚙︎</span>`
   : SYNC.busy ? '<span id="syncb"><i></i>☁︎ Syncing…</span>' : `<span class="g" id="syncb"><i></i>☁︎ Synced ${SYNC.at ? new Date(SYNC.at + 5.5 * 3600e3).toISOString().slice(11, 16) : '–'}</span>`;
 let D = LS.get('appdata', null), SECT = LS.get('sectors', null);
 const P = {};
@@ -3788,7 +3788,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.52 · 18 Dec';
+const APPV = 'v12.53 · 18 Dec';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
@@ -4910,7 +4910,7 @@ document.addEventListener('click', e => {
   const g = e.target.closest('[data-go]'); if (g) { view = 'paper'; paperSel = g.dataset.go; LS.set('paperSel2', paperSel); LS.set('view3', view); render(); window.scrollTo(0, 0); }
 });
 $('scrim').onclick = closeDrawer;
-$('fresh').onclick = async () => { toast('Refreshing…'); syncNow('tap'); await loadData(true); await loadLists(true); await loadNews(true); await snapshot(); if (!ws) connect(); render(); toast('Up to date: ' + ist().txt.slice(0, 5)); };
+$('fresh').onclick = async (ev) => { if (ev && ev.target.closest && ev.target.closest('#syncb') && (!syncOn() || SYNC.err)) { showSetup(true); const t = $('tSyncRepo'); if (t) t.scrollIntoView({ block: 'center' }); return; } toast('Refreshing…'); syncNow('tap'); await loadData(true); await loadLists(true); await loadNews(true); await snapshot(); if (!ws) connect(); render(); toast('Up to date: ' + ist().txt.slice(0, 5)); };
 // stock-symbol boxes (trade / paper trade, watchlist, alerts): suggestions from all NSE + BSE stocks, by symbol or company name
 const PICK = new Set(['tsym', 'wsym', 'asym']); let pickQ = '';
 // the list sits right under the box, in the page flow (not floating), so it stays put when the phone keyboard opens or the page scrolls
