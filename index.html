@@ -313,7 +313,8 @@ function syncNow(why) {
         const { sha, doc } = await syncGet(), remote = (doc && doc.data) || {}, base = LS.get('syncBase', {}), kept = [], gone = [], merged = {};
         for (const [k, kind] of Object.entries(SYNC_KEYS)) { const v = mergeKey(k, kind, base[k], LS.get(k, undefined), remote[k], kept, gone); if (v !== undefined) merged[k] = v; }
         // safety: a big delete from this device (3+ trades / notes) needs a yes; on "no" they come back from the other devices
-        for (const g of gone) if (g.ids.length >= 3 && !confirm(`Sync: this device no longer has ${g.ids.length} ${SYNC_ASK[g.key]} that your other devices still have.\n\nOK = delete them on ALL devices.\nCancel = bring them back here.`)) {
+        const okDel = LS.get('syncOkDel', {});   // ids the person already chose to remove (Zerodha import / undo): no second question
+        for (const g of gone) if (g.ids.length >= 3 && !(okDel[g.key] && g.ids.every(id => okDel[g.key].includes(id))) && !confirm(`Sync: this device no longer has ${g.ids.length} ${SYNC_ASK[g.key]} that your other devices still have.\n\nOK = delete them on ALL devices.\nCancel = bring them back here.`)) {
           const arr = merged[g.key] || []; for (const id of g.ids) arr.push(g.R.get(id)); merged[g.key] = arr; }
         if (kept.length) LS.set('syncConflicts', [...kept, ...LS.get('syncConflicts', [])].slice(0, 100));
         SYNC.applying = true;
@@ -1499,6 +1500,23 @@ function decideRows(PF) {
   out.sort((a, b) => ORD[a.act] - ORD[b.act] || b.h.val - a.h.val);
   return { out, total, sysMed, T };
 }
+// 📒 Held and sold (18 Dec 2026, PARESH: "full report what I hold and which I dont"): every stock in the imported trades, plus any in
+// Zerodha's P&L file. Booked P&L = Zerodha's own figure where the P&L file was imported, else the app's from the trades (average cost).
+function zReport() {
+  const A = myHoldings(false, 'real'), Z = (LS.get('zpl', null) || {}).m || {}, zAt = (LS.get('zpl', null) || {}).at, syms = new Set([...A.map(h => h.sym), ...Object.keys(Z)]);
+  if (!syms.size) return '';
+  const R = [...syms].map(s => { const h = A.find(x => x.sym === s) || { qty: 0, real: 0 }, z = Z[s];
+    return { s, held: h.qty > 0, qty: h.qty, val: h.val || 0, open: h.qty > 0 ? h.pnl : 0, openp: h.qty > 0 ? h.pnlp : null, booked: z && z.real != null ? z.real : h.real, src: z && z.real != null ? 'Z' : 'app' }; });
+  const H = R.filter(r => r.held).sort((a, b) => b.val - a.val), S = R.filter(r => !r.held && Math.abs(r.booked) > 0.5).sort((a, b) => a.booked - b.booked);
+  const tb = R.reduce((a, r) => a + (r.booked || 0), 0), to = H.reduce((a, r) => a + (r.open || 0), 0), win = S.filter(r => r.booked > 0).length;
+  const row = r => `<tr data-s="${r.s}"><td style="text-align:left"><span class="symb">${r.s}</span></td><td>${r.held ? f0(r.qty) : '<span class="mute">sold</span>'}</td><td>${r.held ? `${rs(r.open)}<small>${pc(r.openp)}</small>` : '–'}</td><td>${Math.abs(r.booked) > 0.5 ? rs(r.booked) + (r.src === 'Z' ? '' : '<small class="mute">app</small>') : '–'}</td></tr>`;
+  const head = '<thead><tr><th style="text-align:left">Stock</th><th>Qty</th><th>Open P&amp;L</th><th>Booked</th></tr></thead>';
+  return `<div class="card c12"><h3>📒 Held and sold <span class="r mute">${H.length} held · ${S.length} sold${zAt ? ' · Zerodha P&amp;L ' + zAt : ''}</span></h3>
+    <div class="kv"><div><div class="k">Open P&amp;L (held)</div><div class="v">${rs(to)}</div></div><div><div class="k">Booked P&amp;L (sold)</div><div class="v">${rs(tb)}</div><div class="s mute">${S.length ? `${win} of ${S.length} sold stocks made money` : ''}</div></div><div><div class="k">Total</div><div class="v">${rs(to + tb)}</div></div></div>
+    <details style="margin-top:8px"><summary style="cursor:pointer">✅ Held now (${H.length})</summary><div class="wrap"><table>${head}<tbody>${H.map(row).join('')}</tbody></table></div></details>
+    <details style="margin-top:6px"><summary style="cursor:pointer">💸 Sold, biggest loss first (${S.length})</summary><div class="wrap"><table>${head}<tbody>${S.map(row).join('')}</tbody></table></div></details>
+    <p class="hint" style="margin:6px 0 0">Booked = Zerodha's own figure where you imported the Console P&amp;L file (tax-style, before charges); "app" = worked out from your trades at average cost. Stocks bought before your tradebook starts need the P&amp;L file for the right booked figure.</p></div>`;
+}
 function renderDecide(PF) {
   const el = $('v-my'), H = myHoldings(true, 'real');
   for (const n of ['fund_app.csv', 'universe_board.csv']) if (!listRows(n) && !DEC_LOAD) { DEC_LOAD = 1; Promise.all(['fund_app.csv', 'universe_board.csv'].map(x => loadCsv(x))).finally(() => { DEC_LOAD = 2; if (view === 'my' && book === 'decide') render(); }); }
@@ -1536,6 +1554,7 @@ function renderDecide(PF) {
       ${out.some(o => o.lots.some(l => !l.dk)) ? '<p class="warn" style="margin:8px 0 0">Some buy dates are unknown (Kite holdings file): tax and the 12-month dates count them as bought today. Import the Console tradebook to fix.</p>' : ''}
       ${up() ? '' : '<p class="warn" style="margin:8px 0 0">Add your Upstox token in ⚙︎: the weekly SuperTrend exit needs chart data.</p>'}</div>
     ${out.map(card).join('')}
+    ${zReport()}
     ${noPx.length ? `<div class="card c12"><p class="hint" style="margin:0">Not judged yet (no price on this device): <b>${noPx.map(esc).join(', ')}</b>. Open the stock once (search) so the app learns its price, then come back.</p></div>` : ''}
     <div class="card c12"><p class="hint" style="margin:0"><b>How it decides</b> (only rules that won in your backtests): <b>SELL</b> = weekly SuperTrend(10,3) down, judged on Friday's close (the MID 10 / GROWTH 10 exit). <b>SWITCH</b> = momentum too weak for the system to own it (RS under 50, or below a falling 200-day average), or a red flag the system skips (negative operating cash flow, promoter cut 1+ pt) with RS under 70; the money goes to a stock MID 10 / GROWTH 10 holds now that you don't, strongest first${T.length ? '' : ' (none free right now)'}. <b>⏳ Tax hold</b> (tested): a SWITCH in profit with shares 10–12 months old waits for long-term tax, unless the SuperTrend exit fires. <b>ADD</b> = everything strong and the position smaller than average. <b>TRIM</b> = one stock above 20% of the portfolio (risk limit). Stocks that are in MID 10 / GROWTH 10 follow that book. Tax: 20% short-term, 12.5% long-term, ₹1.25 L yearly long-term exemption not counted, oldest shares sold first. <b>A decision aid from tested rules, not a guarantee.</b> Nothing is placed until you press Place all in Kite.</p></div>
   </div>`;
@@ -1555,48 +1574,114 @@ const zSym = s => String(s || '').trim().toUpperCase().replace(/^(NSE|BSE):/, ''
 const zNum = v => { const x = parseFloat(String(v || '').replace(/[₹,\s]/g, '')); return isFinite(x) ? x : null; };
 const zDate = v => { const s = String(v || '').trim(); let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return m[0];
   m = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : ''; };
+let ZST = null;   // 18 Dec 2026 (PARESH on Windows: "where is press ok?"): no browser pop-ups; the import shows its own card with buttons
+const zSay = (m, err) => { ZST = { msg: m, err: !!err }; render(); };
+// Zerodha files may be CSV or Excel (.xlsx) and may start with a few title lines (Console P&L): find the header row, read either kind.
+async function unzipXlsx(buf) {   // minimal .xlsx reader: zip central directory + deflate-raw (built into the browser)
+  const b = new Uint8Array(buf), dv = new DataView(buf), out = {}; let e = b.length - 22; while (e > 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  let p = dv.getUint32(e + 16, true); const n = dv.getUint16(e + 10, true);
+  for (let i = 0; i < n; i++) { const m = dv.getUint16(p + 10, true), cs = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
+    const name = TD.decode(b.subarray(p + 46, p + 46 + nl)); p += 46 + nl + xl + cl;
+    if (!/^xl\/(sharedStrings|worksheets\/sheet\d+)\.xml$/.test(name)) continue;
+    const st = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true), raw = b.subarray(st, st + cs);
+    out[name] = m === 0 ? TD.decode(raw) : await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text(); }
+  return out;
+}
+const xmlTxt = s => s.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+async function zTables(file) {   // -> array of tables (each an array of rows of cells)
+  const buf = await file.arrayBuffer(), b = new Uint8Array(buf);
+  if (b[0] === 0x50 && b[1] === 0x4b) {
+    const z = await unzipXlsx(buf), ss = ((z['xl/sharedStrings.xml'] || '').match(/<si>[\s\S]*?<\/si>/g) || []).map(xmlTxt);
+    return Object.keys(z).filter(k => /sheet\d+/.test(k)).sort().map(k => (z[k].match(/<row[\s\S]*?<\/row>/g) || []).map(r => { const cells = [];
+      for (const c of r.match(/<c [^>]*?(\/>|>[\s\S]*?<\/c>)/g) || []) { const ref = (c.match(/ r="([A-Z]+)\d+"/) || [])[1] || '', t = (c.match(/ t="(\w+)"/) || [])[1], v = (c.match(/<v>([\s\S]*?)<\/v>/) || [])[1];
+        let col = 0; for (const ch of ref) col = col * 26 + ch.charCodeAt(0) - 64; col = Math.max(0, col - 1);
+        cells[col] = t === 's' ? ss[+v] || '' : t === 'inlineStr' ? xmlTxt((c.match(/<is>([\s\S]*?)<\/is>/) || [])[1] || '') : v != null ? xmlTxt(v) : ''; }
+      return [...cells].map(x => x == null ? '' : String(x)); }));
+  }
+  const t = TD.decode(b).replace(/^\uFEFF/, ''), rows = []; let row = [], f = '', q = false;
+  for (let i = 0; i < t.length; i++) { const ch = t[i];
+    if (q) { if (ch === '"') { if (t[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += ch; }
+    else if (ch === '"') q = true; else if (ch === ',') { row.push(f); f = ''; } else if (ch === '\n') { row.push(f); rows.push(row); row = []; f = ''; } else if (ch !== '\r') f += ch; }
+  if (f || row.length) { row.push(f); rows.push(row); }
+  return [rows];
+}
+function zObjs(tab) {   // header = first row with a symbol/instrument column
+  const hi = tab.findIndex(r => r.some(c => /^(symbol|instrument|tradingsymbol|scrip)$/i.test(String(c).trim())));
+  if (hi < 0) return []; const h = tab[hi].map(c => String(c).trim());
+  return tab.slice(hi + 1).filter(r => r.filter(c => String(c).trim()).length > 1).map(r => Object.fromEntries(h.map((k, i) => [k || '_' + i, r[i] == null ? '' : String(r[i]).trim()])));
+}
 async function zImport(files) {
-  let rows = []; try { const seen = new Set(); for (const file of files) { const t = await file.text(); if (/^PK/.test(t)) { alert('That is an Excel file. In Zerodha choose the CSV download (Console tradebook: "CSV"; Kite holdings: the ⤓ download gives a CSV).'); return; }
-    for (const r of csvParse(t)) { const id = zCol(r, 'tradeid'); if (id) { const k = id + '|' + zCol(r, 'exchange'); if (seen.has(k)) continue; seen.add(k); } rows.push(r); } } toast(`Reading ${rows.length} rows from Zerodha…`); }
-  catch (e) { alert('Could not read the file: ' + e.message); return; }
-  if (!rows || !rows.length) { alert('The file has no rows.'); return; }
-  const isTB = rows.some(r => zCol(r, 'tradetype') && zCol(r, 'tradedate')), u = universe(), out = [], skip = [], old = TR('real');
+  zSay('Reading the file…');
+  let rows = [], PL = [], HO = [];
+  try { const seen = new Set();
+    for (const file of files) for (const tab of await zTables(file)) { const R = zObjs(tab); if (!R.length) continue; const r0 = R[0];
+      if (zCol(r0, 'tradetype') && zCol(r0, 'tradedate')) { for (const r of R) { const id = zCol(r, 'tradeid'); if (id) { const k = id + '|' + zCol(r, 'exchange'); if (seen.has(k)) continue; seen.add(k); } rows.push(r); } }
+      else if (R.some(r => zCol(r, 'realizedpl', 'realisedpl', 'openquantity', 'sellvalue'))) PL.push(...R);
+      else HO.push(...R); } }
+  catch (e) { zSay('Could not read the file: ' + e.message + '. Use the CSV or Excel download from Zerodha.', 1); return; }
+  if (!rows.length && !PL.length && !HO.length) { zSay('No stock rows found. Use the Console Tradebook (Equity), the Console P&L (Equity) or the Kite Holdings download.', 1); return; }
+  // 18 Dec 2026 (PARESH: "install tradebook and P&L to get full report what I hold and which I dont"): the Console P&L file adds
+  // (1) Zerodha's own booked P&L per stock for the report and (2) the open quantity, which fills holdings bought before the tradebook starts.
+  const plMap = {}; for (const r of PL) { const sym = zSym(zCol(r, 'symbol', 'instrument', 'scrip')); if (!sym) continue;
+    plMap[sym] = { q: zNum(zCol(r, 'quantity', 'qty')), bv: zNum(zCol(r, 'buyvalue')), sv: zNum(zCol(r, 'sellvalue')), real: zNum(zCol(r, 'realizedpl', 'realisedpl')), oq: zNum(zCol(r, 'openquantity')) || 0, ov: zNum(zCol(r, 'openvalue')), un: zNum(zCol(r, 'unrealizedpl', 'unrealisedpl')) }; }
+  const HOrows = HO.map(r => ({ sym: zSym(zCol(r, 'instrument', 'symbol', 'tradingsymbol')), q: zNum(zCol(r, 'qty', 'quantity', 'quantityavailable')), p: zNum(zCol(r, 'avgcost', 'averageprice', 'avgprice')) })).filter(x => x.sym && x.q && x.p);
+  const isTB = rows.length > 0, u = universe(), out = [], skip = [], old = TR('real');
   if (isTB) {   // tradebook: one trade per order (several fills of one order are joined at their average price)
     const G = new Map();
     for (const r of rows) { const sym = zSym(zCol(r, 'symbol', 'tradingsymbol')), q = zNum(zCol(r, 'quantity', 'qty')), p = zNum(zCol(r, 'price')), d = zDate(zCol(r, 'tradedate', 'date')), side = /sell/i.test(zCol(r, 'tradetype')) ? 'S' : 'B';
       if (!sym || !q || !p || !d) continue; const seg = zCol(r, 'segment'); if (seg && !/eq/i.test(seg)) continue;
       const k = zCol(r, 'orderid') || `${sym}|${d}|${side}`, g = G.get(k) || { sym, d, side, q: 0, v: 0, ex: (zCol(r, 'exchange') || 'NSE').toUpperCase() }; g.q += q; g.v += q * p; G.set(k, g); }
     for (const [zid, g] of G) out.push({ sym: g.sym, side: g.side, qty: g.q, price: +(g.v / g.q).toFixed(2), date: g.d, zid, src: 'zerodha' });
+    // holdings older than the tradebook: the P&L open quantity (or a holdings file) shows them; add the missing shares as an opening buy, date unknown
+    const tbq = new Map(); for (const t of out.slice().sort((a, b) => a.date.localeCompare(b.date))) tbq.set(t.sym, Math.max(0, (tbq.get(t.sym) || 0) + (t.side === 'S' ? -t.qty : t.qty)));
+    const want = new Map(); for (const [sym, x] of Object.entries(plMap)) if (x.oq > 0) want.set(sym, { q: x.oq, p: x.ov && x.oq ? x.ov / x.oq : null }); for (const x of HOrows) want.set(x.sym, { q: x.q, p: x.p });
+    for (const [sym, w] of want) { const gap = w.q - (tbq.get(sym) || 0); if (gap > 0 && w.p) out.unshift({ sym, side: 'B', qty: gap, price: +w.p.toFixed(2), date: '', nodate: 1, src: 'zerodha-open', zid: 'open|' + sym }); }
   } else {      // holdings: one buy per stock at the average cost; keep the app's own trades where the quantity already matches
     const have = new Map(myHoldings(true).map(h => [h.sym, h]));
-    for (const r of rows) { const sym = zSym(zCol(r, 'instrument', 'symbol', 'tradingsymbol')), q = zNum(zCol(r, 'qty', 'quantity', 'quantityavailable')), p = zNum(zCol(r, 'avgcost', 'averageprice', 'avgprice'));
-      if (!sym || !q || !p) continue; const h = have.get(sym);
+    const src = HOrows.length ? HOrows : Object.entries(plMap).filter(([, x]) => x.oq > 0 && x.ov).map(([sym, x]) => ({ sym, q: x.oq, p: x.ov / x.oq }));
+    for (const { sym, q, p } of src) { const h = have.get(sym);
       if (h && Math.abs(h.qty - q) < 1e-6) { out.push(...old.filter(t => t.sym === sym)); continue; }
       const first = old.filter(t => t.sym === sym && t.side !== 'S' && t.date).map(t => t.date).sort()[0] || '';
       out.push({ sym, side: 'B', qty: q, price: p, date: first, nodate: first ? undefined : 1, src: 'zerodha' }); }
   }
-  if (!out.length) { alert('No stock rows found. Use the Console Tradebook CSV (Equity) or the Kite Holdings CSV.'); return; }
-  for (const t of out) { if (t.key) continue; let k = u.get(t.sym) || u.get(t.sym + '-BSE'); if (!k) { toast('Looking up ' + t.sym + '…'); k = await masterKey(t.sym); } if (k) t.key = k; else skip.push(t.sym); }
+  if (!out.length) { zSay('No stock rows found. Use the Console Tradebook CSV (Equity) or the Kite Holdings CSV.', 1); return; }
+  for (const t of out) { if (t.key) continue; let k = u.get(t.sym) || u.get(t.sym + '-BSE'); if (!k) { ZST = { msg: 'Looking up ' + t.sym + '…' }; k = await masterKey(t.sym).catch(() => null); } if (k) t.key = k; else skip.push(t.sym); }
   const ok = out.filter(t => t.key), syms = new Set(ok.map(t => t.sym)), gone = [...new Set(old.map(t => t.sym))].filter(s => !syms.has(s));
   const nOpen = (() => { const m = new Map(); for (const t of ok.slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''))) m.set(t.sym, (m.get(t.sym) || 0) + (t.side === 'S' ? -t.qty : t.qty)); return [...m.values()].filter(q => q > 0).length; })();
-  if (!confirm(`Zerodha ${isTB ? 'tradebook' : 'holdings'} file: ${ok.length} ${isTB ? 'trades' : 'lines'}, ${nOpen} stocks held.\n\nThis REPLACES the ${old.length} real trades in the app (you can undo once).${gone.length ? `\nNo longer in the list: ${gone.slice(0, 12).join(', ')}${gone.length > 12 ? '…' : ''}` : ''}${skip.length ? `\nNot found, left out: ${[...new Set(skip)].join(', ')}` : ''}${isTB ? '\n\nThe tradebook must start at your FIRST buy, or older holdings will be missing.' : '\n\nHoldings files have no buy dates: tax dates stay unknown until you import the Console tradebook.'}\n\nReplace?`)) return;
+  ZST = { pend: { ok, isTB, nOpen, gone, skip: [...new Set(skip)], oldN: old.length, pl: Object.keys(plMap).length ? plMap : null, nOpenFill: ok.filter(t => t.src === 'zerodha-open').length } }; render(); setTimeout(() => { const b = document.querySelector('[data-zok]'); if (b) b.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 150);
+}
+function zApply() {
+  const z = ZST && ZST.pend; if (!z) return; const ok = z.ok, old = TR('real');
+  if (z.pl) LS.set('zpl', { at: ist().date, m: z.pl });
   LS.set('mytradesBak', { at: Date.now(), n: old.length, trades: old });
+  { const keep = new Set(ok.map(t => t.id).filter(Boolean)); LS.set('syncOkDel', { mytrades: old.map(t => t.id).filter(id => !keep.has(id)) }); }
   LS.set('mytrades', ok.map(t => ({ id: t.id || uid(), ...t })));
   for (const t of ok) subFull([t.key]); snapshotKeys(ok.map(t => t.key).filter((k, i, a) => a.indexOf(k) === i).slice(0, 400));
-  toast(`Imported from Zerodha: ${nOpen} stocks. ↩︎ Undo is on the Real page.`); render();
+  ZST = { msg: `✅ Imported from Zerodha: ${ok.length} trades, ${z.nOpen} stocks held. ↩︎ Undo import is below if anything looks wrong.` }; render();
 }
-function zUndo() { const b = LS.get('mytradesBak', null); if (!b) return; if (!confirm(`Put back the ${b.n} trades you had before the Zerodha import?`)) return; LS.set('mytrades', b.trades); localStorage.removeItem('mytradesBak'); toast('Old trades are back.'); render(); }
+function zUndo() { const b = LS.get('mytradesBak', null); if (!b) return; LS.set('syncOkDel', { mytrades: TR('real').map(t => t.id) }); LS.set('mytrades', b.trades); localStorage.removeItem('mytradesBak'); toast('Old trades are back.'); render(); }
 // 18 Dec 2026 fix (PARESH: "its not importing"): the picker input lived inside the page, which redraws on every live price tick, so during
 // market hours the chosen file landed on an input that was already gone. One input now lives outside the redrawn page.
-const zInput = (() => { let i = null; return () => { if (!i) { i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.accept = '.csv,text/csv,text/comma-separated-values,application/vnd.ms-excel'; i.style.display = 'none';
+const zInput = (() => { let i = null; return () => { if (!i) { i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.accept = '.csv,.xlsx,text/csv,text/comma-separated-values,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'; i.style.display = 'none';
   i.onchange = () => { const f = [...i.files]; i.value = ''; if (f.length) zImport(f); }; document.body.appendChild(i); } return i; }; })();
-const zBtns = () => `<button class="btn" data-zpick="1" style="font-size:13px;border-color:var(--acc);color:var(--acc)">📥 Import from Zerodha (CSV)</button>${LS.get('mytradesBak', null) ? ' <button class="btn" data-zundo="1" style="font-size:13px">↩︎ Undo import</button>' : ''}
+const zCard = () => { if (!ZST) return ''; const z = ZST.pend;
+  if (!z) return `<div class="${ZST.err ? 'warn' : 'hint'}" style="margin:0 0 8px;font-size:13px">${esc(ZST.msg || '')} ${ZST.msg && !/…$/.test(ZST.msg) ? '<a href="#" data-zx="1">close</a>' : ''}</div>`;
+  return `<div style="border:2px solid var(--acc);border-radius:10px;padding:10px 12px;margin:0 0 10px;font-size:13.5px;line-height:1.5"><b>Zerodha ${z.isTB ? 'tradebook' : 'holdings'}${z.pl ? ' + P&amp;L' : ''} read:</b> ${z.ok.length} ${z.isTB ? 'trades' : 'lines'}, <b>${z.nOpen} stocks held</b>.${z.nOpenFill ? ` ${z.nOpenFill} older holdings added from the P&amp;L / holdings file (buy date unknown).` : ''}${z.pl ? ` Zerodha's booked P&amp;L for ${Object.keys(z.pl).length} stocks goes into the 📒 report.` : ''}<br>
+    This replaces the ${z.oldN} real trades in the app (one undo is kept).${z.gone.length ? `<br>No longer in the list: ${esc(z.gone.slice(0, 15).join(', '))}${z.gone.length > 15 ? '…' : ''}` : ''}${z.skip.length ? `<br><span class="dn">Not found, left out: ${esc(z.skip.join(', '))}</span>` : ''}
+    <br><span class="mute">${z.isTB ? 'The tradebook must start at your FIRST buy, or older holdings will be missing (pick all yearly files together).' : 'Holdings files have no buy dates: tax dates stay unknown until you import the Console tradebook.'}</span>
+    <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn pri" data-zok="1">✅ Yes, replace with Zerodha's</button><button class="btn" data-zx="1">Cancel</button></div></div>`; };
+const zBtns = () => `${zCard()}<button class="btn" data-zpick="1" style="font-size:13px;border-color:var(--acc);color:var(--acc)">📥 Import from Zerodha</button>${LS.get('mytradesBak', null) ? ' <button class="btn" data-zundo="1" style="font-size:13px">↩︎ Undo import</button>' : ''}
   <details style="margin-top:6px"><summary class="mute" style="cursor:pointer;font-size:12.5px">Which file?</summary><ol style="font-size:12.5px;margin:6px 0;padding-left:18px;line-height:1.55">
   <li><b>Best:</b> console.zerodha.com → Reports → Tradebook → Segment <b>Equity</b>, dates from your <b>first ever buy</b> to today → Download <b>CSV</b>. Gives exact buy dates, so tax and the 12-month dates are right. (Console gives up to a year per download: download each year and pick <b>all the files together</b> in the picker.)</li>
-  <li><b>Quick:</b> kite.zerodha.com → Portfolio → Holdings → ⤓ download (CSV). Quantity and average cost only; buy dates stay unknown.</li></ol>
+  <li><b>Add the P&amp;L too:</b> console.zerodha.com → Reports → P&amp;L → Equity, same dates → download (CSV or Excel). Pick it <b>together</b> with the tradebook: it adds Zerodha's booked profit per stock and fills holdings bought before the tradebook starts.</li>
+  <li><b>Quick:</b> kite.zerodha.com → Portfolio → Holdings → ⤓ download. Quantity and average cost only; buy dates stay unknown.</li></ol>
   <p class="hint" style="margin:0">The file is read on this device only. It replaces the real trades in the app; one undo is kept.</p></details>`;
 document.addEventListener('click', e => { if (e.target.closest('[data-zpick]')) { e.preventDefault(); e.stopPropagation(); zInput().click(); } }, true);
 document.addEventListener('click', e => { if (e.target.closest('[data-zundo]')) { e.preventDefault(); zUndo(); } });
+document.addEventListener('click', e => { if (e.target.closest('[data-zok]')) { e.preventDefault(); e.stopPropagation(); zApply(); } else if (e.target.closest('[data-zx]')) { e.preventDefault(); e.stopPropagation(); ZST = null; render(); } }, true);
+// drag a CSV from the Downloads folder onto the app also works
+addEventListener('dragover', e => { if ([...(e.dataTransfer || {}).types || []].includes('Files')) e.preventDefault(); });
+addEventListener('drop', e => { const f = [...((e.dataTransfer || {}).files || [])].filter(x => /\.(csv|xlsx)$/i.test(x.name)); if (!f.length) return; e.preventDefault(); if (view !== 'my' || !['real', 'decide'].includes(book)) { view = 'my'; book = 'decide'; LS.set('book', book); } zImport(f); });
 
 // ───── 🤖 AI on every holding (18 Dec 2026, PARESH: "any u or nemotron analysing stocks i hold"): runs the 🔍 Analyse (Gemini, Groq
 // as back-up) on each holding without today's answer, one at a time. A second opinion shown on each 🧭 Decide card; it never changes the decision.
@@ -3703,7 +3788,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.51 · 18 Dec';
+const APPV = 'v12.52 · 18 Dec';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
