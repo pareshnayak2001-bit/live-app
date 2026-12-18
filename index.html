@@ -1481,6 +1481,16 @@ function decideRows(PF) {
         o.chg.push(exitLine); if (rs != null) o.chg.push(`SWITCH if RS drops below 50 (now ${rs.toFixed(0)})`);
       }
     }
+    // 18 Dec 2026 (PARESH: "exit plan for my portfolio stocks. and if one is performing. add on"): every card states its exit price and add-on plan
+    o.exit = sys && sys.r.exit ? sys.r.exit : stL;
+    const full = Math.min(avgW, 12), addQ = Math.floor(Math.max(0, full - w) / 100 * total / h.lv), strong = stUp && above200 && rising !== false && rs != null && rs >= 80 && !flags.length;
+    if (o.act === 'SELL' || o.act === 'SWITCH' || o.act === 'TRIM' || o.wait) o.add = 'no add-on';
+    else if (sys) o.add = `size is set by ${sys.p.title}; add only at its rebalance`;
+    else if (o.act === 'ADD') o.add = `buy ${f0(o.orders[0].d)} more now (brings it to ${full.toFixed(0)}% of your stocks)`;
+    else if (strong && addQ <= 0) o.add = `already full size (${w.toFixed(1)}% vs ${full.toFixed(0)}%), no add-on`;
+    else if (strong && stL && h.lv >= stL * 1.25) o.add = `buy ${f0(addQ)} more on a dip to ₹${f2(stL * 1.25)} or below (stretched now: ${(100 * (h.lv / stL - 1)).toFixed(0)}% above the exit line)`;
+    else if (stUp) o.add = `buy ${f0(addQ || 0)} more only once ${[rs == null || rs < 80 ? `RS ≥ 80 (now ${rs == null ? '–' : rs.toFixed(0)})` : '', above200 ? '' : `price above the 200-day${a200 ? ' ₹' + f2(a200) : ''}`, rising === false ? '200-day rising again' : '', flags.length ? 'no red flag' : ''].filter(Boolean).join(' and ')}`;
+    else o.add = 'no add-on until the chart loads';
     if (!o.tax) o.tax = taxOn(lots, h.qty, h.lv);
     return o;
   });
@@ -1508,6 +1518,7 @@ function renderDecide(PF) {
       <div style="font-size:13.5px;margin:8px 0 4px;line-height:1.45">${o.why.map(esc).join('<br>')}</div>
       ${o.orders.length ? `<div style="background:var(--bg2,rgba(127,127,127,.08));border-radius:8px;padding:6px 10px;margin:6px 0">${o.orders.map(ordLine).join('')}
         <button class="btn" data-dk="${i}" style="margin-top:6px;padding:5px 10px;font-size:12.5px;border-color:var(--acc);color:var(--acc)">📲 Send ${o.orders.length > 1 ? 'both orders' : 'this order'} to Kite</button></div>` : ''}
+      <div style="font-size:13px;margin-top:6px;line-height:1.5">🚪 <b>Exit:</b> ${o.exit ? (o.exit >= h.lv ? `already below the line: <b>sell all ${f0(h.qty)} at Friday's close unless it closes above ₹${f2(o.exit)}</b>` : `sell all ${f0(h.qty)} if a <b>Friday close is below ₹${f2(o.exit)}</b> <span class="mute">(${(100 * (o.exit / h.lv - 1)).toFixed(1)}% from here)</span>`) : '<span class="mute">needs the Upstox token</span>'}<br>➕ <b>Add-on:</b> ${esc(o.add || '')}</div>
       <div style="font-size:12.5px;margin-top:4px">🔁 <b>Changes if:</b> ${o.chg.map(esc).join(' · ')}</div>
       <div class="mute" style="font-size:12px;margin-top:4px">🧾 ${sOrd ? `Selling ${f0(sOrd.d)}: ` : 'If sold today: '}${tx.loss < 0 && tx.st <= 0 && tx.lt <= 0 ? `books a loss of ₹${f0(-tx.loss)} (sets off other gains this year or carries forward 8 years; file ITR on time)` : `STCG ${rs(tx.st).replace(/<[^>]+>/g, '')} · LTCG ${rs(tx.lt).replace(/<[^>]+>/g, '')} → tax ≈ ₹${f0(tx.tax)}`}${o.lots.length ? ` · oldest buy ${o.lots[0].d}${ltDate(o.lots[o.lots.length - 1].d) > ist().date ? `, all long-term from ${ltDate(o.lots[o.lots.length - 1].d)}` : ''}` : ''}</div>
       <div class="mute" style="font-size:12px;margin-top:2px">RS ${o.rs == null ? '–' : o.rs.toFixed(0)}${sysMed != null ? ` vs system picks ${sysMed}` : ''}${o.stL ? ` · ST line ₹${f2(o.stL)}` : ''}${o.a200 ? ` · 200-day ₹${f2(o.a200)}` : ''}${o.to ? ` · ${o.to.sym} is in ${esc(o.to.book)} (RS ${o.to.rs == null ? '–' : o.to.rs.toFixed(0)})` : ''}</div>${aiLine(h.sym)}</div>`; };
@@ -3523,7 +3534,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.48 · 18 Dec';
+const APPV = 'v12.49 · 18 Dec';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
