@@ -4867,16 +4867,47 @@ function savePrices() { if (Date.now() - pSaved < 20e3) return; pSaved = Date.no
 (() => { const c = LS.get('lastP', null); if (c && Date.now() - c.at < 4 * 864e5) for (const [k, v] of Object.entries(c.P)) P[k] = c.d === ist().date ? v : { ...v, cp: undefined }; })();
 function v2pct(x){const n=num(x);return n==null?'—':n.toFixed(1)+'%'}
 function v2researchTable(rows,columns,limit=12){if(!rows||!rows.length)return '<div class="mute">No source rows available.</div>';return '<div class="wrap"><table><thead><tr>'+columns.map(c=>'<th>'+c[0]+'</th>').join('')+'</tr></thead><tbody>'+rows.slice(0,limit).map((r,i)=>'<tr>'+columns.map(c=>'<td>'+c[1](r,i)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'}
+function v2clamp(n,lo=0,hi=100){return Math.max(lo,Math.min(hi,n))}
+function v2factor(v){if(v==null||v==='')return null;const m=String(v).match(/^\\s*(-?\\d+(?:\\.\\d+)?)\\s*\\/\\s*(-?\\d+(?:\\.\\d+)?)/);if(m&&+m[2]>0)return v2clamp(+m[1]/+m[2]*100);const n=num(v);return n==null?null:v2clamp(n)}
+function v2scale(v,lo,hi){const n=num(v);return n==null?null:v2clamp((n-lo)/(hi-lo)*100)}
+function v2avg(vals){const a=vals.filter(x=>x!=null&&Number.isFinite(x));return {score:a.length?Math.round(a.reduce((p,c)=>p+c,0)/a.length):null,coverage:a.length}}
+function v2rankEngines(q,g,rr,tech,patterns){
+ const Q=new Map(q.map(x=>[x.symbol,x])),G=new Map(g.map(x=>[x.symbol,x])),R=new Map(rr.map(x=>[x.symbol,x])),T=new Map(tech.map(x=>[x.symbol,x])),P=new Set(patterns.map(x=>x.symbol));
+ const syms=new Set([...Q.keys(),...G.keys(),...R.keys(),...T.keys()]);
+ const weighted=(xs)=>{const available=xs.filter(x=>x[2]!=null);const den=available.reduce((a,x)=>a+x[1],0);return {score:den?Math.round(available.reduce((a,x)=>a+x[1]*x[2],0)/den):null,coverage:den}};
+ const discovery=[],growth=[],swing=[];
+ for(const symbol of syms){const a=Q.get(symbol),b=G.get(symbol),c=R.get(symbol),d=T.get(symbol);
+  const dsc=weighted([
+   ['growth',20,v2factor(a&&a.grow)??v2scale(b&&b.pg3,-20,100)],
+   ['profitability',15,v2factor(a&&a.prof)??v2scale(b&&b.roce,0,40)],
+   ['cash',15,v2factor(a&&a.cash)??v2scale(b&&b.cfo_np,0,2)],
+   ['runway',15,v2factor(a&&a.biz)],
+   ['balance',10,v2factor(a&&a.bs)??v2scale(b&&b.de,2,0)],
+   ['ownership',10,v2factor(a&&a.own)??v2scale(d&&d.prom,0,60)],
+   ['valuation/rerating',10,c?v2scale(c.eps_6m,-20,100):null],
+   ['relative strength',5,v2factor(b&&b.rs)??v2factor(d&&d.rs)]]);
+  const gr=v2avg([v2scale(b&&b.sg3,-20,80),v2scale(b&&b.pg3,-20,120),v2scale(b&&b.qs_g,-20,100),v2scale(b&&b.qp_g,-20,150),v2scale(b&&b.eps_g,-20,150),v2scale(b&&b.roce,0,40),v2scale(b&&b.cfo_np,0,2)]);
+  const sw=v2avg([v2factor(d&&d.tech),v2factor(d&&d.rs),v2scale(d&&d.r30,-25,50),v2scale(d&&d.r100,-35,100),P.has(symbol)?80:null]);
+  if(a||b||c||d){discovery.push({symbol,...dsc,source:a?'quality_score.csv':b?'growth_list.csv':c?'rerating.csv':'strong_list.csv'});}
+  if(b)growth.push({symbol,...gr,source:'growth_list.csv'});
+  if(c)growth.push({symbol,...v2avg([gr.score,v2scale(c.eps_6m,-20,100),v2scale(c.pe_jump,-30,60),c.above200==='1'?100:c.above200==='0'?0:null]),source:'growth_list + rerating.csv'});
+  if(d||P.has(symbol))swing.push({symbol,...sw,source:d?'strong_list.csv':'patterns.csv'});
+ }
+ const sort=x=>x.sort((a,b)=>(b.score??-1)-(a.score??-1)||b.coverage-a.coverage);
+ return {discovery:sort(discovery),growth:sort(growth),swing:sort(swing)};
+}
 function renderIntel(M) {
   const q=(listRows('quality_score.csv')||[]).filter(r=>num(r.score)!=null).sort((a,b)=>num(b.score)-num(a.score));
   const g=(listRows('growth_list.csv')||[]).slice().sort((a,b)=>(num(b.pg3)??-1e9)-(num(a.pg3)??-1e9));
   const rr=(listRows('rerating.csv')||[]).filter(r=>r.status==='SIGNAL').slice().sort((a,b)=>(num(b.eps_6m)??-1e9)-(num(a.eps_6m)??-1e9));
   const tech=(listRows('strong_list.csv')||[]).slice().sort((a,b)=>(num(b.score)??-1)-(num(a.score)??-1));
   const cohorts=(listRows('cohorts.csv')||[]).slice().sort((a,b)=>String(b.signal_date).localeCompare(String(a.signal_date)));
+  const patterns=listRows('patterns.csv')||[], engines=v2rankEngines(q,g,rr,tech,patterns);
   const mature=n=>cohorts.filter(r=>(num(r.days)||0)>=n);
   $('v-intel').innerHTML=`<div class="head"><div><h1>NSE Predictive Intelligence · V2</h1><p class="muted">Existing NSE research feeds organized for a 3–12 month research horizon. These are source rankings and observations, not calibrated forecasts.</p></div></div>
   <div class="card"><b>Data snapshot: ${esc(D.date||'date unavailable')}</b><span class="r mute">Existing NSE engine snapshot</span><p class="hint">Live quotes and V1 signals remain unchanged. V2 shows the underlying research lists with provenance and does not convert source scores into return probabilities.</p></div>
   <div class="grid">
+   <div class="card c12"><h3>V2 factor engines · current source-data ranking</h3><p class="hint">Scores are normalized averages of available current source fields, not predicted returns. Discovery applies the brief's weights to observed fields and omits missing factors from its denominator. Growth and swing use available source indicators. Coverage shows which weighted data exists.</p><div class="grid"><div class="card c4"><h3>Discovery · ${engines.discovery.length}</h3>${v2researchTable(engines.discovery,[['#',(_,i)=>i+1],['Stock',r=>'<b>'+esc(r.symbol)+'</b>'],['Score',r=>r.score==null?'—':r.score+'/100'],['Coverage',r=>r.coverage+' / 100'],['Source',r=>esc(r.source)]],10)}</div><div class="card c4"><h3>Growth / rerating · ${engines.growth.length}</h3>${v2researchTable(engines.growth,[['#',(_,i)=>i+1],['Stock',r=>'<b>'+esc(r.symbol)+'</b>'],['Score',r=>r.score==null?'—':r.score+'/100'],['Data fields',r=>r.coverage],['Source',r=>esc(r.source)]],10)}</div><div class="card c4"><h3>Swing · ${engines.swing.length}</h3>${v2researchTable(engines.swing,[['#',(_,i)=>i+1],['Stock',r=>'<b>'+esc(r.symbol)+'</b>'],['Score',r=>r.score==null?'—':r.score+'/100'],['Data fields',r=>r.coverage],['Source',r=>esc(r.source)]],10)}</div></div><p class="hint">Scores are for research prioritization only. The page continues to withhold 3/6/12-month probabilities until outcome labels mature and a leakage-controlled walk-forward validation is run.</p></div>
    <div class="card c6"><h3>Discovery · quality <span class="r mute">${q.length} records</span></h3><p class="hint">quality_score.csv · existing quality score, band and factor coverage.</p>${v2researchTable(q,[['#',(_,i)=>i+1],['Stock',r=>'<b>'+esc(r.symbol)+'</b>'],['Score',r=>esc(r.score)+' / 100'],['Band',r=>esc(r.band)],['Coverage',r=>esc(r.used)+' / '+esc(r.applicable)],['Growth',r=>esc(r.grow)],['Cash',r=>esc(r.cash)]])}</div>
    <div class="card c6"><h3>Growth candidates <span class="r mute">${g.length} records</span></h3><p class="hint">growth_list.csv · sorted by existing 3Y profit-growth field.</p>${v2researchTable(g,[['#',(_,i)=>i+1],['Stock',r=>'<b>'+esc(r.symbol)+'</b>'],['Sales 3Y',r=>v2pct(r.sg3)],['Profit 3Y',r=>v2pct(r.pg3)],['ROCE',r=>v2pct(r.roce)],['Debt/equity',r=>esc(r.de)],['RS',r=>v2pct(r.rs)]])}</div>
    <div class="card c6"><h3>Rerating signals <span class="r mute">${rr.length} records</span></h3><p class="hint">rerating.csv · earnings and valuation changes. P/E expansion can increase risk.</p>${v2researchTable(rr,[['Stock',r=>'<b>'+esc(r.symbol)+'</b>'],['Signal date',r=>esc(r.signal_date)],['EPS 6M',r=>v2pct(r.eps_6m)],['P/E jump',r=>v2pct(r.pe_jump)],['P/E now',r=>esc(r.pe_now)],['Above 200D',r=>r.above200==='1'?'Yes':'No'],['Verdict',r=>esc(r.verdict||'—')]])}</div>
