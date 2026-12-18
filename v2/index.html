@@ -84,7 +84,7 @@ function renderV1MarketSnapshot(data){
  const n=mood.n&&typeof mood.n==='object'?mood.n:{};
  [['Stocks above 200-DMA','above_200dma_%'],['Stocks above 50-DMA','above_50dma_%'],['Stocks above 20-DMA','above_20dma_%']].forEach(([label,key])=>{if(Number.isFinite(Number(n[key])))add(label,Number(n[key]).toFixed(1)+'%','Market breadth')});
  if(Number.isFinite(Number(n.nifty50)))add('NIFTY 50 reference',Number(n.nifty50).toLocaleString('en-IN',{maximumFractionDigits:2}),'V1 snapshot');
- if(Number.isFinite(Number(n['nifty_from_high_%'])))add('NIFTY from recent high',Number(n['nifty_from_high_%']).toFixed(2)+'%','V1 snapshot',Number(n.nifty_from_high_%)>=0?'positive':'negative');
+ if(Number.isFinite(Number(n['nifty_from_high_%'])))add('NIFTY from recent high',Number(n['nifty_from_high_%']).toFixed(2)+'%','V1 snapshot',Number(n['nifty_from_high_%'])>=0?'positive':'negative');
  if(Array.isArray(mood.warnings)&&mood.warnings.length)add('Market warning',mood.warnings.join(' · '),'Risk indicator','');
  const fii=Array.isArray(data.fii)?data.fii:[];
  if(fii.length){const f=fii[fii.length-1],net=Number(f[1]),date=f[0];if(Number.isFinite(net))add('Latest FII net', (net>0?'+':'')+net.toLocaleString('en-IN',{maximumFractionDigits:2})+' Cr',date,net>=0?'positive':'negative');if(Number.isFinite(Number(f[2])))add('Latest DII net',(Number(f[2])>0?'+':'')+Number(f[2]).toLocaleString('en-IN',{maximumFractionDigits:2})+' Cr',date,Number(f[2])>=0?'positive':'negative')}
