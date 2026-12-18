@@ -1555,8 +1555,9 @@ const zSym = s => String(s || '').trim().toUpperCase().replace(/^(NSE|BSE):/, ''
 const zNum = v => { const x = parseFloat(String(v || '').replace(/[₹,\s]/g, '')); return isFinite(x) ? x : null; };
 const zDate = v => { const s = String(v || '').trim(); let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return m[0];
   m = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : ''; };
-async function zImport(file) {
-  let rows; try { const t = await file.text(); if (/^PK/.test(t)) { alert('That is an Excel file. In Zerodha choose the CSV download (Console tradebook: "CSV"; Kite holdings: the ⤓ download gives a CSV).'); return; } rows = csvParse(t); }
+async function zImport(files) {
+  let rows = []; try { const seen = new Set(); for (const file of files) { const t = await file.text(); if (/^PK/.test(t)) { alert('That is an Excel file. In Zerodha choose the CSV download (Console tradebook: "CSV"; Kite holdings: the ⤓ download gives a CSV).'); return; }
+    for (const r of csvParse(t)) { const id = zCol(r, 'tradeid'); if (id) { const k = id + '|' + zCol(r, 'exchange'); if (seen.has(k)) continue; seen.add(k); } rows.push(r); } } toast(`Reading ${rows.length} rows from Zerodha…`); }
   catch (e) { alert('Could not read the file: ' + e.message); return; }
   if (!rows || !rows.length) { alert('The file has no rows.'); return; }
   const isTB = rows.some(r => zCol(r, 'tradetype') && zCol(r, 'tradedate')), u = universe(), out = [], skip = [], old = TR('real');
@@ -1585,12 +1586,16 @@ async function zImport(file) {
   toast(`Imported from Zerodha: ${nOpen} stocks. ↩︎ Undo is on the Real page.`); render();
 }
 function zUndo() { const b = LS.get('mytradesBak', null); if (!b) return; if (!confirm(`Put back the ${b.n} trades you had before the Zerodha import?`)) return; LS.set('mytrades', b.trades); localStorage.removeItem('mytradesBak'); toast('Old trades are back.'); render(); }
-const zBtns = () => `<label class="btn" style="font-size:13px;border-color:var(--acc);color:var(--acc)">📥 Import from Zerodha (CSV)<input type="file" data-zimp="1" accept=".csv,text/csv" hidden></label>${LS.get('mytradesBak', null) ? ' <button class="btn" data-zundo="1" style="font-size:13px">↩︎ Undo import</button>' : ''}
+// 18 Dec 2026 fix (PARESH: "its not importing"): the picker input lived inside the page, which redraws on every live price tick, so during
+// market hours the chosen file landed on an input that was already gone. One input now lives outside the redrawn page.
+const zInput = (() => { let i = null; return () => { if (!i) { i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.accept = '.csv,text/csv,text/comma-separated-values,application/vnd.ms-excel'; i.style.display = 'none';
+  i.onchange = () => { const f = [...i.files]; i.value = ''; if (f.length) zImport(f); }; document.body.appendChild(i); } return i; }; })();
+const zBtns = () => `<button class="btn" data-zpick="1" style="font-size:13px;border-color:var(--acc);color:var(--acc)">📥 Import from Zerodha (CSV)</button>${LS.get('mytradesBak', null) ? ' <button class="btn" data-zundo="1" style="font-size:13px">↩︎ Undo import</button>' : ''}
   <details style="margin-top:6px"><summary class="mute" style="cursor:pointer;font-size:12.5px">Which file?</summary><ol style="font-size:12.5px;margin:6px 0;padding-left:18px;line-height:1.55">
-  <li><b>Best:</b> console.zerodha.com → Reports → Tradebook → Segment <b>Equity</b>, dates from your <b>first ever buy</b> to today → Download <b>CSV</b>. Gives exact buy dates, so tax and the 12-month dates are right. (Console allows about a year per download: download each year and import the longest one, or join them into one file.)</li>
+  <li><b>Best:</b> console.zerodha.com → Reports → Tradebook → Segment <b>Equity</b>, dates from your <b>first ever buy</b> to today → Download <b>CSV</b>. Gives exact buy dates, so tax and the 12-month dates are right. (Console gives up to a year per download: download each year and pick <b>all the files together</b> in the picker.)</li>
   <li><b>Quick:</b> kite.zerodha.com → Portfolio → Holdings → ⤓ download (CSV). Quantity and average cost only; buy dates stay unknown.</li></ol>
   <p class="hint" style="margin:0">The file is read on this device only. It replaces the real trades in the app; one undo is kept.</p></details>`;
-document.addEventListener('change', e => { const i = e.target.closest('input[data-zimp]'); if (i && i.files[0]) { zImport(i.files[0]); i.value = ''; } });
+document.addEventListener('click', e => { if (e.target.closest('[data-zpick]')) { e.preventDefault(); e.stopPropagation(); zInput().click(); } }, true);
 document.addEventListener('click', e => { if (e.target.closest('[data-zundo]')) { e.preventDefault(); zUndo(); } });
 
 // ───── 🤖 AI on every holding (18 Dec 2026, PARESH: "any u or nemotron analysing stocks i hold"): runs the 🔍 Analyse (Gemini, Groq
@@ -3698,7 +3703,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.50 · 18 Dec';
+const APPV = 'v12.51 · 18 Dec';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
