@@ -4905,7 +4905,8 @@ function render() {
   alerts(M, PF); checkPriceAlerts(); recordAdl(M);
   $('ticker').innerHTML = M.idx.map(i => `<span><b>${i.name}</b>${i.name === 'INDIA VIX' ? f2(i.ltp) : f0(i.ltp)} ${pc(i.chg)}</span>`).join('') + `<span><b>GOLD</b>${f2(M.gold.ltp)} ${pc(M.gold.chg)}</span>` + (errMsg ? `<span class="dn">${esc(errMsg)}</span>` : '');
   diaryNag();
-  if (view === 'intel') renderIntel(M);\n  else if (view === 'today') { renderToday(M, PF); const g0 = $('v-today').querySelector('.grid'); if (g0) g0.insertAdjacentHTML('afterbegin', diaryTodayHtml()); }
+  if (view === 'intel') renderIntel(M);
+  else if (view === 'today') { renderToday(M, PF); const g0 = $('v-today').querySelector('.grid'); if (g0) g0.insertAdjacentHTML('afterbegin', diaryTodayHtml()); }
   else if (view === 'heat') renderHeat();
   else if (view === 'more') renderMore(M);
   else if (view === 'my') { if (!document.activeElement.closest('#v-my input:not([type=checkbox]), #v-my select, #v-my textarea')) { if (book === 'wealth') renderWealth(); else if (book === 'funds') renderFunds(); else if (book === 'rebal') renderRebal(PF); else if (book === 'decide') renderDecide(PF); else if (book === 'diary') renderDiary(); else renderMy(PF, book === 'paper' ? 'paper' : 'real'); } }
