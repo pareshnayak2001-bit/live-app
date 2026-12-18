@@ -240,7 +240,8 @@ const inApp = () => (window.matchMedia && matchMedia('(display-mode: standalone)
 // so GitHub keeps every old version too. The public app repo never sees your data.
 const SYNC_KEYS = { mytrades: 'list', mypaper: 'list', palerts: 'list', diary: 'list', watch: 'set', keyx: 'map', wealthHist: 'map', rbTicks: 'map', wealth: 'wealth', realCap: 'scalar', scoreb: 'map', zpl: 'scalar', casOwners: 'map', mycap: 'scalar' };
 const SYNC_FILE = 'appdata.json', SYNC_ASK = { mytrades: 'real trades', mypaper: 'paper trades', diary: 'diary notes' };
-const syncRepo = () => (LS.get('tSyncRepo', '') || '').trim().replace(/^https?:\/\/github\.com\//, '').replace(/\/+$/, '').replace(/\.git$/, '');
+const SYNC_REPO0 = 'pareshnayak2001-bit/my-app-data';   // used when the box is left empty; nothing syncs without the token typed on this device
+const syncRepo = () => (LS.get('tSyncRepo', '') || SYNC_REPO0).trim().replace(/^https?:\/\/github\.com\//, '').replace(/\/+$/, '').replace(/\.git$/, '');
 const syncTok = () => LS.get('tSync', '') || '';
 const syncOn = () => !!(syncRepo() && syncTok());
 const syncDev = () => LS.get('syncDev', '') || (/iPhone|iPad|Android/.test(navigator.userAgent) ? 'phone' : /Mac/.test(navigator.userAgent) ? 'Mac' : /Windows/.test(navigator.userAgent) ? 'Windows laptop' : 'device') + (inApp() ? ' app' : ' browser');
@@ -3788,7 +3789,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.53 · 18 Dec';
+const APPV = 'v12.54 · 18 Dec';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
