@@ -1,0 +1,49 @@
+name: V2 JavaScript validation
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'v2/index.html'
+      - '.github/workflows/v2-check.yml'
+  pull_request:
+    paths:
+      - 'v2/index.html'
+      - '.github/workflows/v2-check.yml'
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Extract inline JavaScript
+        run: |
+          python - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          class Scripts(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.active = False
+                  self.parts = []
+                  self.current = []
+              def handle_starttag(self, tag, attrs):
+                  if tag == "script":
+                      self.active = True
+                      self.current = []
+              def handle_data(self, data):
+                  if self.active:
+                      self.current.append(data)
+              def handle_endtag(self, tag):
+                  if tag == "script" and self.active:
+                      self.parts.append("".join(self.current))
+                      self.active = False
+          parser = Scripts()
+          parser.feed(Path("v2/index.html").read_text())
+          if not parser.parts:
+              raise SystemExit("No inline script found")
+          Path("/tmp/v2-inline.js").write_text("\\n".join(parser.parts))
+          PY
+      - name: Check JavaScript syntax
+        run: node --check /tmp/v2-inline.js
