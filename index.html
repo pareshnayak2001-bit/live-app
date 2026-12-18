@@ -1193,13 +1193,14 @@ function drawDrawer() {
       <div class="aform"><select id="dak"><option value="above">Price above</option><option value="below">Price below</option><option value="up">Up % today</option><option value="down">Down % today</option></select>
         <input id="dav" type="number" step="any" inputmode="decimal" placeholder="${x.lv ? f2(x.lv).replace(/,/g, '') : 'value'}"><button class="btn pri" id="dadd">Add alert</button></div></div>
     <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><a class="btn" href="${tvUrl(sym)}" target="_blank" rel="noopener">TradingView ↗</a><a class="btn" href="https://www.screener.in/company/${encodeURIComponent(sym)}/" target="_blank" rel="noopener">Screener ↗</a>
-      <a class="btn" href="https://www.nseindia.com/get-quotes/equity?symbol=${encodeURIComponent(sym)}" target="_blank" rel="noopener">NSE ↗</a><a class="btn" href="https://kite.zerodha.com/chart/ext/tvc/NSE/${encodeURIComponent(sym)}" target="_blank" rel="noopener">Kite chart ↗</a></div>`;
+      <a class="btn" href="https://www.nseindia.com/get-quotes/equity?symbol=${encodeURIComponent(sym)}" target="_blank" rel="noopener">NSE ↗</a><a class="btn" href="https://kite.zerodha.com/chart/ext/tvc/NSE/${encodeURIComponent(sym)}" target="_blank" rel="noopener">Kite chart ↗</a><button class="btn" id="dcmp" title="Compare this stock side by side with others (Gemini + Nemotron verdicts)">⚖️ Compare${CMP.length && !CMP.includes(sym) ? ` (+${CMP.length})` : ''}</button></div>`;
   $('drawer').scrollTop = scroll;
   $('dclose').onclick = closeDrawer; bindSize(sym);
   if ($('gemgo')) $('gemgo').onclick = () => { if (GBUSY[sym] && GBUSY[sym][0] !== '⚠') return; delete GBUSY[sym]; gemAsk(sym, true); };
   if (GA[sym]) bindDeep(sym);
   if ($('peerall')) $('peerall').onclick = () => { PEERALL[sym] = !PEERALL[sym]; drawDrawer(); };
   $('dstar').onclick = () => { toggleWatch(sym); drawDrawer(); };
+  if ($('dcmp')) $('dcmp').onclick = () => cmpGo(sym);
   $('dadd').onclick = () => { const v = parseFloat($('dav').value); if (!isNaN(v)) { addAlert(sym, $('dak').value, v); drawDrawer(); } };
   $('drawer').querySelectorAll('[data-delal]').forEach(b => b.onclick = () => { delAlert(+b.dataset.delal); drawDrawer(); });
   $('drawer').querySelectorAll('[data-r]').forEach(b => b.onclick = () => { dRange = b.dataset.r; LS.set('drange', dRange); drawDrawer(); });
@@ -1821,7 +1822,7 @@ const sth = (id, so, k, l, c = '') => `<th data-ls="${id}|${k}" class="${c} ${so
 const live = s => { const x = price(s, universe().get(s)); return { ...x, c: chg(x.ltp, x.cp) }; };
 // Lists regrouped (PARESH 10 Dec: "split list tab into 2-3 master tabs"): 3 master tabs, each with its own row of lists; the last list opened in each tab is remembered
 const LGROUPS = [
-  { id: 'mine', label: '📌 Mine & daily', sub: 'what I hold and watch', tabs: [['daily', '💪 Daily'], ['qs', '✅ My screen'], ['score', '🏁 Scoreboard'], ['imp', '↗ Improving'], ['stocks', '🧭 All my stocks'], ['watch', '★ Watch'], ['all', '🌐 All ~900'], ['rate', '📊 Ratings']] },
+  { id: 'mine', label: '📌 Mine & daily', sub: 'what I hold and watch', tabs: [['daily', '💪 Daily'], ['qs', '✅ My screen'], ['score', '🏁 Scoreboard'], ['cmp', '⚖️ Compare'], ['imp', '↗ Improving'], ['stocks', '🧭 All my stocks'], ['watch', '★ Watch'], ['all', '🌐 All ~900'], ['rate', '📊 Ratings']] },
   { id: 'qual', label: '💎 Quality & growth', sub: 'businesses to own', tabs: [['qscore', '🏅 Quality score'], ['multi', '🚀 Multibagger ideas'], ['cheap', '🪙 Cheap growers'], ['strong', '💎 Strong'], ['growth', '🌱 Growth'], ['brands', '🛒 Everyday brands'], ['smart', '🧠 Superstars'], ['qual', '⭐ Quality', 'x']] },
   { id: 'ideas', label: '💡 Ideas & setups', sub: 'trades and themes', tabs: [['themes', '🔥 Themes'], ['tight', '🎯 Tight'], ['verdict', '⚖️ Verdicts'], ['rerate', '🔄 Re-rating'], ['nemo', '🤖 Nemotron'], ['setups', '📐 Setups'], ['top', '🎯 Top 150', 'x'], ['ipo', '🆕 IPOs', 'x'], ['retired', '🗄 Retired'], ['nitin', '🏹 Nitin 9', 'ret'], ['epspe', '📈 EPS↑ P/E↓', 'ret']] }];
 // 17 Dec 2026 (PARESH chose): lists whose backtest found no edge sit in 🗄 Retired, one tap away. Untested lists carry a grey tag.
@@ -1863,6 +1864,7 @@ function renderLists() {
   else if (listSel === 'cheap') body = cheapHtml();
   else if (listSel === 'rerate') body = rerateHtml();
   else if (listSel === 'nemo') body = nemoHtml();
+  else if (listSel === 'cmp') body = compareHtml();
   else if (listSel === 'qs') body = qsHtml();
   else if (listSel === 'qscore') body = qualHtml();
   else if (listSel === 'qual') {
@@ -1920,7 +1922,7 @@ function bindLists() {
     LS.set('listSel2', listSel); render(); });
   vl.querySelectorAll('[data-showret]').forEach(b => b.onchange = () => { LS.set('showRet', b.checked); render(); });
   const el = $('v-lists');
-  bindNew(el);
+  bindNew(el); bindCompare(el);
   el.querySelectorAll('[data-lsel]').forEach(b => b.onclick = () => { listSel = b.dataset.lsel; LS.set('listSel2', listSel); const g = LGROUPS.find(g => g.tabs.some(t => t[0] === listSel)); if (g) LS.set('lgrp_' + g.id, listSel); render(); });
   el.querySelectorAll('[data-lgrp]').forEach(b => b.onclick = () => { const g = LGROUPS.find(g => g.id === b.dataset.lgrp), last = LS.get('lgrp_' + g.id, g.tabs[0][0]); listSel = g.tabs.some(t => t[0] === last) ? last : g.tabs[0][0]; LS.set('listSel2', listSel); render(); });
   el.querySelectorAll('[data-qbf]').forEach(b => b.onclick = () => { qbFilt = b.dataset.qbf; LS.set('qbFilt', qbFilt); render(); });
@@ -2879,6 +2881,168 @@ function rerateHtml() {
 // ───── 🤖 Nemotron view (PARESH 17 Dec 2026: "use it in my stock app"): nemotron.py → state/nemotron_view.csv, weekly (Saturday) ─────
 // NVIDIA Nemotron ranks its own top 30 from the stocks on the lists + paper portfolios, fed only the app's own numbers (it is not told which list
 // holds a stock). A SECOND OPINION: no rule uses it. Every ranking is logged as "NEMOTRON 30" in picks_log.csv and followed in cohorts.csv vs NIFTY 500.
+// ───── ⚖️ Compare 2-5 stocks side by side (18 Dec 2026, PARESH: "compare two stocks, compare 4-5 stocks ... use gemini and nemotron to give verdict").
+// The table uses the evening run's own numbers; the best value in each row is shaded green. Gemini (your own key, asked from this
+// device) and NVIDIA Nemotron (asked on GitHub: compare.yml → state/compare/<A_B>.json, since NVIDIA can't be called from a browser)
+// each give a head-to-head verdict. Info only: no buy/sell rule uses it.
+let CMP = LS.get('cmpSyms', []); const CMPAI = LS.get('cmpAI', {}), CMPN = {}, CMPBUSY = {}; let CMPLOAD = 0;
+const cmpKey = a => [...a].sort().join('_');
+function cmpAdd(list) { for (const s0 of list) { const s = String(s0 || '').toUpperCase().replace(/^(NSE|BSE):/, '').replace(/[^A-Z0-9&_-]/g, ''); if (s && !CMP.includes(s) && CMP.length < 5) CMP.push(s); } LS.set('cmpSyms', CMP); }
+function cmpGo(sym) { if (sym) cmpAdd([sym]); if (typeof closeDrawer === 'function') closeDrawer(); listSel = 'cmp'; LS.set('listSel2', 'cmp'); LS.set('lgrp_mine', 'cmp'); view = 'lists'; LS.set('view3', view); render(); window.scrollTo(0, 0); }
+const CMP_FILES = ['fund_app.csv', 'universe_board.csv', 'quality_score.csv', 'verdicts.csv', 'strong_list.csv', 'stock_checks.csv', 'guidance.csv'];
+function cmpData(s) {
+  const g = n => (byS(n) || new Map()).get(s) || null, F = g('fund_app.csv') || g('growth_list.csv') || {}, B = boardOf(s) || {}, C = g('stock_checks.csv') || {};
+  const x = live(s), cfo = ser(F.cfo_hist).at(-1), pr = num(C['promoter_%']) ?? num(F.prom), prp = num(C['promoter_prev_%']);
+  return { s, F, B, Q: qOf(s) || {}, V: g('verdicts.csv') || {}, S: g('strong_list.csv') || {}, G: g('guidance.csv') || {}, x, lv: x.lv || num(B.close) || num(F.price),
+    cfo: cfo ? cfo[1] : num(F.cfo), cfoY: cfo ? cfo[0] : '', pr, prc: prp != null && pr != null ? pr - prp : num(F.prom_chg), none: !Object.keys(F).length && !Object.keys(B).length };
+}
+// [label, value(d), better: 1 = higher, -1 = lower, 0 = no ranking, format]
+const CMP_ROWS = [
+  ['Business', null],
+  ['Market cap ₹ Cr', d => num(d.F.mcap), 0, f0],
+  ['ROCE %', d => num(d.F.roce), 1, v => v.toFixed(0)], ['ROE %', d => num(d.F.roe), 1, v => v.toFixed(0)],
+  ['Operating margin %', d => num(d.F.opm_q) ?? num(d.F.opm), 1, v => v.toFixed(0)],
+  ['🏅 Quality score', d => num(d.Q.score), 1, v => v.toFixed(0)],
+  ['💎 Strong-share test (of 8)', d => num(d.S.passed), 1, v => v.toFixed(0)],
+  ['Growth', null],
+  ['TTM EPS growth', d => num(d.F.eps_g), 1, pp1], ['Last quarter sales', d => num(d.F.qs_g), 1, pp1], ['Last quarter profit', d => num(d.F.qp_g), 1, pp1],
+  ['Sales 3-yr /yr', d => num(d.F.sg3), 1, pp1], ['Profit 3-yr /yr', d => num(d.F.pg3), 1, pp1],
+  ['Cash & balance sheet', null],
+  ['Operating cash flow ₹ Cr (latest yr)', d => d.cfo, 1, v => f0(v)], ['Cash flow ÷ profit (3 yr)', d => num(d.F.cfo_np), 1, v => v.toFixed(2)],
+  ['Debt ÷ equity', d => num(d.F.de), -1, v => v.toFixed(2)], ['Share count, 2 yrs', d => num(d.F.sh_g2), -1, pp1],
+  ['Promoter %', d => d.pr, 1, v => v.toFixed(1)], ['Promoter change (pts)', d => d.prc, 1, v => (v > 0 ? '+' : '') + v.toFixed(2)],
+  ['Valuation', null],
+  ['P/E', d => num(d.F.pe) > 0 ? num(d.F.pe) : null, -1, v => v.toFixed(1)], ['PEG', d => num(d.F.peg) > 0 ? num(d.F.peg) : null, -1, v => v.toFixed(2)],
+  ['Price trend', null],
+  ['RS rating (1–99)', d => num(d.B.rs), 1, v => v.toFixed(0)], ['vs 200-day average', d => num(d.B.vs200), 1, pp1], ['From 52-week high', d => num(d.B.off_high), 1, pp1],
+  ['1 month', d => num(d.B.r30), 1, pp1], ['~5 months', d => num(d.B.r100), 1, pp1], ['Traded ₹ Cr a day', d => num(d.B.cr_day), 1, v => v.toFixed(1)]];
+function cmpTable(D) {
+  const wins = {}; D.forEach(d => wins[d.s] = 0); let ranked = 0;
+  const body = CMP_ROWS.map(([l, f, b, fm]) => {
+    if (!f) return `<tr><td colspan="${D.length + 1}" style="text-align:left;font-weight:700;padding-top:10px;color:var(--mute);font-size:12px">${l}</td></tr>`;
+    const v = D.map(d => { const z = f(d); return z == null || isNaN(z) ? null : z; }), ok = v.filter(z => z != null);
+    const best = b && ok.length >= 2 && new Set(ok).size > 1 ? (b > 0 ? Math.max(...ok) : Math.min(...ok)) : null;
+    if (best != null) { ranked++; D.forEach((d, i) => { if (v[i] === best) wins[d.s]++; }); }
+    return `<tr><td style="text-align:left;white-space:normal;min-width:96px;max-width:170px;position:sticky;left:0;background:var(--card);z-index:1">${l}</td>${v.map(z => `<td style="${z != null && z === best ? 'background:color-mix(in srgb, var(--up, #16a34a) 18%, transparent);font-weight:700' : ''}">${z == null ? '<span class="mute">–</span>' : fm(z)}</td>`).join('')}</tr>`; }).join('');
+  const txt = (l, f) => `<tr><td style="text-align:left;white-space:normal;min-width:96px;max-width:170px;position:sticky;left:0;background:var(--card);z-index:1">${l}</td>${D.map(d => `<td style="font-size:12px;text-align:left;min-width:110px;max-width:190px;white-space:normal">${f(d) || '<span class="mute">–</span>'}</td>`).join('')}</tr>`;
+  const extra = `<tr><td colspan="${D.length + 1}" style="text-align:left;font-weight:700;padding-top:10px;color:var(--mute);font-size:12px">Our systems</td></tr>`
+    + txt('Held in (paper books)', d => { const h = heldIn(d.s), m = myHoldings().find(z => z.sym === d.s); return esc([...h, m ? '✅ you own it' : ''].filter(Boolean).join(', ')); })
+    + txt('GROWTH 10 cash-flow rule', d => d.cfo == null ? '' : d.cfo < 0 ? `<span class="dn">✖ new buys blocked</span> <small class="mute">(${esc(d.cfoY || 'latest')}: −₹${f0(-d.cfo)} Cr)</small>` : '<span class="up">✔ passes</span>')
+    + txt('Chart verdict (rules)', d => d.V.verdict ? `<b>${esc(d.V.verdict)}</b> <small class="mute">${esc(String(d.V.why || '').slice(0, 90))}</small>` : '')
+    + txt('🎙 Management tone', d => d.G.tone ? `${esc(d.G.tone)} <small class="mute">(${esc(d.G.call || '')})</small>` : '');
+  const order = D.map(d => d.s).sort((a, b) => wins[b] - wins[a]);
+  return { html: `<div class="wrap"><table style="font-size:13px"><thead><tr><th style="text-align:left;white-space:normal;min-width:96px;max-width:170px;position:sticky;left:0;background:var(--card);z-index:1">Ranked on ${ranked} rows</th>${D.map(d => `<th data-s="${esc(d.s)}" style="cursor:pointer;min-width:96px"><span class="symb">${esc(d.s)}</span> <span data-cmpdel="${esc(d.s)}" title="Remove" style="cursor:pointer;color:var(--mute)">✕</span><br><small class="mute" style="font-weight:400">${esc(String(d.F.ind || sectorOf(d.s) || '').slice(0, 18))}</small></th>`).join('')}</tr>
+    <tr><td style="text-align:left;white-space:normal;min-width:96px;max-width:170px;position:sticky;left:0;background:var(--card);z-index:1">Price</td>${D.map(d => `<td>${f2(d.lv)}<small>${pc(d.x.c)}</small></td>`).join('')}</tr>
+    <tr><td style="text-align:left;white-space:normal;min-width:96px;max-width:170px;position:sticky;left:0;background:var(--card);z-index:1"><b>Best on</b> (rows won)</td>${D.map(d => `<td><b>${wins[d.s]}</b><small class="mute"> / ${ranked}</small></td>`).join('')}</tr></thead><tbody>${body}${extra}</tbody></table></div>`, wins, order, ranked };
+}
+function cmpAiCard(title, r, busy, btn, hint) {
+  const a = r && r.a, s = v => esc(String(v == null ? '' : v)), VP = { BUY: 'p-hold', WATCH: 'p-watch', AVOID: 'p-sell' };
+  const age = r && r.at ? new Date(typeof r.at === 'number' ? r.at : Date.parse(r.at)).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }) : '';
+  return `<div class="card c6"><h3>${title} <span class="r mute" style="font-size:11px">${a ? `${s((r.m || r.model || '').replace('nvidia/', ''))} · ${age}` : ''}</span></h3>
+    ${busy ? `<p class="hint" style="margin:0 0 8px">${s(busy)}</p>` : ''}${r && r.err ? `<p class="hint dn" style="margin:0 0 8px">⚠ ${s(r.err)}</p>` : ''}
+    ${a ? `<div style="font-size:14px;margin-bottom:6px">🏆 <b>${s(a.winner)}</b> — ${s(a.summary)}</div>
+      <div class="wrap"><table style="font-size:12.5px"><thead><tr><th>#</th><th style="text-align:left">Stock</th><th>Verdict</th><th>Score</th><th style="text-align:left">Why</th><th style="text-align:left" class="hide-s">Biggest risk</th></tr></thead><tbody>
+      ${(a.ranking || []).map(z => `<tr data-s="${s(z.symbol)}"><td>${s(z.rank)}</td><td style="text-align:left"><span class="symb">${s(z.symbol)}</span></td><td><span class="pill ${VP[String(z.verdict).toUpperCase()] || 'p-blue'}" style="font-size:10.5px">${s(z.verdict)}</span></td><td>${s(z.score ?? '–')}</td>
+        <td style="text-align:left;min-width:150px">${s(z.why)}${z.buy ? `<br><small class="mute">Buy: ${s(z.buy)}</small>` : ''}<div class="mute show-s" style="font-size:11.5px">⚠ ${s(z.risk)}</div></td><td class="hide-s" style="text-align:left;font-size:12px">${s(z.risk)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    <div style="margin-top:8px">${btn}</div><p class="hint" style="margin:6px 0 0">${hint}</p></div>`;
+}
+async function cmpLoadN(k, force) {   // Nemotron's answer, if GitHub has one for this set
+  if (!force && CMPN[k] && Date.now() - CMPN[k].got < 10 * 60e3) return CMPN[k].j;
+  let j = null;
+  try { const r = gh() ? await fetch(`https://api.github.com/repos/${REPO}/contents/state/compare/${encodeURIComponent(k)}.json?t=${Date.now()}`, { headers: { Authorization: 'Bearer ' + gh(), Accept: 'application/vnd.github.raw+json' }, cache: 'no-store' })
+      : await fetch(`https://raw.githubusercontent.com/${REPO}/main/state/compare/${encodeURIComponent(k)}.json?t=${Date.now()}`, { cache: 'no-store' });
+    if (r.ok) j = await r.json(); } catch (e) {}
+  CMPN[k] = { got: Date.now(), j }; return j;
+}
+const cmpRe = () => { if (view === 'lists' && listSel === 'cmp' && !document.activeElement.closest('#v-lists input')) render(); };
+async function cmpNemo() {
+  const syms = CMP.slice(), k = cmpKey(syms); if (syms.length < 2) return;
+  const was = ((await cmpLoadN(k, true)) || {}).at;
+  let ok = false;
+  if (gh()) try { const r = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/compare.yml/dispatches`, { method: 'POST', headers: { Authorization: 'Bearer ' + gh(), Accept: 'application/vnd.github+json' }, body: JSON.stringify({ ref: 'main', inputs: { symbols: syms.join(' ') } }) }); ok = r.ok; } catch (e) {}
+  if (!ok) { CMPBUSY.n = `The app's GitHub token can only read, so it opened GitHub: tap "Run workflow", type ${syms.join(' ')}, then come back and tap 🔄 Check for the answer in 1–2 minutes.`; window.open(`https://github.com/${REPO}/actions/workflows/compare.yml`, '_blank', 'noopener'); cmpRe(); return; }
+  const t0 = Date.now();
+  while (Date.now() - t0 < 300e3) {
+    CMPBUSY.n = `Nemotron is comparing ${syms.join(', ')} on GitHub… ${Math.round((Date.now() - t0) / 1e3)} s (about 1–2 minutes)`; cmpRe();
+    await new Promise(r => setTimeout(r, 12e3));
+    const j = await cmpLoadN(k, true); if (j && j.at !== was) { delete CMPBUSY.n; cmpRe(); return; }
+  }
+  CMPBUSY.n = 'No answer from GitHub yet. Tap 🔄 Check again in a minute.'; cmpRe();
+}
+async function gemJSON(prompt, onTry) {   // one JSON answer from Gemini (newest free Flash first), else Groq
+  const key = gem(), day = ist().date; let err = '';
+  for (const m of key ? gemOrder(await gemModels(key)) : []) {
+    onTry('Gemini ' + m);
+    for (const think of [true, false]) {
+      try {
+        const body = { contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.3, maxOutputTokens: 8192, ...(think ? { thinkingConfig: { thinkingLevel: 'low' } } : {}) } };
+        const ac = new AbortController(), to = setTimeout(() => ac.abort(), 60e3);
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, { signal: ac.signal, method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body) });
+        const j = await r.json().catch(() => ({})); clearTimeout(to);
+        if (!r.ok) { err = `${m}: ${(j.error && j.error.message) || r.status}`.slice(0, 160);
+          if (/API key/i.test(err) && (r.status === 400 || r.status === 403)) throw new Error('Google says the key is not valid. Check it in ⚙︎.');
+          if (r.status === 400 && think && /think/i.test(err)) continue; break; }
+        const txt = (((((j.candidates || [])[0] || {}).content || {}).parts) || []).map(p => p.text || '').join(''), mm = txt.match(/\{[\s\S]*\}/);
+        if (!mm) { err = m + ': no answer'; break; }
+        try { const a = JSON.parse(mm[0]); LS.set('gmodok', m); return { day, at: Date.now(), m, a }; } catch (e) { err = m + ': unreadable answer'; break; }
+      } catch (e) { if (/not valid/.test(e.message)) throw e; err = m + ': ' + (e.name === 'AbortError' ? 'too slow' : e.message); break; }
+    }
+  }
+  if (grq()) return groqAsk(grq(), prompt, day, m => onTry('Groq ' + m));
+  throw new Error(key ? 'Gemini did not answer (' + err + '). Free keys allow about 20 answers a day per model; try again later.' : 'Add your free Gemini key in ⚙︎ first.');
+}
+async function cmpGem() {
+  const syms = CMP.slice(), k = cmpKey(syms); if (syms.length < 2 || (CMPBUSY.g && CMPBUSY.g[0] !== '⚠')) return;
+  if (!gem() && !grq()) { showSetup(true); window.scrollTo(0, 0); return; }
+  try {
+    CMPBUSY.g = 'Collecting the numbers…'; cmpRe();
+    const F = [];
+    for (const s of syms) { try { F.push(`=== ${s} ===\n` + (await gemFacts(s)).text.slice(0, 6000)); } catch (e) { F.push(`=== ${s} ===\n(no data)`); } }
+    const prompt = `You are a careful Indian equity analyst. PARESH, a disciplined investor in India (holds 3-12 months), wants a HEAD-TO-HEAD comparison of ${syms.length} NSE stocks: ${syms.join(', ')}.
+Use ONLY the facts below (from his app's evening run: Screener fundamentals, cash flow, quality checks, momentum, filings, earnings-call notes). Do not invent numbers or use memory of later events. Missing = unknown.
+His live systems, for context:\n${GSYS}\nFrom 18 Dec 2026 GROWTH 10 also refuses NEW buys of stocks whose latest yearly operating cash flow is negative.
+
+${F.join('\n\n')}
+
+Compare them directly: business quality and moat, growth and how steady it is, cash conversion (operating cash flow vs profit), debt and dilution, promoter / institution moves, valuation vs growth, price trend and liquidity, and fit with his systems. Name the real trade-offs (e.g. "A grows faster but burns cash; B is cheaper and steadier").
+Return JSON only: {"winner":"SYMBOL","summary":"max 70 words: who wins for a fresh buy now and why, and when the other(s) would be the better pick","ranking":[{"symbol":"SYMBOL","rank":1,"verdict":"BUY|WATCH|AVOID","score":0-100,"why":"max 35 words citing numbers","risk":"biggest risk, max 15 words","buy":"buy zone or trigger in ₹, max 15 words"}]} with every stock ranked once.`;
+    const out = await gemJSON(prompt, m => { CMPBUSY.g = `Asking ${m}…`; cmpRe(); });
+    if (!out || !out.a || !Array.isArray(out.a.ranking)) throw new Error('The AI answer had no ranking; try again.');
+    CMPAI[k] = out; Object.keys(CMPAI).sort((a, b) => CMPAI[b].at - CMPAI[a].at).slice(20).forEach(z => delete CMPAI[z]); LS.set('cmpAI', CMPAI);
+    delete CMPBUSY.g;
+  } catch (e) { CMPBUSY.g = '⚠ ' + e.message; }
+  cmpRe();
+}
+function compareHtml() {
+  if (!CMPLOAD) { CMPLOAD = 1; Promise.all(CMP_FILES.map(n => loadCsv(n))).finally(() => { CMPLOAD = 2; cmpRe(); }); }
+  const k = cmpKey(CMP);
+  if (CMP.length >= 2 && !CMPN[k]) cmpLoadN(k).then(cmpRe);
+  const opts = (listRows('fund_app.csv') || []).map(r => r.symbol).filter(s => !CMP.includes(s));
+  const head = `<div class="card c12"><h3>⚖️ Compare stocks <span class="r mute">${CMP.length}/5 · info only</span></h3>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${CMP.map(s => `<span class="pill p-blue" style="font-size:13px">${esc(s)} <span data-cmpdel="${esc(s)}" style="cursor:pointer;margin-left:4px">✕</span></span>`).join('')}
+      ${CMP.length < 5 ? `<input class="f" id="cmpin" list="cmpdl" placeholder="Add a stock, e.g. SKYGOLD" autocapitalize="characters" style="max-width:220px;margin:0"><datalist id="cmpdl">${opts.map(s => `<option value="${esc(s)}">`).join('')}</datalist><button class="btn pri" id="cmpadd">Add</button>` : ''}
+      ${CMP.length ? '<button class="btn" id="cmpclr">Clear</button>' : ''}</div>
+    <p class="hint" style="margin:6px 0 0">Add 2 to 5 stocks (or tap ⚖️ Compare in any stock's page). Green = best in that row. Numbers are from the evening run; Gemini and Nemotron each give their own head-to-head verdict below.</p></div>`;
+  if (CMP.length < 2) return head + `<div class="card empty">Add at least 2 stocks to compare.</div>`;
+  const D = CMP.map(cmpData), T = cmpTable(D), miss = D.filter(d => d.none).map(d => d.s);
+  const G = CMPAI[k], N = CMPN[k] && CMPN[k].j, Na = N && N.a ? { ...N, m: N.model } : N;
+  const agree = G && G.a && Na && Na.a ? (G.a.winner === Na.a.winner ? `<div class="card c12" style="border-left:4px solid var(--up, #16a34a)">🤝 <b>Both AIs pick ${esc(G.a.winner)}.</b> The numbers table leans to <b>${esc(T.order[0])}</b> (${T.wins[T.order[0]]} of ${T.ranked} rows).</div>`
+    : `<div class="card c12" style="border-left:4px solid #f5a524">⚖️ <b>The AIs disagree:</b> Gemini picks ${esc(G.a.winner)}, Nemotron picks ${esc(Na.a.winner)}. The numbers table leans to <b>${esc(T.order[0])}</b> (${T.wins[T.order[0]]} of ${T.ranked} rows). Read both reasons before acting.</div>`) : '';
+  return head + `<div class="card c12">${miss.length ? `<p class="hint dn" style="margin:0 0 6px">No evening-run data for ${esc(miss.join(', '))}: open it once and tap 🔍 Analyse so GitHub fetches its numbers.</p>` : ''}${T.html}</div>${agree}
+    <div class="grid">${cmpAiCard('🔷 Gemini verdict', G && G.a ? G : null, CMPBUSY.g, `<button class="btn pri" id="cmpgem">${G ? '↻ Ask Gemini again' : '🔷 Ask Gemini to compare'}</button>`, 'Uses your own free Gemini key (⚙︎) from this device; Groq if Gemini\'s daily limit is used up. Saved here for this set of stocks.')}
+    ${cmpAiCard('🟩 Nemotron verdict', Na && (Na.a || Na.err) ? Na : null, CMPBUSY.n, `<button class="btn pri" id="cmpnemo">${N && N.a ? '↻ Ask Nemotron again' : '🟩 Ask Nemotron to compare'}</button> <button class="btn" id="cmpnchk">🔄 Check</button>`, 'NVIDIA can\'t be called from a browser, so GitHub asks it (about 1–2 minutes). It sees only the numbers, not which portfolio holds a stock.')}</div>
+    <p class="hint">Second opinions only, not tested: MID 10 and GROWTH 10 rules don't use this. Backtests found that re-ranking the shortlist on quality, P/E or promoter buying did not beat the plain ranking; only the negative cash-flow skip helped (live in GROWTH 10).</p>`;
+}
+function bindCompare(el) {
+  const add = () => { const i = $('cmpin'); if (!i) return; cmpAdd(i.value.split(/[\s,]+/)); i.value = ''; i.blur(); render(); };
+  if ($('cmpadd')) $('cmpadd').onclick = add;
+  if ($('cmpin')) $('cmpin').onkeydown = e => { if (e.key === 'Enter') add(); };
+  if ($('cmpclr')) $('cmpclr').onclick = () => { CMP = []; LS.set('cmpSyms', CMP); render(); };
+  el.querySelectorAll('[data-cmpdel]').forEach(b => b.onclick = e => { e.stopPropagation(); CMP = CMP.filter(s => s !== b.dataset.cmpdel); LS.set('cmpSyms', CMP); render(); });
+  if ($('cmpgem')) $('cmpgem').onclick = () => { delete CMPBUSY.g; cmpGem(); };
+  if ($('cmpnemo')) $('cmpnemo').onclick = () => { if (CMPBUSY.n && /…/.test(CMPBUSY.n)) return; cmpNemo(); };
+  if ($('cmpnchk')) $('cmpnchk').onclick = async () => { delete CMPBUSY.n; await cmpLoadN(cmpKey(CMP), true); render(); };
+}
 function nemoHtml() {
   const D = listRows('nemotron_view.csv');
   if (!D || !D.length) return '<div class="card empty">🤖 The first Nemotron ranking arrives with its Saturday run (nemotron_view.csv).</div>';
@@ -3534,7 +3698,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.49 · 18 Dec';
+const APPV = 'v12.50 · 18 Dec';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
