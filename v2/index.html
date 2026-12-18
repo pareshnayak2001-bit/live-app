@@ -4868,7 +4868,7 @@ function savePrices() { if (Date.now() - pSaved < 20e3) return; pSaved = Date.no
 function v2pct(x){const n=num(x);return n==null?'—':n.toFixed(1)+'%'}
 function v2researchTable(rows,columns,limit=12){if(!rows||!rows.length)return '<div class="mute">No source rows available.</div>';return '<div class="wrap"><table><thead><tr>'+columns.map(c=>'<th>'+c[0]+'</th>').join('')+'</tr></thead><tbody>'+rows.slice(0,limit).map((r,i)=>'<tr>'+columns.map(c=>'<td>'+c[1](r,i)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'}
 function v2clamp(n,lo=0,hi=100){return Math.max(lo,Math.min(hi,n))}
-function v2factor(v){if(v==null||v==='')return null;const m=String(v).match(/^\\s*(-?\\d+(?:\\.\\d+)?)\\s*\\/\\s*(-?\\d+(?:\\.\\d+)?)/);if(m&&+m[2]>0)return v2clamp(+m[1]/+m[2]*100);const n=num(v);return n==null?null:v2clamp(n)}
+function v2factor(v){if(v==null||v==='')return null;const parts=String(v).split('/');if(parts.length===2){const earned=num(parts[0]),possible=num(parts[1]);if(earned!=null&&possible>0)return v2clamp(earned/possible*100)}const n=num(v);return n==null?null:v2clamp(n)}
 function v2scale(v,lo,hi){const n=num(v);return n==null?null:v2clamp((n-lo)/(hi-lo)*100)}
 function v2avg(vals){const a=vals.filter(x=>x!=null&&Number.isFinite(x));return {score:a.length?Math.round(a.reduce((p,c)=>p+c,0)/a.length):null,coverage:a.length}}
 function v2rankEngines(q,g,rr,tech,patterns){
