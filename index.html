@@ -170,6 +170,29 @@
   @media (max-width: 760px) { td .minis { display:flex !important; width:max-content; margin:2px 0 0 !important; } }   /* 19 Dec 2026: PARESH wants the profit + P/E mini charts and the TV/SC links back on the phone (v12.35 had hidden both); the charts sit under the name */
   .heat td.h { font-variant-numeric:tabular-nums; font-size:12.5px; }
   @media (min-width: 761px) { .show-s { display:none; } .mbtn { display:none; } }
+  /* 🖨 Print (19 Dec 2026, PARESH: "Give an option to print any page of the app"): prints the page on screen, or the open stock page,
+     always in light colours, without the top bar, tabs, buttons or scroll boxes, so wide tables print in full. */
+  .ponly { display:none; }
+  @media print {
+    :root, :root[data-theme=dark] { --bg:#fff; --card:#fff; --card2:#fafbfc; --ink:#0f1419; --mute:#555; --line:#ccc; --up:#0a7a43; --dn:#c0251a; --warn:#a85d06; --chip:#eef0f3; --acc:#2f6bff; --nav:#fff; --shadow:none; }
+    @page { margin:10mm; }
+    html, body { background:#fff !important; color:#0f1419; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    header .hbar, header .ticker, .mnav, #toast, .scrim, #setupWrap, .sres, button, .chips, input, select { display:none !important; }
+    header { position:static !important; backdrop-filter:none !important; border:0 !important; }
+    header .fresh { font-size:10px; }
+    .ponly { display:block !important; font:600 13px system-ui, sans-serif; margin:0 0 6px; }
+    .wrap { overflow:visible !important; }
+    table { font-size:10.5px !important; }
+    td, th { position:static !important; min-width:0 !important; }
+    td:not([style*="pre-line"]), th { white-space:normal !important; }
+    table { width:100% !important; }
+    .card { box-shadow:none !important; border:1px solid #ddd !important; }
+    tr { break-inside:avoid; }
+    a { color:inherit; text-decoration:none; }
+    body.print-drawer main { display:none !important; }
+    body.print-drawer .drawer { position:static !important; transform:none !important; width:auto !important; border:0 !important; overflow:visible !important; padding:0 !important; }
+    body:not(.print-drawer) .drawer { display:none !important; }
+  }
 </style>
 
 </head>
@@ -184,11 +207,13 @@
     <button class="iconbtn mbtn" id="qbtn" title="Search">⌕</button>
     <button class="iconbtn" id="detail" title="Show more detail">⋯</button>
     <button class="iconbtn" id="reload" title="Refresh: fresh prices, fresh evening data and the newest app version">⟳</button>
+    <button class="iconbtn" id="print" title="Print this page (or save it as PDF)">🖨</button>
     <button class="iconbtn" id="theme" title="Light / dark">◐</button>
     <button class="iconbtn" id="gear" title="Settings">⚙︎</button>
   </div>
   <div class="ticker num" id="ticker"></div>
   <div class="fresh" id="fresh"></div>
+  <div class="ponly" id="ptitle"></div>
 </header>
 <main>
   <div id="setupWrap"></div>
@@ -3844,7 +3869,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.59 · 19 Dec';
+const APPV = 'v12.60 · 20 Dec';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
@@ -5025,6 +5050,14 @@ $('reload').onclick = async () => { toast('Refreshing…');
 $('theme').onclick = () => { const cur = LS.get('theme', 'auto'), dark = cur === 'dark' || (cur === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); LS.set('theme', dark ? 'light' : 'dark'); applyTheme(); };
 document.addEventListener('keydown', e => { if (e.key === '/' && document.activeElement !== $('q') && !e.target.closest('input, textarea, select, [contenteditable]')) { e.preventDefault(); $('q').focus(); } if (e.key === 'Escape') closeDrawer();
   if (/^[1-9]$/.test(e.key) && TABS[+e.key - 1] && !e.target.closest('input, select, textarea, [contenteditable]') && !e.metaKey && !e.ctrlKey) { view = TABS[+e.key - 1][0]; LS.set('view3', view); render(); } });
+$('print').onclick = () => {   // 🖨 print the page on screen; if a stock page is open, just that stock
+  const dr = document.querySelector('.drawer.on'), name = dr ? ((dr.querySelector('h2, h3, .symb') || {}).textContent || 'Stock').trim()
+    : [document.querySelector('#tabs .on'), document.querySelector('.view.on [data-lsel].on')].filter(Boolean).map(e => e.textContent.trim()).join(' · ') || 'Live market';
+  $('ptitle').textContent = `Live market · ${name} · printed ${new Date().toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' })} IST`;
+  document.body.classList.toggle('print-drawer', !!dr);
+  const t = document.title; document.title = `Live market - ${name.replace(/[^\w &+-]+/g, '').trim() || 'page'} - ${ist().date}`;
+  setTimeout(() => { window.print(); document.title = t; document.body.classList.remove('print-drawer'); }, 50);
+};
 $('gear').onclick = () => { showSetup(!setupOpen); window.scrollTo(0, 0); };
 
 async function tick() {
