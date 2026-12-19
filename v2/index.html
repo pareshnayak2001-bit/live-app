@@ -5511,6 +5511,184 @@ document.addEventListener('visibilitychange', async () => {
   setInterval(tick, 60000);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
+
+const V2_MB_FEEDS = [
+  ['quality_score.csv', 'Quality score', 'quality'],
+  ['quality_app.csv', 'Quality screen', 'quality'],
+  ['quality_list.csv', 'Quality list', 'quality'],
+  ['quality_screen.csv', 'Fundamental screen', 'quality'],
+  ['growth_list.csv', 'Growth screen', 'growth'],
+  ['strong_list.csv', 'Strong-share screen', 'quality'],
+  ['rerating.csv', 'Re-rating screen', 'growth'],
+  ['cheap_growers.csv', 'Cheap growers', 'growth'],
+  ['improving.csv', 'Improving stocks', 'growth'],
+  ['everyday_brands.csv', 'Everyday brands', 'quality'],
+  ['patterns.csv', 'Chart patterns', 'setup'],
+  ['tight_setups.csv', 'Tight-base setups', 'setup'],
+  ['nitin_setups.csv', 'Nitin setups', 'setup'],
+  ['eps_pe.csv', 'EPS rising / P-E easing', 'growth'],
+  ['watch150.csv', 'V1 Top 150', 'quality'],
+  ['ipo_tracker.csv', 'IPO tracker', 'setup'],
+  ['bse_only_top.csv', 'BSE quality list', 'quality'],
+  ['verdicts.csv', 'Rule verdicts', 'quality'],
+  ['nemotron_view.csv', 'Nemotron screen', 'quality']
+];
+let V2_MB_LOADING = false, V2_MB_READY = false, V2_MB_ERROR = '', V2_MB_CANDIDATES = [], V2_MB_SNAPSHOT = '';
+function v2MBAdd(sym, label, kind) {
+  sym = String(sym || '').trim().toUpperCase().replace(/^(NSE|BSE):/, '').replace(/[^A-Z0-9&_-]/g, '');
+  if (!sym || !/^[A-Z0-9][A-Z0-9&_-]{0,24}$/.test(sym)) return null;
+  let x = V2_MB_CANDIDATES.find(z => z.symbol === sym);
+  if (!x) { x = { symbol: sym, sources: [], kinds: [], setupNames: [], mb: null, qualityScore: null, mcap: null, rs: null, price: null, testsPassed: null, snapshot: '' }; V2_MB_CANDIDATES.push(x); }
+  if (label && !x.sources.includes(label)) { x.sources.push(label); x.kinds.push(kind || 'quality'); }
+  return x;
+}
+function v2MBRowAllowed(file, r) {
+  const status = String(r.status || '').toUpperCase();
+  if (file === 'strong_list.csv') return status === 'STRONG' || status === 'LEADER';
+  if (file === 'quality_screen.csv') return status === 'PASS' || status === 'NEAR';
+  if (file === 'rerating.csv') return status === 'SIGNAL' || status === 'SETUP';
+  if (file === 'verdicts.csv') return status === 'BUY' || status === 'WATCH';
+  if (file === 'nemotron_view.csv') return String(r.on || '1') !== '0';
+  if (file === 'patterns.csv' && typeof RET_PAT !== 'undefined' && RET_PAT.has(r.pattern)) return false;
+  return true;
+}
+function v2MBBuildCandidates() {
+  V2_MB_CANDIDATES = [];
+  const dates = [];
+  for (const [file, label, kind] of V2_MB_FEEDS) {
+    const rows = listRows(file) || [];
+    for (const r of rows) {
+      if (!v2MBRowAllowed(file, r)) continue;
+      const sym = r.symbol || r.sym || r.ticker;
+      const x = v2MBAdd(sym, label, kind);
+      if (!x) continue;
+      const d = String(r.date || r.found || r.data_to || '');
+      if (/^20\d\d-\d\d-\d\d/.test(d)) dates.push(d.slice(0, 10));
+      if (file === 'patterns.csv' && r.pattern && !x.setupNames.includes(r.pattern)) x.setupNames.push(r.pattern);
+      if (file === 'tight_setups.csv' || file === 'nitin_setups.csv') x.setupNames.push(label);
+    }
+  }
+  try {
+    for (const r of multiRows()) {
+      const x = v2MBAdd(r.sym, r.status === 'cand' ? 'V1 multibagger candidate' : 'V1 multibagger nearly there', 'multibagger');
+      if (!x) continue;
+      x.mb = r.status;
+      x.testsPassed = r.n;
+      x.mbStrength = r.str;
+      x.mcap = num(r.mcap);
+      x.rs = num(r.rs);
+      x.price = num(r.lv);
+      x.mbFails = (r.fails || []).slice(0, 3);
+    }
+  } catch (e) { V2_MB_ERROR = 'Some multibagger metrics could not be calculated; the quality and setup screen hits are still shown.'; }
+  try {
+    const moves = SMART && Array.isArray(SMART.moves) ? SMART.moves : [];
+    for (const m of moves) {
+      const status = Array.isArray(m) ? m[4] : m.status;
+      if (status === 'NEW' || status === 'ADD') v2MBAdd(Array.isArray(m) ? m[1] : m.symbol, 'Superstar investor new/add', 'ownership');
+    }
+  } catch (e) {}
+  try {
+    const groups = THEMES && THEMES.d && Array.isArray(THEMES.d.groups) ? THEMES.d.groups : [];
+    for (const g of groups) if (g.verdict === 'Improving') for (const stock of g.stocks || []) v2MBAdd(stock.s || stock.symbol, 'Improving industry theme', 'growth');
+  } catch (e) {}
+  for (const x of V2_MB_CANDIDATES) {
+    const f = (byS('fund_app.csv') || new Map()).get(x.symbol) || (byS('growth_list.csv') || new Map()).get(x.symbol) || {};
+    const b = (byS('universe_board.csv') || new Map()).get(x.symbol) || {};
+    const q = qOf(x.symbol) || {};
+    x.qualityScore = num(q.score);
+    x.mcap = x.mcap ?? num(f.mcap) ?? num(b.mcap);
+    x.rs = x.rs ?? num(b.rs) ?? num(f.rs);
+    x.price = x.price ?? num(b.close) ?? num(f.price);
+    x.setupNames = [...new Set(x.setupNames)];
+    x.setupCount = x.setupNames.length;
+    x.snapshot = String(f.bs_date || f.date || b.date || '');
+  }
+  V2_MB_CANDIDATES.sort((a, b) => {
+    const ma = a.mb === 'cand' ? 2 : a.mb === 'near' ? 1 : 0;
+    const mb = b.mb === 'cand' ? 2 : b.mb === 'near' ? 1 : 0;
+    return mb - ma || (b.qualityScore ?? -1) - (a.qualityScore ?? -1) || b.setupCount - a.setupCount || b.sources.length - a.sources.length || a.symbol.localeCompare(b.symbol);
+  });
+  V2_MB_SNAPSHOT = dates.sort().slice(-1)[0] || '';
+  return V2_MB_CANDIDATES;
+}
+function v2MBLoad(force) {
+  if (V2_MB_LOADING) return;
+  V2_MB_LOADING = true; V2_MB_ERROR = '';
+  Promise.all(V2_MB_FEEDS.map(x => loadCsv(x[0], !!force)))
+    .then(() => Promise.all([loadSmart(!!force), loadThemes(!!force)]))
+    .then(() => { v2MBBuildCandidates(); V2_MB_READY = true; })
+    .catch(e => { V2_MB_ERROR = String(e && e.message || e); V2_MB_READY = true; })
+    .finally(() => { V2_MB_LOADING = false; if (view === 'council') renderV2Council(); });
+}
+function v2MBRowsHtml() {
+  const input = $('v2MBFilter'), select = $('v2MBMode');
+  const q = String(input && input.value || '').trim().toUpperCase();
+  const mode = String(select && select.value || 'all');
+  const rows = V2_MB_CANDIDATES.filter(x => {
+    if (mode === 'multi' && !x.mb) return false;
+    if (mode === 'quality' && !x.kinds.some(k => k === 'quality' || k === 'growth' || k === 'ownership')) return false;
+    if (mode === 'setups' && !x.kinds.includes('setup') && !x.setupCount) return false;
+    if (q && !(x.symbol.includes(q) || x.sources.join(' ').toUpperCase().includes(q) || x.setupNames.join(' ').toUpperCase().includes(q))) return false;
+    return true;
+  });
+  const shown = rows.slice(0, 40);
+  const body = shown.map(x => {
+    const tags = x.sources.slice(0, 4).map(s => '<span class="pill p-blue" style="font-size:10px;margin:2px">' + esc(s) + '</span>').join('') + (x.sources.length > 4 ? '<span class="mute"> +' + (x.sources.length - 4) + '</span>' : '');
+    const mb = x.mb ? '<span class="pill ' + (x.mb === 'cand' ? 'p-hold' : 'p-watch') + '">' + (x.mb === 'cand' ? 'Candidate' : 'Nearly there') + ' · ' + (x.testsPassed == null ? '—' : x.testsPassed) + '/10</span>' : '<span class="mute">Other V1 screen</span>';
+    const setup = x.setupNames.length ? x.setupNames.slice(0, 2).map(esc).join(', ') + (x.setupNames.length > 2 ? ' +' + (x.setupNames.length - 2) : '') : '—';
+    const cap = x.mcap == null ? '—' : '₹' + f0(x.mcap) + ' Cr';
+    return '<tr><td><input type="checkbox" data-v2-mb-pick="' + esc(x.symbol) + '" ' + (CMP.includes(x.symbol) ? 'disabled checked' : '') + ' aria-label="Select ' + esc(x.symbol) + '"></td>' +
+      '<td style="text-align:left"><b>' + esc(x.symbol) + '</b><small class="mute" style="display:block">' + cap + (x.rs == null ? '' : ' · RS ' + Math.round(x.rs)) + '</small></td>' +
+      '<td>' + mb + '</td><td>' + (x.qualityScore == null ? '—' : Math.round(x.qualityScore)) + '</td><td style="text-align:left;min-width:130px">' + esc(setup) + '</td><td style="text-align:left;min-width:180px">' + tags + '</td></tr>';
+  }).join('');
+  const foot = rows.length > shown.length ? 'Showing ' + shown.length + ' of ' + rows.length + ' matches; use the filter to narrow the list.' : 'Showing ' + rows.length + ' matching screen hits.';
+  return '<p class="hint">' + foot + ' Source counts show how many V1 screens surfaced a stock; they are not a probability or return forecast.</p>' +
+    (rows.length ? '<div class="wrap"><table><thead><tr><th>Select</th><th style="text-align:left">Symbol / size</th><th>Multibagger screen</th><th>Quality /100</th><th style="text-align:left">Setup hits</th><th style="text-align:left">V1 source screens</th></tr></thead><tbody>' + body + '</tbody></table></div>' : '<div class="empty">No stocks match this filter.</div>');
+}
+function v2MBInject() {
+  const root = $('v-council');
+  if (!root) return;
+  const marker = root.querySelector('.card.c12');
+  if (!marker) return;
+  const summary = V2_MB_LOADING ? 'Loading V1 screen feeds…' : V2_MB_ERROR ? 'Screen feed note: ' + esc(V2_MB_ERROR) : (V2_MB_CANDIDATES.length + ' symbols surfaced across active V1 screens.');
+  const card = '<div class="card c12"><h3>Potential multibagger search <span class="r mute" style="font-size:11px">V1 screen union</span></h3>' +
+    '<p class="hint">Combines V1 multibagger tests with its quality, growth, setup, IPO, and investor screens. These are research leads from screen rules, not predictions or buy signals. Verify filings, cash flow, dilution, governance, valuation, liquidity, and exit risk.</p>' +
+    '<div class="row"><span>' + summary + '</span><span class="spacer"></span><span class="mute">' + (V2_MB_SNAPSHOT ? 'Screen data through ' + esc(V2_MB_SNAPSHOT) : '') + '</span></div>' +
+    '<div class="aform" style="flex-wrap:wrap"><input class="f" id="v2MBFilter" type="search" placeholder="Filter by symbol, source, or setup" style="max-width:280px">' +
+    '<select class="f" id="v2MBMode"><option value="all">All V1 screens</option><option value="multi">Multibagger candidates + nearly there</option><option value="quality">Quality + growth</option><option value="setups">Technical setups</option></select>' +
+    '<button class="btn" id="v2MBTop">Select top available</button><button class="btn pri" id="v2MBAdd">Add checked to Council</button><button class="btn" id="v2MBRefresh">Refresh screen feeds</button></div>' +
+    '<div id="v2MBRows">' + (V2_MB_LOADING ? '<div class="empty">Loading candidate feeds…</div>' : V2_MB_READY ? v2MBRowsHtml() : '<div class="empty">Preparing V1 screen feeds…</div>') + '</div>' +
+    '<p class="hint">Optional symbol search is also available below the candidate table for any NSE ticker. The Council compares 2–5 stocks; it will not call the models until you press Run.</p></div>';
+  marker.insertAdjacentHTML('beforebegin', card);
+  const opt = $('v2CouncilInput');
+  if (opt) opt.placeholder = 'Optional search · any NSE symbol, e.g. INFY';
+  const filter = $('v2MBFilter'), mode = $('v2MBMode');
+  if (filter) filter.oninput = () => { const el = $('v2MBRows'); if (el) el.innerHTML = v2MBRowsHtml(); };
+  if (mode) mode.onchange = () => { const el = $('v2MBRows'); if (el) el.innerHTML = v2MBRowsHtml(); };
+  const top = $('v2MBTop');
+  if (top) top.onclick = () => {
+    const available = V2_MB_CANDIDATES.filter(x => !CMP.includes(x.symbol)).slice(0, Math.max(0, 5 - CMP.length));
+    document.querySelectorAll('[data-v2-mb-pick]').forEach(b => { b.checked = available.some(x => x.symbol === b.dataset.v2MbPick); });
+  };
+  const add = $('v2MBAdd');
+  if (add) add.onclick = () => {
+    const picked = [...document.querySelectorAll('[data-v2-mb-pick]:checked')].map(b => b.dataset.v2MbPick).filter(s => s && !CMP.includes(s));
+    const room = Math.max(0, 5 - CMP.length);
+    if (!picked.length) { toast('Select one or more candidates first.'); return; }
+    if (!room) { toast('The Council already has five stocks. Remove one to make room.'); return; }
+    cmpAdd(picked.slice(0, room)); renderV2Council();
+  };
+  const refresh = $('v2MBRefresh');
+  if (refresh) refresh.onclick = () => { V2_MB_READY = false; V2_MB_CANDIDATES = []; v2MBLoad(true); renderV2Council(); };
+}
+const v2CouncilRenderBeforeMBScreens = renderV2Council;
+renderV2Council = function() {
+  v2CouncilRenderBeforeMBScreens();
+  v2MBInject();
+  if (!V2_MB_READY && !V2_MB_LOADING) v2MBLoad(false);
+};
+
 </script>
 </body>
 </html>
