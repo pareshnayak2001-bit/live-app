@@ -3301,6 +3301,26 @@ function crashCheck() {
 const RK_COL = { g: 'var(--up)', a: 'var(--warn)', r: 'var(--dn)', n: 'var(--mute)' };
 const RK_TRUST = { act: ['p-hold', '✅ System acts on this'], info: ['p-watch', 'ℹ️ Info only'], weak: ['p-watch', 'ℹ️ Early, often wrong'], bad: ['p-below', '❌ Unreliable: ignore'] };
 let rkOpen = new Set(LS.get('rkOpen', []));
+// 💥 My stocks if the market falls (19 Dec 2026; idea from Codex's V2 Risk Lab). Arithmetic on your real holdings only: no forecast, no change to any rule.
+const FALLS = [10, 20, 30, 38];   // 38 = NIFTY 500's worst fall in the 2018-2026 backtest (pro_summary.md)
+function myFall(fall) {
+  const all = myHoldings(false, 'real').filter(h => h.qty > 0), H = all.filter(h => h.val > 0).sort((a, b) => b.val - a.val), total = H.reduce((a, h) => a + h.val, 0), m = {};
+  H.forEach(h => { const k = sectorOf(h.sym), o = m[k] || (m[k] = { k, val: 0, syms: [] }); o.val += h.val; o.syms.push(h.sym); });
+  const S = Object.values(m).map(o => ({ ...o, w: 100 * o.val / total, loss: o.val * fall / 100 })).sort((a, b) => b.val - a.val);
+  return { total, n: H.length, S, big: S.find(o => o.k !== 'Other') || null, top: H[0] || null, top5: total ? 100 * H.slice(0, 5).reduce((a, h) => a + h.val, 0) / total : 0, noPx: all.filter(h => !(h.val > 0)).map(h => h.sym) };
+}
+function myFallHtml() {
+  const fall = FALLS.includes(LS.get('rkFall', 20)) ? LS.get('rkFall', 20) : 20, F = myFall(fall);
+  const miss = F.noPx.length ? `<p class="warn" style="margin:8px 0 0">Not counted (no price on this device yet): ${F.noPx.map(esc).join(', ')}</p>` : '';
+  if (!F.n) return `<div class="empty">No priced real holdings yet. Import your stocks in My money → Decide.</div>${miss}`;
+  return `<div class="chips">${FALLS.map(x => `<button data-fall="${x}" class="${x === fall ? 'on' : ''}">−${x}%</button>`).join('')}</div>
+    <div class="kv" style="margin-top:8px"><div><div class="k">If all your stocks fall ${fall}%</div><div class="v dn">−₹${f0(F.total * fall / 100)}</div><div class="s mute">₹${f0(F.total)} → ₹${f0(F.total * (1 - fall / 100))}</div></div>
+      <div><div class="k">Biggest sector</div><div class="v" style="font-size:16px">${F.big ? `${esc(F.big.k)} ${F.big.w.toFixed(0)}%` : '–'}</div><div class="s mute">${F.big ? `${F.big.syms.length} stock${F.big.syms.length > 1 ? 's' : ''}` : 'sectors not loaded'}</div></div>
+      <div><div class="k">Biggest stock</div><div class="v" style="font-size:16px">${esc(F.top.sym)} ${(100 * F.top.val / F.total).toFixed(0)}%</div><div class="s mute">top 5 = ${F.top5.toFixed(0)}% of ${F.n} stocks</div></div></div>
+    <div class="wrap" style="margin-top:10px"><table><thead><tr><th style="text-align:left">Sector</th><th>Weight</th><th class="hide-s">Value</th><th>If only it falls ${fall}%</th></tr></thead><tbody>
+      ${F.S.map(o => `<tr><td style="text-align:left;white-space:normal"><b>${o.k === 'Other' ? 'Other / unknown' : esc(o.k)}</b><small style="white-space:normal">${o.syms.map(esc).join(', ')}</small></td><td>${o.w.toFixed(1)}%</td><td class="hide-s">₹${f0(o.val)}</td><td class="dn">−₹${f0(o.loss)}</td></tr>`).join('')}</tbody></table></div>${miss}
+    <p class="hint">Simple arithmetic, not a forecast: small and mid caps usually fall more than the index. Cash and funds are left out. −38% is the NIFTY 500's worst fall in the 2018–2026 backtest. Info only: capping sectors did not clearly improve MID 10 or GROWTH 10 in the backtests, so no rule changes.</p>`;
+}
 function renderRisk() {
   const X = listRows('crash_auto.csv');
   if (!X && !(CRISK && CRISK.j)) { $('v-risk').innerHTML = '<div class="card empty">Loading the crash check…</div>'; return; }
@@ -3311,7 +3331,7 @@ function renderRisk() {
     <div style="font-size:14.5px;line-height:1.5"><b>What to do:</b> ${esc(K.todo)}</div>
     <div style="margin-top:12px">${K.C.map(c => `<details class="rkrow"><summary><span class="rkdot" style="background:${RK_COL[c[0]]}"></span><span style="flex:1;min-width:0"><b style="${c[3] === 'bad' ? 'color:var(--mute)' : ''}">${esc(c[1])}</b><br><span style="font-size:13px;${c[3] === 'bad' ? 'color:var(--mute)' : ''}">${esc(c[2])}</span></span><span class="pill ${RK_TRUST[c[3]][0]}" style="font-size:10px;align-self:flex-start">${RK_TRUST[c[3]][1]}</span></summary><div class="hint" style="margin:6px 0 2px 22px">${esc(c[4])}</div></details>`).join('')}</div>
     <p class="hint">Tap any line to see what it means. Backtests from 2007: no free data warns of a 10% fall reliably in advance, so only the breadth rule changes what MID 10 holds.</p></div>`;
-  let more = '';
+  let more = sec('myfall', '💥 My stocks if the market falls', 'your real holdings: loss in ₹, biggest sector and biggest stock', myFallHtml());
   if (CRISK && CRISK.j && CRISK.j.score != null) more += sec('stress', '📈 Stress score in detail', 'the 5 inputs and its 1-year line', stressHtml().replace(/^<div class="card c12">/, '<div>'));
   if (CTEST && CTEST.j) more += sec('ctest', '🧪 Crash test: our system in past falls', 'how far MID 10 + GROWTH 10 fell in every 10%+ market fall since 2015', crashTestHtml());
   more += sec('drift', `📏 Drift check: live vs backtest${DRIFT && DRIFT.j ? ' · ' + ({ off: '🔴 off track', weak: '🟠 weaker', ok: '🟢 in line', strong: '🟢 ahead', early: 'too early' }[DRIFT.j.status] || '') : ''}`, 'are the real-money books doing what the backtest said?', driftHtml());
@@ -3321,6 +3341,7 @@ function renderRisk() {
   $('v-risk').innerHTML = `<div class="grid">${top}${more}
     <div class="card c12"><p class="hint" style="margin:0">Info only, built by itself every weekday evening from free data (NSE, Yahoo, FRED). <a href="https://docs.google.com/spreadsheets/d/1NXK31x8q3ARKWlzmGXljYPsQCxQr9mMts3IxyU33Dzc/edit" target="_blank" rel="noopener">Old sheet ↗</a></p></div></div>`;
   bindNew($('v-risk'));
+  $('v-risk').querySelectorAll('[data-fall]').forEach(b => b.onclick = () => { LS.set('rkFall', +b.dataset.fall); renderRisk(); });
   $('v-risk').querySelectorAll('details[data-rk]').forEach(d => d.ontoggle = () => { d.open ? rkOpen.add(d.dataset.rk) : rkOpen.delete(d.dataset.rk); LS.set('rkOpen', [...rkOpen]); });
 }
 const RK_COLS = [   // [csv key, short name, long name, what it means, neutral, full-colour distance, +1 higher is calmer / -1 higher is worse, decimals, phone]
@@ -3789,7 +3810,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.54 · 18 Dec';
+const APPV = 'v12.55 · 19 Dec';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
