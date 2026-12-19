@@ -338,6 +338,26 @@
     *, *::before, *::after { scroll-behavior:auto !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; }
   }
 
+  .v2-mb-tests { display:flex; gap:2px; margin:6px 0 3px; white-space:nowrap; }
+  .v2-mb-tests i { font-style:normal; font-size:11px; line-height:1; }
+  .v2-mb-tests .pass { color:var(--up); } .v2-mb-tests .miss { color:var(--mute); opacity:.48; }
+  .v2-mb-strength { display:inline-flex; min-width:36px; justify-content:center; align-items:center; padding:2px 7px; border-radius:8px; background:color-mix(in srgb,currentColor 12%,transparent); font-size:14px; }
+  .v2-mb-fund { display:grid; grid-template-columns:repeat(2,minmax(54px,1fr)); gap:4px 10px; min-width:130px; }
+  .v2-mb-fund span { display:flex; justify-content:space-between; gap:6px; }
+  .v2-mb-fund small { color:var(--mute); font-size:10px; }
+  .v2-mb-fund b { font-size:11.5px; font-variant-numeric:tabular-nums; }
+  #v-council #v2MBRows td.v2-mb-screen { min-width:155px; text-align:left; white-space:normal; }
+  #v-council #v2MBRows td.v2-mb-stock { min-width:155px; white-space:normal; }
+  #v-council #v2MBRows td .lks { display:inline-block !important; margin-left:5px; }
+  #v-council #v2MBRows td .lks a { font-size:9px; padding:1px 5px; border-radius:5px; }
+  #v-council #v2MBRows .v2-mb-tests + small { display:block; }
+  #v-council .wrap td .lks { display:inline-block; }
+  #v-council .wrap .symb[data-s] { cursor:pointer; }
+  @media (max-width:760px) {
+    .v2-mb-fund { min-width:124px; }
+    #v-council #v2MBRows td .lks { display:inline-block !important; }
+  }
+
 </style>
 
 </head>
@@ -3196,7 +3216,7 @@ function cmpTable(D) {
     + txt('Chart verdict (rules)', d => d.V.verdict ? `<b>${esc(d.V.verdict)}</b> <small class="mute">${esc(String(d.V.why || '').slice(0, 90))}</small>` : '')
     + txt('🎙 Management tone', d => d.G.tone ? `${esc(d.G.tone)} <small class="mute">(${esc(d.G.call || '')})</small>` : '');
   const order = D.map(d => d.s).sort((a, b) => wins[b] - wins[a]);
-  return { html: `<div class="wrap"><table style="font-size:13px"><thead><tr><th style="text-align:left;white-space:normal;min-width:96px;max-width:170px;position:sticky;left:0;background:var(--card);z-index:1">Ranked on ${ranked} rows</th>${D.map(d => `<th data-s="${esc(d.s)}" style="cursor:pointer;min-width:96px"><span class="symb">${esc(d.s)}</span> <span data-cmpdel="${esc(d.s)}" title="Remove" style="cursor:pointer;color:var(--mute)">✕</span><br><small class="mute" style="font-weight:400">${esc(String(d.F.ind || sectorOf(d.s) || '').slice(0, 18))}</small></th>`).join('')}</tr>
+  return { html: `<div class="wrap"><table style="font-size:13px"><thead><tr><th style="text-align:left;white-space:normal;min-width:96px;max-width:170px;position:sticky;left:0;background:var(--card);z-index:1">Ranked on ${ranked} rows</th>${D.map(d => `<th data-s="${esc(d.s)}" style="cursor:pointer;min-width:96px"><span class="symb" data-s="${esc(d.s)}">${esc(d.s)}</span>${lk(d.s)} <span data-cmpdel="${esc(d.s)}" title="Remove" style="cursor:pointer;color:var(--mute)">✕</span><br><small class="mute" style="font-weight:400">${esc(String(d.F.ind || sectorOf(d.s) || '').slice(0, 18))}</small></th>`).join('')}</tr>
     <tr><td style="text-align:left;white-space:normal;min-width:96px;max-width:170px;position:sticky;left:0;background:var(--card);z-index:1">Price</td>${D.map(d => `<td>${f2(d.lv)}<small>${pc(d.x.c)}</small></td>`).join('')}</tr>
     <tr><td style="text-align:left;white-space:normal;min-width:96px;max-width:170px;position:sticky;left:0;background:var(--card);z-index:1"><b>Best on</b> (rows won)</td>${D.map(d => `<td><b>${wins[d.s]}</b><small class="mute"> / ${ranked}</small></td>`).join('')}</tr></thead><tbody>${body}${extra}</tbody></table></div>`, wins, order, ranked };
 }
@@ -5406,7 +5426,7 @@ function renderV2Council() {
       (slot && slot.first && slot.debate ? '<div class="al"><b>Peer review · vote ' + esc(slot.debate.data.debate && slot.debate.data.debate.changedVote || 'not stated') + '</b><br>' + esc(slot.debate.data.debate && slot.debate.data.debate.reason || '') + '<br><small>Counterargument: ' + esc(slot.debate.data.debate && slot.debate.data.debate.strongestCounterargument || '—') + '</small></div>' : '') +
       (slot && slot.first && !slot.debate ? '<p class="hint">Initial view retained; peer-review result unavailable.</p>' : '') +
       (slot && slot.first && slot.first.data.ranking.length ? '<div class="wrap"><table><thead><tr><th>Stock</th><th>View</th><th>Model score*</th><th>Key point / risk</th></tr></thead><tbody>' +
-        slot.first.data.ranking.map(r => '<tr><td><b>' + esc(r.symbol) + '</b></td><td>' + v2CouncilStatus(r.verdict) + '</td><td>' + (r.score == null ? '—' : r.score) + '</td><td style="text-align:left">' + esc(r.why) + '<br><small class="mute">' + esc(r.risk) + '</small></td></tr>').join('') +
+        slot.first.data.ranking.map(r => '<tr><td style="text-align:left"><span class="symb" data-s="' + esc(r.symbol) + '">' + esc(r.symbol) + '</span>' + lk(r.symbol) + '</td><td>' + v2CouncilStatus(r.verdict) + '</td><td>' + (r.score == null ? '—' : r.score) + '</td><td style="text-align:left">' + esc(r.why) + '<br><small class="mute">' + esc(r.risk) + '</small></td></tr>').join('') +
         '</tbody></table></div>' : '') + '</div>';
   };
   $('v-council').innerHTML = '<div class="head"><div><h1>Three-model Research Council</h1><p class="muted">Gemini Free API · Groq Free API · NVIDIA Nemotron. Independent first-pass reviews use the same dated app evidence; Gemini and Groq then review the peer views.</p></div></div>' +
@@ -5425,7 +5445,7 @@ function renderV2Council() {
           const slot = state.models[id], latest = v2CouncilLatest(slot), row = latest && latest.data.ranking.find(x => x.symbol === r.symbol);
           return '<td>' + v2CouncilStatus(row ? row.verdict : 'NO_VOTE') + '</td>';
         });
-        return '<tr><td><b>' + esc(r.symbol) + '</b></td>' + cells.join('') + '<td>' + v2CouncilStatus(r.verdict) + '</td></tr>';
+        return '<tr><td style="text-align:left"><span class="symb" data-s="' + esc(r.symbol) + '">' + esc(r.symbol) + '</span>' + lk(r.symbol) + '</td>' + cells.join('') + '<td>' + v2CouncilStatus(r.verdict) + '</td></tr>';
       }).join('') + '</tbody></table></div><p class="hint">*Scores are preferences, not probabilities. Treat consensus as a prompt for verification, not proof that a stock will rise.</p></div>' : '<div class="card c12"><p class="mute">No council run for this shortlist yet.</p></div>') +
     '<div class="grid">' +
     modelCard('gemini', 'Gemini · direct first pass', 'Uses your Gemini API key and the newest supported Flash model reported by that key.') +
@@ -5743,10 +5763,15 @@ function v2MBBuildCandidates() {
       x.mb = r.status;
       x.testsPassed = r.n;
       x.mbStrength = r.str;
+      x.mbPass = (r.pass || []).slice();
+      x.salesGrowth3 = num(r.sg3);
+      x.epsGrowth = num(r.eps);
+      x.roce = num(r.roce);
+      x.pe = num(r.pe);
       x.mcap = num(r.mcap);
       x.rs = num(r.rs);
       x.price = num(r.lv);
-      x.mbFails = (r.fails || []).slice(0, 3);
+      x.mbFails = (r.fails || []).slice();
     }
   } catch (e) { V2_MB_ERROR = 'Some multibagger metrics could not be calculated; the quality and setup screen hits are still shown.'; }
   try {
@@ -5765,9 +5790,19 @@ function v2MBBuildCandidates() {
     const b = (byS('universe_board.csv') || new Map()).get(x.symbol) || {};
     const q = qOf(x.symbol) || {};
     x.qualityScore = num(q.score);
+    x.qualityBand = String(q.band || '');
+    x.qualityUsed = num(q.used);
+    x.qualityApplicable = num(q.applicable);
+    x.qualityProvisional = q.prov === '1';
     x.mcap = x.mcap ?? num(f.mcap) ?? num(b.mcap);
     x.rs = x.rs ?? num(b.rs) ?? num(f.rs);
     x.price = x.price ?? num(b.close) ?? num(f.price);
+    x.salesGrowth3 = x.salesGrowth3 ?? num(f.sg3);
+    x.epsGrowth = x.epsGrowth ?? num(f.eps_g);
+    x.roce = x.roce ?? Math.max(num(f.roce) ?? -99, num(f.roce3) ?? -99);
+    if (x.roce < -98) x.roce = null;
+    x.pe = x.pe ?? num(f.pe);
+    x.strength = strengthOf(x.symbol);
     x.setupNames = [...new Set(x.setupNames)];
     x.setupCount = x.setupNames.length;
     x.snapshot = String(f.bs_date || f.date || b.date || '');
@@ -5816,16 +5851,24 @@ function v2MBRowsHtml() {
   const shown = rows.slice(0, 40);
   const body = shown.map(x => {
     const tags = x.sources.slice(0, 4).map(s => '<span class="pill p-blue" style="font-size:10px;margin:2px">' + esc(s) + '</span>').join('') + (x.sources.length > 4 ? '<span class="mute"> +' + (x.sources.length - 4) + '</span>' : '');
-    const mb = x.mb ? '<span class="pill ' + (x.mb === 'cand' ? 'p-hold' : 'p-watch') + '">' + (x.mb === 'cand' ? 'Candidate' : 'Nearly there') + ' · ' + (x.testsPassed == null ? '—' : x.testsPassed) + '/10</span>' : '<span class="mute">Other V1 screen</span>';
     const setup = x.setupNames.length ? x.setupNames.slice(0, 2).map(esc).join(', ') + (x.setupNames.length > 2 ? ' +' + (x.setupNames.length - 2) : '') : '—';
     const cap = x.mcap == null ? '—' : '₹' + f0(x.mcap) + ' Cr';
+    const qhtml = x.qualityScore == null ? '<span class="mute">—</span>' : '<b>' + Math.round(x.qualityScore) + '/100</b><small>' + esc(x.qualityBand || 'quality') + ' · ' + (x.qualityUsed == null ? 'coverage n/a' : x.qualityUsed + '/' + x.qualityApplicable + ' checks') + (x.qualityProvisional ? ' · provisional' : '') + '</small>';
+    const st = x.strength || strengthOf(x.symbol);
+    const strength = !st || st.str == null ? '<span class="mute">—</span><small>No V1 board score</small>' : '<b class="v2-mb-strength ' + (st.str >= 75 ? 'up' : st.str >= 50 ? 'warn' : 'dn') + '" title="RS ' + st.parts[0].toFixed(0) + '/50 · trend ' + st.parts[1] + '/20 · near high ' + st.parts[2].toFixed(0) + '/20 · 1M ' + st.parts[3].toFixed(0) + '/10">' + Math.round(st.str) + '</b><small>RS / trend / near high / 1M</small>';
+    const pct = v => v == null ? '—' : (v > 0 ? '+' : '') + v.toFixed(1) + '%';
+    const fundamentals = '<div class="v2-mb-fund"><span><small>Sales 3Y</small><b>' + pct(x.salesGrowth3) + '</b></span><span><small>EPS TTM</small><b>' + pct(x.epsGrowth) + '</b></span><span><small>ROCE</small><b>' + (x.roce == null ? '—' : x.roce.toFixed(1) + '%') + '</b></span><span><small>P/E</small><b>' + (x.pe == null ? '—' : x.pe.toFixed(1) + '×') + '</b></span></div>';
+    const dots = x.mb ? '<span class="v2-mb-tests" title="' + esc(MB_TESTS.map((t, i) => ((x.mbPass || [])[i] ? '✓ Pass · ' : '○ Miss · ') + t[1] + ': ' + t[2]).join(' | ')) + '">' + MB_TESTS.map((t, i) => '<i class="' + ((x.mbPass || [])[i] ? 'pass' : 'miss') + '">' + ((x.mbPass || [])[i] ? '●' : '○') + '</i>').join('') + '</span><small>' + ((x.mbFails || []).length ? 'Misses: ' + esc(x.mbFails.join(', ')) : '<span class="up">All ten rules passed</span>') + '</small>' : '<span class="mute">Not a V1 multibagger match</span>';
+    const mb = x.mb ? '<span class="pill ' + (x.mb === 'cand' ? 'p-hold' : 'p-watch') + '">' + (x.mb === 'cand' ? 'Candidate' : 'Nearly there') + ' · ' + (x.testsPassed == null ? '—' : x.testsPassed) + '/10</span>' + dots : '<span class="mute">Other V1 screen</span>';
+    const links = lk(x.symbol);
     return '<tr><td><input type="checkbox" data-v2-mb-pick="' + esc(x.symbol) + '" ' + (CMP.includes(x.symbol) ? 'disabled checked' : '') + ' aria-label="Select ' + esc(x.symbol) + '"></td>' +
-      '<td style="text-align:left"><b>' + esc(x.symbol) + '</b><small class="mute" style="display:block">' + cap + (x.rs == null ? '' : ' · RS ' + Math.round(x.rs)) + '</small></td>' +
-      '<td>' + mb + '</td><td>' + (x.qualityScore == null ? '—' : Math.round(x.qualityScore)) + '</td><td style="text-align:left;min-width:130px">' + esc(setup) + '</td><td style="text-align:left;min-width:210px">' + v2MBRuleHtml(x) + '</td><td style="text-align:left;min-width:180px">' + tags + '</td></tr>';
+      '<td class="v2-mb-stock" style="text-align:left"><span class="symb" data-s="' + esc(x.symbol) + '">' + esc(x.symbol) + '</span>' + links + '<small class="mute" style="display:block">' + cap + (x.rs == null ? '' : ' · RS ' + Math.round(x.rs)) + '</small></td>' +
+      '<td class="v2-mb-screen">' + mb + '</td><td>' + qhtml + '</td><td>' + strength + '</td><td>' + fundamentals + '</td>' +
+      '<td style="text-align:left;min-width:130px">' + esc(setup) + '</td><td style="text-align:left;min-width:210px">' + v2MBRuleHtml(x) + '</td><td style="text-align:left;min-width:180px">' + tags + '</td></tr>';
   }).join('');
   const foot = rows.length > shown.length ? 'Showing ' + shown.length + ' of ' + rows.length + ' matches; use the filter to narrow the list.' : 'Showing ' + rows.length + ' matching screen hits.';
-  return '<p class="hint">' + foot + ' Source counts show how many V1 screens surfaced a stock; they are not a probability or return forecast.</p>' +
-    (rows.length ? '<div class="wrap"><table><thead><tr><th>Select</th><th style="text-align:left">Symbol / size</th><th>Multibagger screen</th><th>Quality /100</th><th style="text-align:left">Setup hits</th><th style="text-align:left">Entry / risk rule</th><th style="text-align:left">V1 source screens</th></tr></thead><tbody>' + body + '</tbody></table></div>' : '<div class="empty">No stocks match this filter.</div>');
+  return '<p class="hint">' + foot + ' Strength follows the V1 0–100 formula: RS 50, trend 20, distance from 52-week high 20, and 1-month move 10. Quality shows the V1 score and check coverage. Missing fields are left blank.</p>' +
+    (rows.length ? '<div class="wrap"><table><thead><tr><th>Select</th><th style="text-align:left">Stock / size</th><th>V1 multibagger / 10 tests</th><th>V1 quality</th><th>V1 strength</th><th>V1 fundamentals</th><th style="text-align:left">Setup hits</th><th style="text-align:left">Entry / risk rule</th><th style="text-align:left">V1 source screens</th></tr></thead><tbody>' + body + '</tbody></table></div>' : '<div class="empty">No stocks match this filter.</div>');
 }
 function v2MBInject() {
   const root = $('v-council');
