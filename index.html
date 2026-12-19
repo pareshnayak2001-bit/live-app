@@ -900,10 +900,10 @@ function rrgCalc(cl, bc, N) {     // JdK-style RS-Ratio / RS-Momentum (standardi
 }
 async function renderIdx() {
   const el = $('idxCard'); if (!el) return;
-  const v = LS.get('ixV', 'off'), iv = LS.get('ixI', 'w'), bn = LS.get('ixB', 'Nifty 50'), tl = LS.get('ixT', 5);
+  const v = LS.get('ixV', 'off'), iv = LS.get('ixI', 'w'), bn = LS.get('ixB', 'Nifty 50'), tl = LS.get('ixT', 0), sel = LS.get('ixS', 0);
   const head = `<h3>📈 NSE sector indices <span class="r mute">rotation vs ${esc(bn)}</span></h3><div class="chips">${[['rrg', 'Rotation (RRG)'], ['charts', 'Charts'], ['off', 'Hide']].map(([k, l]) => `<button data-cmx="ixV:${k}" class="${v === k ? 'on' : ''}">${l}</button>`).join('')}
-    ${v === 'rrg' ? `<span style="width:10px"></span>${[['d', 'Daily'], ['w', 'Weekly']].map(([k, l]) => `<button data-cmx="ixI:${k}" class="${iv === k ? 'on' : ''}">${l}</button>`).join('')}<span style="width:10px"></span>${['Nifty 50', 'Nifty 500'].map(k => `<button data-cmx="ixB:${k}" class="${bn === k ? 'on' : ''}">vs ${k}</button>`).join('')}<span style="width:10px"></span>${[3, 5, 10].map(k => `<button data-cmx="ixT:${k}" class="${tl === k ? 'on' : ''}">tail ${k}</button>`).join('')}` : ''}</div>`;
-  const ck = [v, iv, bn, tl].join('|'); if (IXC.k === ck && Date.now() - IXC.at < 15 * 60e3) { el.innerHTML = IXC.html; return; }
+    ${v === 'rrg' ? `<span style="width:10px"></span>${[['d', 'Daily'], ['w', 'Weekly']].map(([k, l]) => `<button data-cmx="ixI:${k}" class="${iv === k ? 'on' : ''}">${l}</button>`).join('')}<span style="width:10px"></span>${['Nifty 50', 'Nifty 500'].map(k => `<button data-cmx="ixB:${k}" class="${bn === k ? 'on' : ''}">vs ${k}</button>`).join('')}<span style="width:10px"></span>${[[0, 'Dots only'], [5, 'Trails 5'], [10, 'Trails 10']].map(([k, l]) => `<button data-cmx="ixT:${k}" class="${tl === k ? 'on' : ''}">${l}</button>`).join('')}` : ''}</div>`;
+  const ck = [v, iv, bn, tl, sel].join('|'); if (IXC.k === ck && Date.now() - IXC.at < 15 * 60e3) { el.innerHTML = IXC.html; return; }
   const done = h => { IXC.k = ck; IXC.at = Date.now(); IXC.html = h; const e2 = $('idxCard'); if (e2) e2.innerHTML = h; };
   if (v === 'off') { el.innerHTML = head + '<p class="hint" style="margin:0">Open to see where each NSE sector index sits in the rotation (Leading / Weakening / Lagging / Improving), or small charts of the main indices.</p>'; return; }
   if (!up()) { el.innerHTML = head + '<p class="mute">Needs the Upstox token (⚙︎).</p>'; return; }
@@ -924,19 +924,37 @@ async function renderIdx() {
   const wk = d => { const x = new Date(d.slice(0, 10)); x.setUTCDate(x.getUTCDate() + (5 - x.getUTCDay() + 7) % 7); return x.toISOString().slice(0, 10); };
   const bucket = c => { if (iv === 'd') return new Map(c.map(x => [x[0].slice(0, 10), x[4]])); const M = new Map(); for (const x of c) M.set(wk(x[0]), x[4]); return M; };
   const B = bucket(bc), D = [...B.keys()].sort(), N = iv === 'd' ? 14 : 10;
-  const pts = L.map(([n], i) => { const S = bucket(ser[i]); const cl = D.map(d => S.get(d) ?? null), r = rrgCalc(cl, D.map(d => B.get(d)), N).filter(x => x[0] != null && x[1] != null); return { n: n.replace(/^Nifty /i, ''), t: r.slice(-tl) }; }).filter(x => x.t.length >= 2);
+  // 20 Dec 2026 (PARESH: "the chart is so confusing n worthless"): dots only by default (26 trails on top of each other were unreadable),
+  // labels pushed apart, a trail only for the sector you tap (or all, if Trails is on), and a plain table that says what each sector is doing.
+  const QN = ([a, b]) => a >= 100 ? (b >= 100 ? 'Leading' : 'Weakening') : (b >= 100 ? 'Improving' : 'Lagging');
+  const LB = iv === 'd' ? 5 : 4;   // "moved from" look-back: 5 days / 4 weeks
+  const pts = L.map(([n], i) => { const S = bucket(ser[i]); const cl = D.map(d => S.get(d) ?? null), r = rrgCalc(cl, D.map(d => B.get(d)), N).filter(x => x[0] != null && x[1] != null);
+    const nm = n.replace(/^Nifty /i, ''); return { n: nm, all: r.slice(-11), t: r.slice(-(tl || (sel === nm ? 8 : 1))) }; }).filter(x => x.all.length >= 2);
   if (!pts.length) { el.innerHTML = head + '<p class="mute">Not enough history yet.</p>'; return; }
-  const W = 620, H = 380, P = 34, all = pts.flatMap(x => x.t), mx = Math.max(1.5, ...all.map(x => Math.abs(x[0] - 100))) * 1.1, my = Math.max(1.5, ...all.map(x => Math.abs(x[1] - 100))) * 1.1;
+  const W = 620, H = 380, P = 34, all = pts.flatMap(x => x.t), mx = Math.max(1.5, ...all.map(x => Math.abs(x[0] - 100))) * 1.15, my = Math.max(1.5, ...all.map(x => Math.abs(x[1] - 100))) * 1.15;
   const X = v => W / 2 + (v - 100) / mx * (W / 2 - P), Y = v => H / 2 - (v - 100) / my * (H / 2 - P);
   const col = ([a, b]) => a >= 100 ? (b >= 100 ? 'var(--up)' : 'var(--warn)') : (b >= 100 ? 'var(--acc)' : 'var(--dn)');
-  const q = { Leading: [], Weakening: [], Lagging: [], Improving: [] }; pts.forEach(x => { const [a, b] = x.t[x.t.length - 1]; q[a >= 100 ? (b >= 100 ? 'Leading' : 'Weakening') : (b >= 100 ? 'Improving' : 'Lagging')].push(x.n); });
+  // push labels apart: sort by y and keep at least 12 px between labels that sit near each other horizontally
+  const lab = pts.map(x => { const e = x.t[x.t.length - 1]; return { x, cx: X(e[0]), cy: Y(e[1]), ly: Y(e[1]) + 4 }; }).sort((a, b) => a.ly - b.ly);
+  for (let i = 0; i < lab.length; i++) for (let j = 0; j < i; j++) if (Math.abs(lab[i].cx - lab[j].cx) < 90 && lab[i].ly - lab[j].ly < 12) lab[i].ly = lab[j].ly + 12;
+  const rows = pts.map(x => { const e = x.all[x.all.length - 1], o = x.all[Math.max(0, x.all.length - 1 - LB)], q = QN(e), qo = QN(o);
+    return { n: x.n, q, qo, rs: e[0] - 100, mo: e[1] - 100, d: e[0] - o[0] }; });
+  const ORD = { Leading: 0, Improving: 1, Weakening: 2, Lagging: 3 }, QC = { Leading: 'p-hold', Improving: 'p-blue', Weakening: 'p-watch', Lagging: 'p-sell' };
+  const SAY = { Leading: 'strong and getting stronger', Improving: 'still weak but turning up', Weakening: 'strong but losing steam', Lagging: 'weak and getting weaker' };
+  rows.sort((a, b) => ORD[a.q] - ORD[b.q] || b.rs - a.rs);
+  const fr = v => (v >= 0 ? '+' : '') + v.toFixed(1);
   done(head + `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;max-height:440px"><rect x="${W / 2}" y="0" width="${W / 2}" height="${H / 2}" fill="var(--up)" fill-opacity=".06"/><rect x="0" y="0" width="${W / 2}" height="${H / 2}" fill="var(--acc)" fill-opacity=".06"/><rect x="0" y="${H / 2}" width="${W / 2}" height="${H / 2}" fill="var(--dn)" fill-opacity=".06"/><rect x="${W / 2}" y="${H / 2}" width="${W / 2}" height="${H / 2}" fill="var(--warn)" fill-opacity=".06"/>
     <line x1="${W / 2}" y1="0" x2="${W / 2}" y2="${H}" stroke="var(--line)"/><line x1="0" y1="${H / 2}" x2="${W}" y2="${H / 2}" stroke="var(--line)"/>
     <text x="${W - 8}" y="16" text-anchor="end" font-size="11" fill="var(--up)">LEADING</text><text x="8" y="16" font-size="11" fill="var(--acc)">IMPROVING</text><text x="8" y="${H - 8}" font-size="11" fill="var(--dn)">LAGGING</text><text x="${W - 8}" y="${H - 8}" text-anchor="end" font-size="11" fill="var(--warn)">WEAKENING</text>
-    ${pts.map(x => { const c = col(x.t[x.t.length - 1]), path = x.t.map((p, i) => `${i ? 'L' : 'M'}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(''), e = x.t[x.t.length - 1];
-      return `<path d="${path}" fill="none" stroke="${c}" stroke-width="1.4" stroke-opacity=".7"/>${x.t.slice(0, -1).map(p => `<circle cx="${X(p[0]).toFixed(1)}" cy="${Y(p[1]).toFixed(1)}" r="1.8" fill="${c}" fill-opacity=".6"/>`).join('')}<circle cx="${X(e[0]).toFixed(1)}" cy="${Y(e[1]).toFixed(1)}" r="4.5" fill="${c}"/><text x="${(X(e[0]) + 6).toFixed(1)}" y="${(Y(e[1]) + 4).toFixed(1)}" font-size="10.5" fill="var(--txt)">${esc(x.n)}</text>`; }).join('')}</svg>
-    <div style="font-size:12.5px;line-height:1.6">${Object.entries(q).map(([k, a]) => `<b class="${k === 'Leading' ? 'up' : k === 'Lagging' ? 'dn' : ''}">${k}</b>: ${a.length ? a.map(esc).join(', ') : '–'}`).join('<br>')}</div>
-    <p class="hint">Right = stronger than ${esc(bn)} (RS-Ratio above 100); up = that strength is rising (RS-Momentum above 100). The line is the last ${tl} ${iv === 'd' ? 'days' : 'weeks'}; the big dot is now. Sectors usually turn clockwise. Info only: a sector-leadership filter did not improve MID 10 in the 2015–26 test.</p>`);
+    ${pts.filter(x => x.t.length > 1).map(x => { const c = col(x.t[x.t.length - 1]), path = x.t.map((p, i) => `${i ? 'L' : 'M'}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join('');
+      return `<path d="${path}" fill="none" stroke="${c}" stroke-width="${sel === x.n ? 2.2 : 1.2}" stroke-opacity="${sel === x.n ? 1 : .55}"/>${x.t.slice(0, -1).map((p, i) => `<circle cx="${X(p[0]).toFixed(1)}" cy="${Y(p[1]).toFixed(1)}" r="${i === 0 ? 3 : 1.8}" fill="${c}" fill-opacity=".7"/>`).join('')}`; }).join('')}
+    ${lab.map(({ x, cx, cy, ly }) => { const c = col(x.t[x.t.length - 1]), on = sel === x.n, right = cx < W - 110;
+      return `<g data-cmx="ixS:${on ? '' : esc(x.n)}" style="cursor:pointer"><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${on ? 6 : 4.5}" fill="${c}" ${on ? 'stroke="var(--ink)" stroke-width="1.5"' : ''}/>${Math.abs(ly - cy - 4) > 3 ? `<line x1="${cx.toFixed(1)}" y1="${cy.toFixed(1)}" x2="${(cx + (right ? 6 : -6)).toFixed(1)}" y2="${(ly - 4).toFixed(1)}" stroke="var(--line)"/>` : ''}<text x="${(cx + (right ? 7 : -7)).toFixed(1)}" y="${ly.toFixed(1)}" font-size="10.5" ${right ? '' : 'text-anchor="end"'} fill="var(--ink)" font-weight="${on ? 700 : 400}">${esc(x.n)}</text></g>`; }).join('')}</svg>
+    <p class="hint" style="margin:4px 0 10px">Tap a dot or a row to see where that sector came from (its trail). The big dot is now; trails start at the small open end.</p>
+    <div class="wrap"><table style="font-size:12.5px"><thead><tr><th style="text-align:left">Sector</th><th>Now</th><th style="text-align:left">What it means</th><th>Strength vs ${esc(bn)}</th><th>Change, last ${LB} ${iv === 'd' ? 'days' : 'weeks'}</th><th class="hide-s" style="text-align:left">${LB} ${iv === 'd' ? 'days' : 'weeks'} ago</th></tr></thead><tbody>
+    ${rows.map(r => `<tr data-cmx="ixS:${sel === r.n ? '' : esc(r.n)}" style="cursor:pointer${sel === r.n ? ';background:var(--chip)' : ''}"><td style="text-align:left"><b>${esc(r.n)}</b></td><td><span class="pill ${QC[r.q]}" style="font-size:10.5px">${r.q}</span></td><td style="text-align:left;font-size:12px">${SAY[r.q]}${r.qo !== r.q ? ` <small class="mute">(was ${r.qo})</small>` : ''}</td>
+      <td class="${r.rs >= 0 ? 'up' : 'dn'}">${fr(r.rs)}</td><td class="${r.d >= 0 ? 'up' : 'dn'}">${r.d >= 0 ? '▲' : '▼'} ${fr(r.d)}</td><td class="hide-s" style="text-align:left">${r.qo}</td></tr>`).join('')}</tbody></table></div>
+    <p class="hint"><b>How to read it</b>: right half = beating ${esc(bn)}, left half = trailing it; top half = getting better, bottom half = getting worse. Sectors usually move round clockwise: Improving → Leading → Weakening → Lagging. Strength = how far above (+) or below (−) ${esc(bn)} the sector is on the RS-Ratio scale (0 = level). Info only: a sector-leadership filter did not improve MID 10 in the 2015–26 test.</p>`);
 }
 // Paper tab segment: every rule portfolio + PARESH's own paper list (6 Dec 2026)
 // 7 Dec 2026 (PARESH: "tag the list as final"): the decided real-money system = MID 10 (both halves) + GROWTH 10; engine sends final: true
@@ -3874,7 +3892,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.61 · 20 Dec';
+const APPV = 'v12.62 · 20 Dec';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
