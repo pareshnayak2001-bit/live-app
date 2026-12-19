@@ -5547,7 +5547,7 @@ function v2MBRowAllowed(file, r) {
   if (file === 'strong_list.csv') return status === 'STRONG' || status === 'LEADER';
   if (file === 'quality_screen.csv') return status === 'PASS' || status === 'NEAR';
   if (file === 'rerating.csv') return status === 'SIGNAL' || status === 'SETUP';
-  if (file === 'verdicts.csv') return status === 'BUY' || status === 'WATCH';
+  if (file === 'verdicts.csv') { const verdict = String(r.verdict || status).toUpperCase(); return verdict === 'BUY' || verdict === 'WATCH'; }
   if (file === 'nemotron_view.csv') return String(r.on || '1') !== '0';
   if (file === 'patterns.csv' && typeof RET_PAT !== 'undefined' && RET_PAT.has(r.pattern)) return false;
   return true;
