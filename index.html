@@ -165,9 +165,9 @@
   }
   @media (max-width: 760px) { body:not(.full) .sx { display:none; } }
   body.focus .nf { display:none !important; }
-  /* 17 Dec 2026 phone fixes: header buttons fit on a 390 px screen; tables drop the mini charts and TV/SC links (in the stock card) */
+  /* 17 Dec 2026 phone fixes: header buttons fit on a 390 px screen; tables dropped the mini charts and TV/SC links (both back from v12.56) */
   @media (max-width: 460px) { .hbar { gap:6px; padding:8px 8px; } .brand { font-size:14.5px; gap:6px; } .brand img { width:24px; height:24px; } .iconbtn { min-width:30px; height:30px; font-size:14px; padding:0 4px; } }
-  @media (max-width: 760px) { td .minis, td .lks { display:none !important; } }
+  @media (max-width: 760px) { td .minis { display:flex !important; width:max-content; margin:2px 0 0 !important; } }   /* 19 Dec 2026: PARESH wants the profit + P/E mini charts and the TV/SC links back on the phone (v12.35 had hidden both); the charts sit under the name */
   .heat td.h { font-variant-numeric:tabular-nums; font-size:12.5px; }
   @media (min-width: 761px) { .show-s { display:none; } .mbtn { display:none; } }
 </style>
@@ -3810,7 +3810,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.55 · 19 Dec';
+const APPV = 'v12.56 · 19 Dec';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
