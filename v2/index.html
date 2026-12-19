@@ -5538,7 +5538,7 @@ function v2MBAdd(sym, label, kind) {
   sym = String(sym || '').trim().toUpperCase().replace(/^(NSE|BSE):/, '').replace(/[^A-Z0-9&_-]/g, '');
   if (!sym || !/^[A-Z0-9][A-Z0-9&_-]{0,24}$/.test(sym)) return null;
   let x = V2_MB_CANDIDATES.find(z => z.symbol === sym);
-  if (!x) { x = { symbol: sym, sources: [], kinds: [], setupNames: [], mb: null, qualityScore: null, mcap: null, rs: null, price: null, testsPassed: null, snapshot: '' }; V2_MB_CANDIDATES.push(x); }
+  if (!x) { x = { symbol: sym, sources: [], kinds: [], setupNames: [], mb: null, qualityScore: null, mcap: null, rs: null, price: null, testsPassed: null, snapshot: '', ruleVerdict: '', ruleTiming: '', setupStatus: '', stop: null, risk: null, pivot: null }; V2_MB_CANDIDATES.push(x); }
   if (label && !x.sources.includes(label)) { x.sources.push(label); x.kinds.push(kind || 'quality'); }
   return x;
 }
@@ -5603,6 +5603,14 @@ function v2MBBuildCandidates() {
     x.setupNames = [...new Set(x.setupNames)];
     x.setupCount = x.setupNames.length;
     x.snapshot = String(f.bs_date || f.date || b.date || '');
+    const verdict = (byS('verdicts.csv') || new Map()).get(x.symbol) || {};
+    const tight = (byS('tight_setups.csv') || new Map()).get(x.symbol) || {};
+    x.ruleVerdict = String(verdict.verdict || '');
+    x.ruleTiming = String(verdict.timing || '');
+    x.setupStatus = String(tight.status || '');
+    x.stop = num(tight.stop);
+    x.risk = num(tight.risk);
+    x.pivot = num(tight.pivot);
   }
   V2_MB_CANDIDATES.sort((a, b) => {
     const ma = a.mb === 'cand' ? 2 : a.mb === 'near' ? 1 : 0;
@@ -5620,6 +5628,11 @@ function v2MBLoad(force) {
     .then(() => { v2MBBuildCandidates(); V2_MB_READY = true; })
     .catch(e => { V2_MB_ERROR = String(e && e.message || e); V2_MB_READY = true; })
     .finally(() => { V2_MB_LOADING = false; if (view === 'council') renderV2Council(); });
+}
+function v2MBRuleHtml(x) {
+  const timing = x.ruleTiming ? esc(x.ruleTiming) : 'No V1 entry-timing rule';
+  if (x.stop != null) return '<b>' + esc(x.ruleVerdict || 'V1 setup') + (x.setupStatus ? ' · ' + esc(x.setupStatus) : '') + '</b><small class="mute" style="display:block">Stop ₹' + f2(x.stop) + (x.risk == null ? '' : ' · ' + x.risk.toFixed(1) + '% setup risk') + (x.pivot == null ? '' : ' · pivot ₹' + f2(x.pivot)) + '</small><small class="mute" style="display:block">' + timing + '</small>';
+  return '<b>' + esc(x.ruleVerdict || 'No rule verdict') + '</b><small class="mute" style="display:block">' + timing + '</small><small class="mute" style="display:block">No V1 setup stop published</small>';
 }
 function v2MBRowsHtml() {
   const input = $('v2MBFilter'), select = $('v2MBMode');
@@ -5640,11 +5653,11 @@ function v2MBRowsHtml() {
     const cap = x.mcap == null ? '—' : '₹' + f0(x.mcap) + ' Cr';
     return '<tr><td><input type="checkbox" data-v2-mb-pick="' + esc(x.symbol) + '" ' + (CMP.includes(x.symbol) ? 'disabled checked' : '') + ' aria-label="Select ' + esc(x.symbol) + '"></td>' +
       '<td style="text-align:left"><b>' + esc(x.symbol) + '</b><small class="mute" style="display:block">' + cap + (x.rs == null ? '' : ' · RS ' + Math.round(x.rs)) + '</small></td>' +
-      '<td>' + mb + '</td><td>' + (x.qualityScore == null ? '—' : Math.round(x.qualityScore)) + '</td><td style="text-align:left;min-width:130px">' + esc(setup) + '</td><td style="text-align:left;min-width:180px">' + tags + '</td></tr>';
+      '<td>' + mb + '</td><td>' + (x.qualityScore == null ? '—' : Math.round(x.qualityScore)) + '</td><td style="text-align:left;min-width:130px">' + esc(setup) + '</td><td style="text-align:left;min-width:210px">' + v2MBRuleHtml(x) + '</td><td style="text-align:left;min-width:180px">' + tags + '</td></tr>';
   }).join('');
   const foot = rows.length > shown.length ? 'Showing ' + shown.length + ' of ' + rows.length + ' matches; use the filter to narrow the list.' : 'Showing ' + rows.length + ' matching screen hits.';
   return '<p class="hint">' + foot + ' Source counts show how many V1 screens surfaced a stock; they are not a probability or return forecast.</p>' +
-    (rows.length ? '<div class="wrap"><table><thead><tr><th>Select</th><th style="text-align:left">Symbol / size</th><th>Multibagger screen</th><th>Quality /100</th><th style="text-align:left">Setup hits</th><th style="text-align:left">V1 source screens</th></tr></thead><tbody>' + body + '</tbody></table></div>' : '<div class="empty">No stocks match this filter.</div>');
+    (rows.length ? '<div class="wrap"><table><thead><tr><th>Select</th><th style="text-align:left">Symbol / size</th><th>Multibagger screen</th><th>Quality /100</th><th style="text-align:left">Setup hits</th><th style="text-align:left">Entry / risk rule</th><th style="text-align:left">V1 source screens</th></tr></thead><tbody>' + body + '</tbody></table></div>' : '<div class="empty">No stocks match this filter.</div>');
 }
 function v2MBInject() {
   const root = $('v-council');
