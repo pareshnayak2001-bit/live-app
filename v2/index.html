@@ -5309,9 +5309,10 @@ async function runV2Council() {
   if (V2COUNCIL_BUSY) return;
   const syms = CMP.slice();
   if (syms.length < 2 || syms.length > 5) { toast('Select two to five stocks first.'); return; }
-  if (!CMPLOAD) { CMPLOAD = 1; await Promise.all(CMP_FILES.map(n => loadCsv(n))); CMPLOAD = 2; }
-  const runId = Date.now(), evidence = v2CouncilEvidence(syms), prompt = v2CouncilPrompt(evidence, syms);
   V2COUNCIL_BUSY = true;
+  try { await Promise.all(CMP_FILES.map(n => loadCsv(n))); CMPLOAD = 2; }
+  catch (e) { V2COUNCIL_BUSY = false; toast('Could not load comparison evidence: ' + String(e && e.message || e)); return; }
+  const runId = Date.now(), evidence = v2CouncilEvidence(syms), prompt = v2CouncilPrompt(evidence, syms);
   V2COUNCIL = { runId, at: ist().date, syms, phase: 'independent review', evidence, models: {
     gemini: { status: 'running', progress: 'Independent first pass…' },
     groq: { status: 'running', progress: 'Independent first pass…' },
