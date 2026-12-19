@@ -358,6 +358,25 @@
     #v-council #v2MBRows td .lks { display:inline-block !important; }
   }
 
+
+  .v2-op-controls { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0 12px; }
+  .v2-op-controls .f { margin:0; flex:1 1 170px; max-width:260px; }
+  #v2OpportunityRows .wrap { max-height:660px; overflow:auto; }
+  #v2OpportunityRows thead th { position:sticky; top:0; z-index:2; background:var(--card2); }
+  .v2-factors { min-width:165px; text-align:left; }
+  .v2-factors summary { color:var(--acc); cursor:pointer; font-weight:650; }
+  .v2-factor-list { min-width:260px; max-width:360px; padding:8px 4px; }
+  .v2-factor-line { display:grid; grid-template-columns:minmax(120px,1fr) auto auto; gap:8px; align-items:center; padding:4px 0; border-bottom:1px solid var(--line); }
+  .v2-factor-line small { color:var(--mute); white-space:nowrap; }
+  .v2-factor-sub { padding:4px 0 4px 12px; border-left:2px solid var(--line); margin:4px 0 8px; }
+  .v2-sector-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(185px,1fr)); gap:8px; margin:12px 0; }
+  .v2-sector-item { display:flex; gap:8px; align-items:center; justify-content:space-between; padding:9px 11px; background:var(--card2); border:1px solid var(--line); border-radius:10px; }
+  .v2-sector-item span { display:flex; flex-direction:column; }
+  .v2-sector-item small { color:var(--mute); font-size:11px; }
+  .v2-sector-item input { width:84px; flex:none; margin:0; }
+  .v2-exit-table td { vertical-align:top; }
+  #v-lab .v2-exit-table .lks { display:flex; gap:5px; margin-top:4px; }
+  @media (max-width:760px) { .v2-op-controls .f { max-width:none; flex-basis:100%; } .v2-factor-list { min-width:220px; } }
 </style>
 
 </head>
@@ -5059,7 +5078,25 @@ function savePrices() { if (Date.now() - pSaved < 20e3) return; pSaved = Date.no
 // 8 Dec 2026: a saved previous close is only reused on the same day; before, Friday's close was saved again and again, so Today % on Tuesday was measured from Friday
 (() => { const c = LS.get('lastP', null); if (c && Date.now() - c.at < 4 * 864e5) for (const [k, v] of Object.entries(c.P)) P[k] = c.d === ist().date ? v : { ...v, cp: undefined }; })();
 function v2pct(x){const n=num(x);return n==null?'—':n.toFixed(1)+'%'}
-function v2researchTable(rows,columns,limit=12){if(!rows||!rows.length)return '<div class="mute">No source rows available.</div>';return '<div class="wrap"><table><thead><tr>'+columns.map(c=>'<th>'+c[0]+'</th>').join('')+'</tr></thead><tbody>'+rows.slice(0,limit).map((r,i)=>'<tr>'+columns.map(c=>'<td>'+c[1](r,i)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'}
+function v2stockCell(symbol){
+ const s=String(symbol||'').trim().toUpperCase();
+ if(!s)return '<span class="mute">—</span>';
+ const tv=tvUrl(s),sc='https://www.screener.in/company/'+encodeURIComponent(scId(s))+'/consolidated/';
+ return '<span class="symb" data-s="'+esc(s)+'">'+esc(s)+'</span><span class="lks"><a href="'+esc(tv)+'" target="_blank" rel="noopener" title="TradingView">TV</a><a href="'+esc(sc)+'" target="_blank" rel="noopener" title="Screener">SC</a></span>';
+}
+function v2researchTable(rows,columns,limit=12){
+ if(!rows||!rows.length)return '<div class="mute">No source rows available.</div>';
+ const stockCol=columns.findIndex(c=>/^(stock|symbol)/i.test(String(c[0]).replace(/<[^>]*>/g,'').trim()));
+ const symbolOf=r=>String(r&&(r.symbol||r.sym||(r.p&&r.p.symbol)||(r.r&&r.r.symbol))||'').trim().toUpperCase();
+ return '<div class="wrap"><table><thead><tr>'+columns.map(c=>'<th>'+c[0]+'</th>').join('')+'</tr></thead><tbody>'+rows.slice(0,limit).map((r,i)=>'<tr>'+columns.map((c,j)=>{const symbol=stockCol===j?symbolOf(r):'';return symbol?'<td style="text-align:left;min-width:145px">'+v2stockCell(symbol)+'</td>':'<td>'+c[1](r,i)+'</td>'}).join('')+'</tr>').join('')+'</tbody></table></div>';
+}
+function v2FactorBreakdownHtml(r){
+ const factors=r&&Array.isArray(r.factors)?r.factors:[];
+ if(!factors.length)return '<span class="mute">No factor detail available</span>';
+ const available=factors.filter(f=>f.score!=null&&Number.isFinite(+f.score)).length;
+ const line=f=>'<div class="v2-factor-line"><span>'+esc(f.label||'Factor')+'</span><b>'+(f.score==null?'—':Math.round(f.score)+'/100')+'</b><small>'+(f.weight!=null?esc(f.weight)+'% weight':'equal weight')+'</small></div>'+(f.components&&f.components.length?'<div class="v2-factor-sub">'+f.components.map(c=>'<div class="v2-factor-line"><span>'+esc(c.label||'Input')+'</span><b>'+(c.score==null?'—':Math.round(c.score)+'/100')+'</b><small>equal-weight input</small></div>').join('')+'</div>':'');
+ return '<details class="v2-factors"><summary>'+available+'/'+factors.length+' score inputs available</summary><div class="v2-factor-list">'+factors.map(line).join('')+'<small class="mute">Normalized research scores; they are not probabilities or expected returns.</small></div></details>';
+}
 function v2clamp(n,lo=0,hi=100){return Math.max(lo,Math.min(hi,n))}
 function v2factor(v){if(v==null||v==='')return null;const parts=String(v).split('/');if(parts.length===2){const earned=num(parts[0]),possible=num(parts[1]);if(earned!=null&&possible>0)return v2clamp(earned/possible*100)}const n=num(v);return n==null?null:v2clamp(n)}
 function v2scale(v,lo,hi){const n=num(v);return n==null?null:v2clamp((n-lo)/(hi-lo)*100)}
@@ -5067,26 +5104,54 @@ function v2avg(vals){const a=vals.filter(x=>x!=null&&Number.isFinite(x));return 
 function v2rankEngines(q,g,rr,tech,patterns){
  const Q=new Map(q.map(x=>[x.symbol,x])),G=new Map(g.map(x=>[x.symbol,x])),R=new Map(rr.map(x=>[x.symbol,x])),T=new Map(tech.map(x=>[x.symbol,x])),P=new Set(patterns.map(x=>x.symbol));
  const syms=new Set([...Q.keys(),...G.keys(),...R.keys(),...T.keys()]);
- const weighted=(xs)=>{const available=xs.filter(x=>x[2]!=null);const den=available.reduce((a,x)=>a+x[1],0);return {score:den?Math.round(available.reduce((a,x)=>a+x[1]*x[2],0)/den):null,coverage:den}};
+ const weighted=xs=>{const available=xs.filter(x=>x[2]!=null),den=available.reduce((a,x)=>a+x[1],0);return {score:den?Math.round(available.reduce((a,x)=>a+x[1]*x[2],0)/den):null,coverage:den,coverageTotal:100,factors:xs.map(x=>({label:x[0],weight:x[1],score:x[2]}))}};
  const discovery=[],growth=[],swing=[];
- for(const symbol of syms){const a=Q.get(symbol),b=G.get(symbol),c=R.get(symbol),d=T.get(symbol);
+ for(const symbol of syms){
+  const a=Q.get(symbol),b=G.get(symbol),c=R.get(symbol),d=T.get(symbol);
   const dsc=weighted([
-   ['growth',20,v2factor(a&&a.grow)??v2scale(b&&b.pg3,-20,100)],
-   ['profitability',15,v2factor(a&&a.prof)??v2scale(b&&b.roce,0,40)],
-   ['cash',15,v2factor(a&&a.cash)??v2scale(b&&b.cfo_np,0,2)],
-   ['runway',15,v2factor(a&&a.biz)],
-   ['balance',10,v2factor(a&&a.bs)??v2scale(b&&b.de,2,0)],
-   ['ownership',10,v2factor(a&&a.own)??v2scale(d&&d.prom,0,60)],
-   ['valuation/rerating',10,c?v2scale(c.eps_6m,-20,100):null],
-   ['relative strength',5,v2factor(b&&b.rs)??v2factor(d&&d.rs)]]);
-  const gr=v2avg([v2scale(b&&b.sg3,-20,80),v2scale(b&&b.pg3,-20,120),v2scale(b&&b.qs_g,-20,100),v2scale(b&&b.qp_g,-20,150),v2scale(b&&b.eps_g,-20,150),v2scale(b&&b.roce,0,40),v2scale(b&&b.cfo_np,0,2)]);
-  const sw=v2avg([v2factor(d&&d.tech),v2factor(d&&d.rs),v2scale(d&&d.r30,-25,50),v2scale(d&&d.r100,-35,100),P.has(symbol)?80:null]);
-  if(a||b||c||d){discovery.push({symbol,...dsc,source:a?'quality_score.csv':b?'growth_list.csv':c?'rerating.csv':'strong_list.csv'});}
-  if(b||c)growth.push({symbol,...v2avg([gr.score,v2scale(c&&c.eps_6m,-20,100),v2scale(c&&c.pe_jump,-30,60),c?(c.above200==='1'?100:c.above200==='0'?0:null):null]),source:b&&c?'growth_list + rerating.csv':b?'growth_list.csv':'rerating.csv'});
-  if(d||P.has(symbol))swing.push({symbol,...sw,source:d?'strong_list.csv':'patterns.csv'});
+   ['Growth',20,v2factor(a&&a.grow)??v2scale(b&&b.pg3,-20,100)],
+   ['Profitability',15,v2factor(a&&a.prof)??v2scale(b&&b.roce,0,40)],
+   ['Cash flow',15,v2factor(a&&a.cash)??v2scale(b&&b.cfo_np,0,2)],
+   ['Business runway',15,v2factor(a&&a.biz)],
+   ['Balance sheet',10,v2factor(a&&a.bs)??v2scale(b&&b.de,2,0)],
+   ['Ownership',10,v2factor(a&&a.own)??v2scale(d&&d.prom,0,60)],
+   ['Valuation / rerating',10,c?v2scale(c.eps_6m,-20,100):null],
+   ['Relative strength',5,v2factor(b&&b.rs)??v2factor(d&&d.rs)]
+  ]);
+  const growthInputs=[
+   ['Sales growth (3Y)',v2scale(b&&b.sg3,-20,80)],['Profit growth (3Y)',v2scale(b&&b.pg3,-20,120)],
+   ['Quarterly sales growth',v2scale(b&&b.qs_g,-20,100)],['Quarterly profit growth',v2scale(b&&b.qp_g,-20,150)],
+   ['EPS growth',v2scale(b&&b.eps_g,-20,150)],['ROCE',v2scale(b&&b.roce,0,40)],
+   ['Cash flow / net profit',v2scale(b&&b.cfo_np,0,2)]
+  ].map(x=>({label:x[0],score:x[1]}));
+  const gr=v2avg(growthInputs.map(x=>x.score));
+  const growthFactors=[
+   {label:'Growth / quality blend',score:gr.score,weight:25,components:growthInputs},
+   {label:'6M EPS change',score:v2scale(c&&c.eps_6m,-20,100),weight:25},
+   {label:'P/E change',score:v2scale(c&&c.pe_jump,-30,60),weight:25},
+   {label:'Above 200D',score:c?(c.above200==='1'?100:c.above200==='0'?0:null):null,weight:25}
+  ];
+  const grScore=v2avg(growthFactors.map(x=>x.score));
+  const swingFactors=[
+   {label:'Technical score',score:v2factor(d&&d.tech)},{label:'Relative strength',score:v2factor(d&&d.rs)},
+   {label:'30D return',score:v2scale(d&&d.r30,-25,50)},{label:'100D return',score:v2scale(d&&d.r100,-35,100)},
+   {label:'Chart pattern',score:P.has(symbol)?80:null}
+  ];
+  const swScore=v2avg(swingFactors.map(x=>x.score));
+  if(a||b||c||d)discovery.push({symbol,...dsc,source:a?'quality_score.csv':b?'growth_list.csv':c?'rerating.csv':'strong_list.csv'});
+  if(b||c)growth.push({symbol,...grScore,coverageTotal:growthFactors.length,factors:growthFactors,source:b&&c?'growth_list + rerating.csv':b?'growth_list.csv':'rerating.csv'});
+  if(d||P.has(symbol))swing.push({symbol,...swScore,coverageTotal:swingFactors.length,factors:swingFactors,source:d?'strong_list.csv':'patterns.csv'});
  }
  const sort=x=>x.sort((a,b)=>(b.score??-1)-(a.score??-1)||b.coverage-a.coverage);
  return {discovery:sort(discovery),growth:sort(growth),swing:sort(swing)};
+}
+function v2OpportunityHtml(engines,engine,query,limit){
+ const all=(engines&&engines[engine])||[],q=String(query||'').trim().toUpperCase(),n=Math.max(1,Math.min(100,Number(limit)||20));
+ const matches=all.filter(r=>!q||r.symbol.includes(q)||String(r.source||'').toUpperCase().includes(q)||(r.factors||[]).some(f=>String(f.label||'').toUpperCase().includes(q)));
+ const rows=matches.slice(0,n),title=engine==='discovery'?'Discovery':engine==='growth'?'Growth / rerating':'Swing';
+ const coverage=r=>r.coverageTotal===100?'Weighted inputs '+r.coverage+'/100':(r.coverage||0)+'/'+(r.coverageTotal||0)+' engine factors';
+ return '<p class="hint">Showing '+rows.length+' of '+matches.length+' matches · '+esc(title)+' ranking. Filtered rows keep source score and available-factor coverage visible.</p>'+
+  v2researchTable(rows,[['Rank',(_,i)=>i+1],['Stock',r=>esc(r.symbol)],['Score',r=>r.score==null?'—':r.score+' / 100'],['Coverage',r=>coverage(r)],['Score breakdown',r=>v2FactorBreakdownHtml(r)],['Source',r=>esc(r.source||'—')]],n);
 }
 function renderIntel(M) {
   const q=(listRows('quality_score.csv')||[]).filter(r=>num(r.score)!=null).sort((a,b)=>num(b.score)-num(a.score));
@@ -5105,6 +5170,7 @@ function renderIntel(M) {
   <div class="grid">
    <div class="card c12" style="border-left:4px solid var(--up)"><h3>Backtest-tested 3–6 month setup: rerating + price above 200D</h3><p>Historical event study, 2016–2026-12-11, before trading costs. P/E rerating of at least 15% with price above its 200-day average: average return <b>8.1% at 3 months</b> and <b>14.0% at 6 months</b>; three-month excess vs all-stock events was <b>2.6%</b>, and six-month excess vs NIFTY 500 was <b>9.0%</b>. In 2017–20, six-month excess was 5.3%; in 2021 onward it was 9.9%.</p><p class="hint">This is a stock-event study, not a deployable portfolio backtest. The 6-month beat rate was 44.7%, and costs, slippage, position sizing and simultaneous signals can reduce results. Source: <a href="https://github.com/pareshnayak2001-bit/nse-engine/blob/main/backtest/results/rerating_summary.md" target="_blank" rel="noopener">rerating event study</a>.</p><div class="toolbar"><h3 style="margin:0">Current signals matching the screen + engine BUY verdict <span class="r mute">${rrBest.length}</span></h3><span class="spacer"></span><button class="btn" data-v2snap="rr15_200">Capture top 10 to shadow ledger</button></div><p class="hint">Screen: active rerating signal, P/E jump ≥15%, above 200D, positive 6M EPS change. Sorted by latest signal date, then P/E jump. Existing quality status and risk notes are shown as secondary review fields; this combined shortlist has not itself been backtested.</p>${v2researchTable(rrBest,[['Stock',r=>'<b>'+esc(r.symbol)+'</b>'],['Signal date',r=>esc(r.signal_date)],['EPS 6M',r=>v2pct(r.eps_6m)],['P/E jump',r=>v2pct(r.pe_jump)],['P/E now',r=>esc(r.pe_now)],['Quote',r=>{const x=price(r.symbol,universe().get(r.symbol));return x.lv?f2(x.lv):'—'}],['Quality',r=>{const x=strongBySym.get(r.symbol);return x?esc(x.status)+' · '+esc(x.score):'—'}],['Verdict',r=>esc(r.verdict||'—')],['Risk note',r=>{const x=strongBySym.get(r.symbol);return esc(x&&x.risk||'—')}]],10)}</div>
    <div class="card c12"><h3>V2 factor engines · current source-data ranking</h3><p class="hint">Scores are normalized averages of available current source fields, not predicted returns. Discovery applies 20/15/15/15/10/10/10/5 weights to growth, profitability, cash, business quality, balance, ownership, rerating/valuation and relative strength; missing factors are omitted and coverage shows remaining weight. Growth averages scaled 3Y sales/profit, quarterly sales/profit, EPS growth, ROCE and cash/profit. Rerating adds 6M EPS change, P/E change and 200D trend. Swing averages existing technical score, relative strength, 30D/100D returns and pattern presence.</p><div class="grid"><div class="card c4"><h3>Discovery · ${engines.discovery.length}</h3>${v2researchTable(engines.discovery,[['#',(_,i)=>i+1],['Stock',r=>'<b>'+esc(r.symbol)+'</b>'],['Score',r=>r.score==null?'—':r.score+'/100'],['Coverage',r=>r.coverage+' / 100'],['Source',r=>esc(r.source)]],10)}</div><div class="card c4"><h3>Growth / rerating · ${engines.growth.length}</h3>${v2researchTable(engines.growth,[['#',(_,i)=>i+1],['Stock',r=>'<b>'+esc(r.symbol)+'</b>'],['Score',r=>r.score==null?'—':r.score+'/100'],['Data fields',r=>r.coverage],['Source',r=>esc(r.source)]],10)}</div><div class="card c4"><h3>Swing · ${engines.swing.length}</h3>${v2researchTable(engines.swing,[['#',(_,i)=>i+1],['Stock',r=>'<b>'+esc(r.symbol)+'</b>'],['Score',r=>r.score==null?'—':r.score+'/100'],['Data fields',r=>r.coverage],['Source',r=>esc(r.source)]],10)}</div></div><p class="hint">Scores are for research prioritization only. The page continues to withhold 3/6/12-month probabilities until outcome labels mature and a leakage-controlled walk-forward validation is run.</p></div>
+   <div class="card c12"><h3>Top 100 research opportunities</h3><p class="hint">Search each V2 engine’s full available ranking. Open factor details to see normalized score inputs and weights. Select a ticker for its V1 stock panel; TV and Screener open separately. This ranks research leads, not buy recommendations.</p><div class="v2-op-controls"><select class="f" id="v2OpportunityEngine" aria-label="Research engine"><option value="discovery">Discovery</option><option value="growth">Growth / rerating</option><option value="swing">Swing</option></select><input class="f" id="v2OpportunityFilter" type="search" placeholder="Filter by ticker, factor, or source" aria-label="Filter opportunities"><select class="f" id="v2OpportunityLimit" aria-label="Rows to show"><option value="20">Top 20</option><option value="50">Top 50</option><option value="100">Top 100</option></select><button class="btn" id="v2OpportunityExport">Export visible rows</button></div><div id="v2OpportunityRows"></div></div>
    <div class="card c6"><h3>Discovery · quality <span class="r mute">${q.length} records</span></h3><p class="hint">quality_score.csv · existing quality score, band and factor coverage.</p>${v2researchTable(q,[['#',(_,i)=>i+1],['Stock',r=>'<b>'+esc(r.symbol)+'</b>'],['Score',r=>esc(r.score)+' / 100'],['Band',r=>esc(r.band)],['Coverage',r=>esc(r.used)+' / '+esc(r.applicable)],['Growth',r=>esc(r.grow)],['Cash',r=>esc(r.cash)]])}</div>
    <div class="card c6"><h3>Growth candidates <span class="r mute">${g.length} records</span></h3><p class="hint">growth_list.csv · sorted by existing 3Y profit-growth field.</p>${v2researchTable(g,[['#',(_,i)=>i+1],['Stock',r=>'<b>'+esc(r.symbol)+'</b>'],['Sales 3Y',r=>v2pct(r.sg3)],['Profit 3Y',r=>v2pct(r.pg3)],['ROCE',r=>v2pct(r.roce)],['Debt/equity',r=>esc(r.de)],['RS',r=>v2pct(r.rs)]])}</div>
    <div class="card c6"><h3>Rerating signals <span class="r mute">${rr.length} records</span></h3><p class="hint">rerating.csv · earnings and valuation changes. P/E expansion can increase risk.</p>${v2researchTable(rr,[['Stock',r=>'<b>'+esc(r.symbol)+'</b>'],['Signal date',r=>esc(r.signal_date)],['EPS 6M',r=>v2pct(r.eps_6m)],['P/E jump',r=>v2pct(r.pe_jump)],['P/E now',r=>esc(r.pe_now)],['Above 200D',r=>r.above200==='1'?'Yes':'No'],['Verdict',r=>esc(r.verdict||'—')]])}</div>
@@ -5116,6 +5182,10 @@ function renderIntel(M) {
   const led=LS.get('v2Shadow',[]), now=Date.now(), bench=(M.idx||[]).find(x=>x.name==='NIFTY 500'), currentBench=num(bench&&bench.ltp);
   const flat=led.flatMap(c=>c.picks.map(p=>{const cur=price(p.symbol,universe().get(p.symbol)).lv, age=Math.max(0,Math.floor((now-new Date(c.date+'T00:00:00').getTime())/864e5)), ret=cur&&p.entry?cur/p.entry-1:null, bret=currentBench&&c.benchmark?currentBench/c.benchmark-1:null;return {c,p,age,ret,excess:ret!=null&&bret!=null?ret-bret:null,cur}}));
   $('v2Ledger').innerHTML=flat.length?v2researchTable(flat,[['Captured',x=>esc(x.c.date)],['Feed',x=>esc(x.c.engine)],['Stock',x=>'<b>'+esc(x.p.symbol)+'</b>'],['Entry',x=>f2(x.p.entry)],['Current',x=>x.cur?f2(x.cur):'—'],['Age',x=>x.age+'d'],['Mark return',x=>x.ret==null?'—':pc(x.ret)],['vs NIFTY 500',x=>x.excess==null?'—':pc(x.excess)],['3/6/12m',x=>[90,180,365].map((d,i)=>x.age>=d?'due':'in '+Math.max(0,d-x.age)+'d').join(' / ')]],40):'<div class="mute">No V2 shadow snapshots yet.</div>';
+  const drawOpportunities=()=>{const engine=$('v2OpportunityEngine').value,query=$('v2OpportunityFilter').value,limit=$('v2OpportunityLimit').value;$('v2OpportunityRows').innerHTML=v2OpportunityHtml(engines,engine,query,limit)};
+  $('v2OpportunityEngine').onchange=drawOpportunities;$('v2OpportunityFilter').oninput=drawOpportunities;$('v2OpportunityLimit').onchange=drawOpportunities;
+  $('v2OpportunityExport').onclick=()=>{const engine=$('v2OpportunityEngine').value,query=String($('v2OpportunityFilter').value||'').trim().toUpperCase(),limit=Number($('v2OpportunityLimit').value)||20,all=(engines&&engines[engine])||[],rows=all.filter(r=>!query||r.symbol.includes(query)||String(r.source||'').toUpperCase().includes(query)||(r.factors||[]).some(f=>String(f.label||'').toUpperCase().includes(query))).slice(0,limit),quote=x=>'"'+String(x==null?'':x).replace(/"/g,'""')+'"',csv=[['Rank','Engine','Symbol','Score / 100','Coverage','Source','Factor scores'].map(quote).join(',')].concat(rows.map((r,i)=>[i+1,engine,r.symbol,r.score,r.coverage+'/'+r.coverageTotal,r.source,(r.factors||[]).map(f=>f.label+': '+(f.score==null?'n/a':Math.round(f.score))).join('; ')].map(quote).join(','))).join('\\n'),url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='v2-'+engine+'-top-'+limit+'-'+ist().date+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+  drawOpportunities();
   document.querySelectorAll('[data-v2snap]').forEach(btn=>btn.onclick=()=>{const engine=btn.dataset.v2snap,source={discovery:engines.discovery,growth:engines.growth,rerating:rr,swing:engines.swing,rr15_200:rrBest}[engine]||[],date=ist().date,ledger=LS.get('v2Shadow',[]);if(ledger.some(x=>x.engine===engine&&x.date===date)){toast('A '+engine+' snapshot already exists for today.');return}const picks=source.slice(0,10).map(r=>{const symbol=String(r.symbol||'').toUpperCase(),key=universe().get(symbol),px=price(symbol,key),raw=P[key]||{};return {symbol,key,entry:num(px.lv),entrySource:raw.ltp?'live quote':'latest available close'}}).filter(x=>x.symbol&&x.entry>0);if(!picks.length){toast('No priced candidates are available for this source.');return}ledger.push({engine,date,benchmark:currentBench,picks});LS.set('v2Shadow',ledger);toast('Saved '+picks.length+' '+engine+' research candidates.');renderIntel(M)});
   $('v2ClearLedger').onclick=()=>{if(confirm('Clear all V2 shadow snapshots stored on this device?')){LS.set('v2Shadow',[]);renderIntel(M)}};
 }
@@ -5130,6 +5200,25 @@ function v2RiskBookRows(PF) {
   }));
 }
 let v2RiskBook = LS.get('v2RiskBook', '');
+function v2ExitMonitorRows(PF){
+ if(v2RiskBook==='real'){
+  const result=decideRows(PF);
+  return result.out.map(o=>({symbol:o.h.sym,action:o.act,price:num(o.h.lv),exit:num(o.exit),reason:(o.why||[]).join(' · '),change:(o.chg||[]).join(' · '),addOn:o.add||'—'}));
+ }
+ const book=(PF||[]).find(x=>x.id===v2RiskBook);
+ return (book&&book.rows||[]).filter(r=>r&&r.sym&&num(r.units)>0).map(r=>{
+  const k=r.st&&r.st.k,action=k==='sell'?'SELL':k==='below'||k==='watch'?'WATCH':'HOLD',price=num(r.lv)||num(r.ltp)||num(r.price),exit=num(r.exit);
+  return {symbol:r.sym,action,price,exit,gap:num(r.gap)??(price&&exit?100*(price/exit-1):null),reason:[r.st&&r.st.t,r.st&&r.st.why].filter(Boolean).join(' · ')||'Follow the selected paper book rule.',change:'Review at the book’s next scheduled decision.',addOn:'—'};
+ });
+}
+function v2ExitMonitorHtml(PF){
+ const rows=v2ExitMonitorRows(PF);
+ if(!rows.length)return '<div class="empty">No positions with an active V1 or paper-book exit rule are available for this selection.</div>';
+ return '<div class="wrap"><table class="v2-exit-table"><thead><tr><th style="text-align:left">Stock</th><th>V1 / book state</th><th>Mark</th><th>Exit line</th><th>Distance</th><th style="text-align:left">Why</th><th style="text-align:left">Recheck when</th><th style="text-align:left">Add-on plan</th></tr></thead><tbody>'+rows.map(r=>{
+  const c=r.action==='SELL'?'p-sell':r.action==='SWITCH'||r.action==='TRIM'?'p-watch':'p-hold',gap=r.gap!=null?r.gap:r.price&&r.exit?100*(r.price/r.exit-1):null;
+  return '<tr><td style="text-align:left;min-width:145px">'+v2stockCell(r.symbol)+'</td><td><span class="pill '+c+'">'+esc(r.action)+'</span></td><td>'+(r.price==null?'—':'₹'+f2(r.price))+'</td><td>'+(r.exit==null?'<span class="mute">No published line</span>':'₹'+f2(r.exit))+'</td><td>'+(gap==null?'—':(gap>0?'+':'')+gap.toFixed(1)+'%')+'</td><td style="text-align:left;min-width:220px">'+esc(r.reason||'—')+'</td><td style="text-align:left;min-width:190px">'+esc(r.change||'—')+'</td><td style="text-align:left;min-width:180px">'+esc(r.addOn||'—')+'</td></tr>';
+ }).join('')+'</tbody></table></div>';
+}
 function renderV2Lab(M, PF) {
   const actual = myHoldings().filter(h => h.qty > 0);
   if (!v2RiskBook) v2RiskBook = actual.length ? 'real' : ((PF || []).find(p => p.rows && p.rows.length) || {}).id || 'real';
@@ -5143,13 +5232,15 @@ function renderV2Lab(M, PF) {
   const sectors = Object.entries(bySector).sort((a, b) => b[1] - a[1]);
   const top5 = total ? sorted.slice(0, 5).reduce((a, r) => a + r.value, 0) / total * 100 : null;
   const shock0 = num(LS.get('v2RiskShock', '-20'));
-  const params = Object.assign({ capital: String(total || 1000000), riskPct: '1', entry: '', stop: '', maxPct: '10' }, LS.get('v2RiskParams', {}));
+  const sectorShock = LS.get('v2SectorShock', {}) || {};
+  const params = Object.assign({ capital: String(total || 1000000), riskPct: '1', entry: '', stop: '', target: '', maxPct: '10' }, LS.get('v2RiskParams', {}));
   const money = x => x == null || !isFinite(x) ? '—' : '₹' + Math.round(x).toLocaleString('en-IN');
   $('v-lab').innerHTML = '<div class="head"><div><h1>Portfolio Risk & Allocation Lab</h1><p class="muted">Position limits, concentration and transparent stress assumptions using your selected book. Every stress is a scenario you choose, not a market forecast.</p></div></div>' +
     '<div class="card"><div class="toolbar"><label for="v2RiskBook"><b>Portfolio to inspect</b></label><select class="f" id="v2RiskBook" style="max-width:300px;margin:0">' +
     choices.map(x => '<option value="' + esc(x.id) + '"' + (x.id === v2RiskBook ? ' selected' : '') + '>' + esc(x.title) + '</option>').join('') +
     '</select><span class="spacer"></span><span class="mute">Marks from latest app quote</span></div><div class="grid" style="margin-top:12px">' +
     '<div class="card c3"><small>Marked holdings</small><h2>' + money(total) + '</h2></div><div class="card c3"><small>Positions</small><h2>' + holdings.length + '</h2></div><div class="card c3"><small>Top five weight</small><h2>' + (top5 == null ? '—' : top5.toFixed(1) + '%') + '</h2></div><div class="card c3"><small>Largest sector</small><h2 style="font-size:18px">' + (sectors.length ? esc(sectors[0][0]) + ' · ' + (100 * sectors[0][1] / total).toFixed(1) + '%' : '—') + '</h2></div></div>' +
+    '<div class="card c12"><h3>Exit monitor · existing V1 rules</h3><p class="hint">The real portfolio uses V1’s current holding decision and exit logic. Strategy paper books show their configured exit state. These are review prompts only; this panel does not send orders.</p>' + v2ExitMonitorHtml(PF) + '</div>' +
     '<div class="grid"><div class="card c6"><h3>Scenario stress</h3><p class="hint">Apply one parallel move to all currently marked stock positions. Cash and unpriced positions are excluded.</p><label for="v2RiskShock">Assumed equity move (%)</label><input class="f" id="v2RiskShock" type="number" min="-100" max="100" step="1" value="' + (shock0 == null ? '-20' : shock0) + '">' +
     '<div class="row"><span>Assumed change to marked holdings</span><b id="v2StressLoss">—</b></div><div class="row"><span>Value after this scenario</span><b id="v2StressValue">—</b></div><p class="hint">This simple shock does not model correlations, liquidity, taxes, gaps, derivatives or changing holdings.</p></div>' +
     '<div class="card c6"><h3>Position sizing worksheet</h3><p class="hint">Enter the capital base, risk budget and invalidation level you choose. Shares are capped by both risk budget and maximum position size.</p><div class="grid">' +
@@ -5157,8 +5248,12 @@ function renderV2Lab(M, PF) {
     '<div class="c6"><label>Risk budget (% of capital)</label><input class="f" data-v2param="riskPct" type="number" min="0" max="100" step="0.1" value="' + esc(params.riskPct) + '"></div>' +
     '<div class="c6"><label>Entry price (₹)</label><input class="f" data-v2param="entry" type="number" min="0" step="0.05" value="' + esc(params.entry) + '"></div>' +
     '<div class="c6"><label>Invalidation / stop price (₹)</label><input class="f" data-v2param="stop" type="number" min="0" step="0.05" value="' + esc(params.stop) + '"></div>' +
-    '<div class="c6"><label>Maximum position (% of capital)</label><input class="f" data-v2param="maxPct" type="number" min="0" max="100" step="0.5" value="' + esc(params.maxPct) + '"></div></div>' +
-    '<div class="row"><span>Shares under these assumptions</span><b id="v2SizeShares">Enter entry and invalidation</b></div><div class="row"><span>Position value / account weight</span><b id="v2SizeValue">—</b></div><div class="row"><span>Loss if invalidation is reached</span><b id="v2SizeRisk">—</b></div><p class="hint">Sizing is arithmetic only. It does not set an order, guarantee an exit price or account for overnight gaps.</p></div></div>' +
+    '<div class="c6"><label>Maximum position (% of capital)</label><input class="f" data-v2param="maxPct" type="number" min="0" max="100" step="0.5" value="' + esc(params.maxPct) + '"></div>' +
+    '<div class="c6"><label>Scenario target (₹, optional)</label><input class="f" data-v2param="target" type="number" min="0" step="0.05" value="' + esc(params.target || '') + '"></div></div>' +
+    '<div class="row"><span>Shares under these assumptions</span><b id="v2SizeShares">Enter entry and invalidation</b></div><div class="row"><span>Position value / account weight</span><b id="v2SizeValue">—</b></div><div class="row"><span>Loss if invalidation is reached</span><b id="v2SizeRisk">—</b></div><div class="row"><span>Reward / risk at your scenario target</span><b id="v2SizeReward">Enter target above entry</b></div><p class="hint">Target is your own scenario assumption, not an app prediction. Sizing is arithmetic only; it does not set an order, guarantee an exit price or account for overnight gaps.</p></div></div>' +
+    '<div class="card c12"><h3>Sector shock scenario</h3><p class="hint">Set a separate assumed move for each sector. The loss is the sum of each marked sector value times your input; this simple scenario does not model correlations, liquidity, gaps, derivatives or taxes.</p>' +
+    (sectors.length ? '<div class="v2-sector-grid">' + sectors.map(([name, value]) => '<label class="v2-sector-item"><span>' + esc(name) + '<small>' + (total ? (100 * value / total).toFixed(1) + '% of marked equity' : '') + '</small></span><input class="f" data-v2-sector="' + esc(name) + '" type="number" min="-100" max="100" step="1" value="' + (num(sectorShock[name]) == null ? '-20' : num(sectorShock[name])) + '"></label>').join('') + '</div>' : '<div class="empty">Add marked positions to build a sector scenario.</div>') +
+    '<div class="row"><span>Assumed portfolio change</span><b id="v2SectorLoss">—</b></div><div class="row"><span>Value after sector scenario</span><b id="v2SectorValue">—</b></div><div class="row"><span>Largest loss contributor</span><b id="v2SectorWorst">—</b></div><p class="hint">The inputs are stress assumptions you set, not forecasts.</p></div>' +
     '<div class="card c12"><h3>Sector and position concentration</h3>' +
     (valued.length ? '<div class="wrap"><table><thead><tr><th style="text-align:left">Position / sector</th><th>Current value</th><th>Weight</th></tr></thead><tbody>' +
       sectors.map(s => '<tr><td style="text-align:left"><b>' + esc(s[0]) + '</b></td><td>' + money(s[1]) + '</td><td>' + (100 * s[1] / total).toFixed(1) + '%</td></tr>').join('') +
@@ -5174,10 +5269,10 @@ function renderV2Lab(M, PF) {
     const nodes = {};
     document.querySelectorAll('#v-lab [data-v2param]').forEach(x => { nodes[x.dataset.v2param] = x; });
     const cap = num(nodes.capital && nodes.capital.value), rp = num(nodes.riskPct && nodes.riskPct.value);
-    const entry = num(nodes.entry && nodes.entry.value), stop = num(nodes.stop && nodes.stop.value), mp = num(nodes.maxPct && nodes.maxPct.value);
+    const entry = num(nodes.entry && nodes.entry.value), stop = num(nodes.stop && nodes.stop.value), target = num(nodes.target && nodes.target.value), mp = num(nodes.maxPct && nodes.maxPct.value);
     if (cap == null || cap <= 0 || rp == null || rp < 0 || rp > 100 || mp == null || mp < 0 || mp > 100 || entry == null || stop == null || entry <= 0 || stop < 0 || stop >= entry) {
       $('v2SizeShares').textContent = 'Enter entry above invalidation';
-      $('v2SizeValue').textContent = '—'; $('v2SizeRisk').textContent = '—'; return;
+      $('v2SizeValue').textContent = '—'; $('v2SizeRisk').textContent = '—'; $('v2SizeReward').textContent = '—'; return;
     }
     const perShare = entry - stop, budget = cap * rp / 100, maxValue = cap * mp / 100;
     const shares = Math.max(0, Math.min(Math.floor(budget / perShare), Math.floor(maxValue / entry)));
@@ -5185,13 +5280,24 @@ function renderV2Lab(M, PF) {
     $('v2SizeShares').textContent = shares.toLocaleString('en-IN');
     $('v2SizeValue').textContent = money(value) + ' · ' + (100 * value / cap).toFixed(2) + '%';
     $('v2SizeRisk').textContent = money(risk) + ' · ' + (budget ? (100 * risk / budget).toFixed(1) + '% of budget' : '0% of budget');
+    $('v2SizeReward').textContent = target != null && target > entry ? money(shares * (target - entry)) + ' · ' + ((target - entry) / perShare).toFixed(2) + 'R at your target' : target != null ? 'Target must be above entry' : 'Enter target above entry';
   };
   $('v2RiskBook').onchange = e => { v2RiskBook = e.target.value; LS.set('v2RiskBook', v2RiskBook); renderV2Lab(M, PF); };
   $('v2RiskShock').oninput = e => { LS.set('v2RiskShock', e.target.value); updateStress(); };
   document.querySelectorAll('#v-lab [data-v2param]').forEach(x => x.oninput = () => {
     const state = Object.assign({}, LS.get('v2RiskParams', {})); state[x.dataset.v2param] = x.value; LS.set('v2RiskParams', state); updateSize();
   });
-  updateStress(); updateSize();
+  const updateSectorStress = () => {
+    const inputs = Array.from(document.querySelectorAll('#v-lab [data-v2-sector]')), state = Object.assign({}, LS.get('v2SectorShock', {}));
+    let valid = true, loss = 0, contributions = [];
+    inputs.forEach(input => { const shock = num(input.value), value = bySector[input.dataset.v2Sector] || 0; if (shock == null || shock < -100 || shock > 100) valid = false; else { state[input.dataset.v2Sector] = input.value; const impact = value * shock / 100; loss += impact; contributions.push({name:input.dataset.v2Sector,impact}); } });
+    LS.set('v2SectorShock', state);
+    $('v2SectorLoss').textContent = valid ? (loss > 0 ? '+' : loss < 0 ? '−' : '') + money(Math.abs(loss)) : 'Enter sector moves from −100 to +100';
+    $('v2SectorValue').textContent = valid ? money(total + loss) : '—';
+    contributions.sort((a,b)=>a.impact-b.impact); $('v2SectorWorst').textContent = valid && contributions.length ? esc(contributions[0].name) + ' · ' + (contributions[0].impact < 0 ? '−' : '+') + money(Math.abs(contributions[0].impact)) : '—';
+  };
+  document.querySelectorAll('#v-lab [data-v2-sector]').forEach(x => x.oninput = updateSectorStress);
+  updateStress(); updateSize(); updateSectorStress();
 }
 function v2MemoField(id, label, value, placeholder, type) {
   const typ = type || 'text';
