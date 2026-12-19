@@ -4978,16 +4978,16 @@ function renderV2Lab(M, PF) {
       '</tbody></table></div>' : '<div class="empty">No marked positions in this book. Add trades or choose a model paper book with holdings.</div>') +
     '<p class="hint">Sector labels come from the app sector file; unknown classifications appear as Other. Positions without a current mark do not contribute to value or weights.</p></div>';
   const updateStress = () => {
-    const s = num($('v2RiskShock').value), loss = s == null ? null : total * s / 100;
-    $('v2StressLoss').textContent = loss == null ? 'Enter a scenario' : (loss > 0 ? '+' : loss < 0 ? '−' : '') + money(Math.abs(loss));
-    $('v2StressValue').textContent = loss == null ? '—' : money(total + loss);
+    const s = num($('v2RiskShock').value), valid = s != null && s >= -100 && s <= 100, loss = valid ? total * s / 100 : null;
+    $('v2StressLoss').textContent = !valid ? 'Enter −100 to +100' : (loss > 0 ? '+' : loss < 0 ? '−' : '') + money(Math.abs(loss));
+    $('v2StressValue').textContent = !valid ? '—' : money(total + loss);
   };
   const updateSize = () => {
     const nodes = {};
     document.querySelectorAll('#v-lab [data-v2param]').forEach(x => { nodes[x.dataset.v2param] = x; });
     const cap = num(nodes.capital && nodes.capital.value), rp = num(nodes.riskPct && nodes.riskPct.value);
     const entry = num(nodes.entry && nodes.entry.value), stop = num(nodes.stop && nodes.stop.value), mp = num(nodes.maxPct && nodes.maxPct.value);
-    if (cap == null || cap <= 0 || rp == null || rp < 0 || mp == null || mp < 0 || entry == null || stop == null || entry <= 0 || stop < 0 || stop >= entry) {
+    if (cap == null || cap <= 0 || rp == null || rp < 0 || rp > 100 || mp == null || mp < 0 || mp > 100 || entry == null || stop == null || entry <= 0 || stop < 0 || stop >= entry) {
       $('v2SizeShares').textContent = 'Enter entry above invalidation';
       $('v2SizeValue').textContent = '—'; $('v2SizeRisk').textContent = '—'; return;
     }
@@ -5046,7 +5046,7 @@ function renderV2Committee() {
       sources: obj.v2MemoSources || ''
     };
   };
-  document.querySelectorAll('#v-committee [data-memo-field]').forEach(x => x.addEventListener('input', () => LS.set('v2MemoDraft', fields())));
+  document.querySelectorAll('#v-committee [data-memo-field]').forEach(x => { const saveDraft = () => LS.set('v2MemoDraft', fields()); x.addEventListener('input', saveDraft); x.addEventListener('change', saveDraft); });
   $('v2MemoNew').onclick = () => { LS.set('v2ICActive', null); LS.set('v2MemoDraft', null); renderV2Committee(); };
   $('v2MemoSave').onclick = () => {
     const values = fields();
@@ -5089,7 +5089,7 @@ function v2AstraPrompt(symbol, M) {
     benchmarkSnapshot: ((M && M.idx) || []).filter(a => /NIFTY 500|INDIA VIX/.test(a.name)).map(a => ({ name: a.name, value: a.ltp, changePct: a.chg }))
   };
   return 'You are a skeptical equity research assistant. Analyze the supplied NSE company evidence for a 3–12 month research horizon. The data below is a partial app snapshot, not a complete research file.\n\n' +
-    'Rules: separate observed facts from inference; identify missing, stale, conflicting or weak evidence; do not invent data, calibrated probabilities, expected returns or price targets; do not issue a buy/sell instruction. Give a concise thesis, bull case, bear case, dated catalysts, key risks, measurable invalidation conditions, and the next five facts to verify. If using outside sources, cite working links and publication dates. State confidence and why. Treat the current quote as a timestamped mark only, not an intrinsic value.\n\n' +
+    'Rules: separate observed facts from inference; identify missing, stale, conflicting or weak evidence; do not invent data, calibrated probabilities, expected returns or price targets; do not issue a buy/sell instruction. Give a concise thesis, bull case, bear case, dated catalysts, key risks, measurable invalidation conditions, and the next five facts to verify. If using outside sources, cite working links and publication dates. State confidence and why. Treat the current quote as a dated app mark only, not an intrinsic value.\n\n' +
     'App evidence JSON:\n' + JSON.stringify(context, null, 2) + '\n\n' +
     'Return a structured research brief with an explicit "what would change my mind" section.';
 }
