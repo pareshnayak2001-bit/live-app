@@ -1195,7 +1195,7 @@ function drawDrawer() {
       <div class="aform"><select id="dak"><option value="above">Price above</option><option value="below">Price below</option><option value="up">Up % today</option><option value="down">Down % today</option></select>
         <input id="dav" type="number" step="any" inputmode="decimal" placeholder="${x.lv ? f2(x.lv).replace(/,/g, '') : 'value'}"><button class="btn pri" id="dadd">Add alert</button></div></div>
     <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><a class="btn" href="${tvUrl(sym)}" target="_blank" rel="noopener">TradingView ↗</a><a class="btn" href="https://www.screener.in/company/${encodeURIComponent(sym)}/" target="_blank" rel="noopener">Screener ↗</a>
-      <a class="btn" href="https://www.nseindia.com/get-quotes/equity?symbol=${encodeURIComponent(sym)}" target="_blank" rel="noopener">NSE ↗</a><a class="btn" href="https://kite.zerodha.com/chart/ext/tvc/NSE/${encodeURIComponent(sym)}" target="_blank" rel="noopener">Kite chart ↗</a><button class="btn" id="dcmp" title="Compare this stock side by side with others (Gemini + Nemotron verdicts)">⚖️ Compare${CMP.length && !CMP.includes(sym) ? ` (+${CMP.length})` : ''}</button></div>`;
+      <a class="btn" href="https://www.nseindia.com/get-quotes/equity?symbol=${encodeURIComponent(sym)}" target="_blank" rel="noopener">NSE ↗</a><a class="btn" href="https://kite.zerodha.com/chart/ext/tvc/NSE/${encodeURIComponent(sym)}" target="_blank" rel="noopener">Kite chart ↗</a><button class="btn" id="dcmp" title="Compare this stock side by side with others (Gemini, Qwen + Nemotron verdicts)">⚖️ Compare${CMP.length && !CMP.includes(sym) ? ` (+${CMP.length})` : ''}</button></div>`;
   $('drawer').scrollTop = scroll;
   $('dclose').onclick = closeDrawer; bindSize(sym);
   if ($('gemgo')) $('gemgo').onclick = () => { if (GBUSY[sym] && GBUSY[sym][0] !== '⚠') return; delete GBUSY[sym]; gemAsk(sym, true); };
@@ -1886,7 +1886,7 @@ function themesMini() {   // Heatmap: the top improving groups at a glance
     ${R.map(g => `<div style="padding:7px 0;border-top:1px solid var(--line)"><b>${esc(g.g)}</b> <span class="mute">#${g.rank5 ?? '–'}→#${g.rank}</span> <span class="up">▲${g.chg ?? 0}</span> <span class="pill ${g.steam === 'Holding' ? 'p-hold' : 'p-below'}" style="font-size:9.5px">${g.steam}</span>
       <div style="font-size:12px;margin-top:3px">${g.stocks.slice(0, 5).map(x => `<span class="symb" data-s="${esc(x.s)}" style="cursor:pointer">${esc(x.s)}</span><small class="mute"> ${x.rs}</small>`).join(' · ')}</div></div>`).join('')}</div>`;
 }
-async function loadLists(force) { loadRisk(force); loadCtest(force).then(() => view === 'risk' && renderRisk()); loadSmart(force); loadThemes(force); await Promise.all(['fund_app.csv', 'universe_board.csv', 'quality_app.csv', 'quality_list.csv', 'watch150.csv', 'ipo_tracker.csv', 'patterns.csv', 'crash_auto.csv', 'alerts_log.csv', 'stock_checks.csv', 'bse_only_top.csv', 'growth_list.csv', 'guidance.csv', 'strong_list.csv', 'everyday_brands.csv', 'verdicts.csv', 'tight_setups.csv', 'nitin_setups.csv', 'eps_pe.csv', 'stock_groups.csv', 'industry_ranks.csv', 'badges.csv', 'improving.csv', 'cheap_growers.csv', 'rerating.csv', 'quality_screen.csv', 'quality_screen_log.csv', 'minis.csv', 'quality_score.csv', 'nemotron_view.csv', 'cohorts.csv'].map(n => loadCsv(n, force)).concat([loadNew(force)],
+async function loadLists(force) { loadRisk(force); loadCtest(force).then(() => view === 'risk' && renderRisk()); loadSmart(force); loadThemes(force); await Promise.all(['fund_app.csv', 'universe_board.csv', 'quality_app.csv', 'quality_list.csv', 'watch150.csv', 'ipo_tracker.csv', 'patterns.csv', 'crash_auto.csv', 'alerts_log.csv', 'stock_checks.csv', 'bse_only_top.csv', 'growth_list.csv', 'guidance.csv', 'strong_list.csv', 'everyday_brands.csv', 'verdicts.csv', 'tight_setups.csv', 'nitin_setups.csv', 'eps_pe.csv', 'stock_groups.csv', 'industry_ranks.csv', 'badges.csv', 'improving.csv', 'cheap_growers.csv', 'rerating.csv', 'quality_screen.csv', 'quality_screen_log.csv', 'minis.csv', 'quality_score.csv', 'nemotron_view.csv', 'qwen_view.csv', 'cohorts.csv'].map(n => loadCsv(n, force)).concat([loadNew(force)],
   [loadCsv('market_monitor.csv', force, 'state/', 70)], ['paper_nav_mid10.csv', 'paper_nav_mid10b.csv', 'paper_nav.csv', 'paper_nav_mid.csv', 'paper_nav_midsmall.csv', 'paper_nav_q10.csv', 'paper_nav_growth10.csv', 'paper_nav_growth20.csv', 'paper_nav_q30.csv', 'paper_nav_growth30.csv', 'paper_nav_new10.csv'].map(n => loadCsv(n, force, '', 400)))); resolveKeys(); try { notifyImp(); } catch (e) {} }
 const listRows = n => (LISTS[n] || {}).rows || null;
 let keysTried = false;
@@ -1915,7 +1915,7 @@ const live = s => { const x = price(s, universe().get(s)); return { ...x, c: chg
 const LGROUPS = [
   { id: 'mine', label: '📌 Mine & daily', sub: 'what I hold and watch', tabs: [['daily', '💪 Daily'], ['qs', '✅ My screen'], ['score', '🏁 Scoreboard'], ['cmp', '⚖️ Compare'], ['imp', '↗ Improving'], ['stocks', '🧭 All my stocks'], ['watch', '★ Watch'], ['all', '🌐 All ~900'], ['rate', '📊 Ratings']] },
   { id: 'qual', label: '💎 Quality & growth', sub: 'businesses to own', tabs: [['qscore', '🏅 Quality score'], ['multi', '🚀 Multibagger ideas'], ['cheap', '🪙 Cheap growers'], ['strong', '💎 Strong'], ['growth', '🌱 Growth'], ['brands', '🛒 Everyday brands'], ['smart', '🧠 Superstars'], ['qual', '⭐ Quality', 'x']] },
-  { id: 'ideas', label: '💡 Ideas & setups', sub: 'trades and themes', tabs: [['themes', '🔥 Themes'], ['tight', '🎯 Tight'], ['verdict', '⚖️ Verdicts'], ['rerate', '🔄 Re-rating'], ['nemo', '🤖 Nemotron'], ['setups', '📐 Setups'], ['top', '🎯 Top 150', 'x'], ['ipo', '🆕 IPOs', 'x'], ['retired', '🗄 Retired'], ['nitin', '🏹 Nitin 9', 'ret'], ['epspe', '📈 EPS↑ P/E↓', 'ret']] }];
+  { id: 'ideas', label: '💡 Ideas & setups', sub: 'trades and themes', tabs: [['themes', '🔥 Themes'], ['tight', '🎯 Tight'], ['verdict', '⚖️ Verdicts'], ['rerate', '🔄 Re-rating'], ['nemo', '🤖 AI picks'], ['setups', '📐 Setups'], ['top', '🎯 Top 150', 'x'], ['ipo', '🆕 IPOs', 'x'], ['retired', '🗄 Retired'], ['nitin', '🏹 Nitin 9', 'ret'], ['epspe', '📈 EPS↑ P/E↓', 'ret']] }];
 // 17 Dec 2026 (PARESH chose): lists whose backtest found no edge sit in 🗄 Retired, one tap away. Untested lists carry a grey tag.
 const RET_PAT = new Set(['Weekly inside bar', 'NR7 / inside', 'Volume surge', 'Gap-up', 'Gap filling', 'Shakeout 200 EMA']), UNTESTED = new Set(['multi', 'imp', 'qscore', 'strong', 'smart', 'brands']);
 function retiredHtml() {
@@ -2016,6 +2016,7 @@ function bindLists() {
   bindNew(el); bindCompare(el);
   el.querySelectorAll('[data-lsel]').forEach(b => b.onclick = () => { listSel = b.dataset.lsel; LS.set('listSel2', listSel); const g = LGROUPS.find(g => g.tabs.some(t => t[0] === listSel)); if (g) LS.set('lgrp_' + g.id, listSel); render(); });
   el.querySelectorAll('[data-lgrp]').forEach(b => b.onclick = () => { const g = LGROUPS.find(g => g.id === b.dataset.lgrp), last = LS.get('lgrp_' + g.id, g.tabs[0][0]); listSel = g.tabs.some(t => t[0] === last) ? last : g.tabs[0][0]; LS.set('listSel2', listSel); render(); });
+  el.querySelectorAll('[data-nmf]').forEach(b => b.onclick = () => { nmFam = b.dataset.nmf; LS.set('nmFam', nmFam); render(); });
   el.querySelectorAll('[data-qbf]').forEach(b => b.onclick = () => { qbFilt = b.dataset.qbf; LS.set('qbFilt', qbFilt); render(); });
   el.querySelectorAll('[data-mbf]').forEach(b => b.onclick = () => { mbFilt = b.dataset.mbf; LS.set('mbFilt', mbFilt); render(); });
   el.querySelectorAll('[data-sbf]').forEach(b => b.onclick = () => { sbFilt = b.dataset.sbf; LS.set('sbFilt', sbFilt); render(); });
@@ -3054,7 +3055,7 @@ async function cmpNemo() {
   if (!ok) { CMPBUSY.n = `The app's GitHub token can only read, so it opened GitHub: tap "Run workflow", type ${syms.join(' ')}, then come back and tap 🔄 Check for the answer in 1–2 minutes.`; window.open(`https://github.com/${REPO}/actions/workflows/compare.yml`, '_blank', 'noopener'); cmpRe(); return; }
   const t0 = Date.now();
   while (Date.now() - t0 < 300e3) {
-    CMPBUSY.n = `Nemotron is comparing ${syms.join(', ')} on GitHub… ${Math.round((Date.now() - t0) / 1e3)} s (about 1–2 minutes)`; cmpRe();
+    CMPBUSY.n = `Nemotron and Qwen are comparing ${syms.join(', ')} on GitHub… ${Math.round((Date.now() - t0) / 1e3)} s (about 1–2 minutes)`; cmpRe();
     await new Promise(r => setTimeout(r, 12e3));
     const j = await cmpLoadN(k, true); if (j && j.at !== was) { delete CMPBUSY.n; cmpRe(); return; }
   }
@@ -3113,15 +3114,18 @@ function compareHtml() {
     <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${CMP.map(s => `<span class="pill p-blue" style="font-size:13px">${esc(s)} <span data-cmpdel="${esc(s)}" style="cursor:pointer;margin-left:4px">✕</span></span>`).join('')}
       ${CMP.length < 5 ? `<input class="f" id="cmpin" list="cmpdl" placeholder="Add a stock, e.g. SKYGOLD" autocapitalize="characters" style="max-width:220px;margin:0"><datalist id="cmpdl">${opts.map(s => `<option value="${esc(s)}">`).join('')}</datalist><button class="btn pri" id="cmpadd">Add</button>` : ''}
       ${CMP.length ? '<button class="btn" id="cmpclr">Clear</button>' : ''}</div>
-    <p class="hint" style="margin:6px 0 0">Add 2 to 5 stocks (or tap ⚖️ Compare in any stock's page). Green = best in that row. Numbers are from the evening run; Gemini and Nemotron each give their own head-to-head verdict below.</p></div>`;
+    <p class="hint" style="margin:6px 0 0">Add 2 to 5 stocks (or tap ⚖️ Compare in any stock's page). Green = best in that row. Numbers are from the evening run; Gemini, Qwen and Nemotron each give their own head-to-head verdict below.</p></div>`;
   if (CMP.length < 2) return head + `<div class="card empty">Add at least 2 stocks to compare.</div>`;
   const D = CMP.map(cmpData), T = cmpTable(D), miss = D.filter(d => d.none).map(d => d.s);
-  const G = CMPAI[k], N = CMPN[k] && CMPN[k].j, Na = N && N.a ? { ...N, m: N.model } : N;
-  const agree = G && G.a && Na && Na.a ? (G.a.winner === Na.a.winner ? `<div class="card c12" style="border-left:4px solid var(--up, #16a34a)">🤝 <b>Both AIs pick ${esc(G.a.winner)}.</b> The numbers table leans to <b>${esc(T.order[0])}</b> (${T.wins[T.order[0]]} of ${T.ranked} rows).</div>`
-    : `<div class="card c12" style="border-left:4px solid #f5a524">⚖️ <b>The AIs disagree:</b> Gemini picks ${esc(G.a.winner)}, Nemotron picks ${esc(Na.a.winner)}. The numbers table leans to <b>${esc(T.order[0])}</b> (${T.wins[T.order[0]]} of ${T.ranked} rows). Read both reasons before acting.</div>`) : '';
+  const G = CMPAI[k], N = CMPN[k] && CMPN[k].j, Na = N && N.a ? { ...N, m: N.model } : N, Qa = N && (N.q || N.qerr) ? { at: N.at, a: N.q, m: N.qmodel, err: N.q ? '' : N.qerr } : null;
+  const W = [['Gemini', G && G.a], ['Qwen', Qa && Qa.a], ['Nemotron', Na && Na.a]].filter(z => z[1]).map(([n, a]) => [n, a.winner]);
+  const top = W.length ? [...new Set(W.map(z => z[1]))] : [];
+  const agree = W.length < 2 ? '' : top.length === 1 ? `<div class="card c12" style="border-left:4px solid var(--up, #16a34a)">🤝 <b>All ${W.length} AIs (${W.map(z => z[0]).join(', ')}) pick ${esc(top[0])}.</b> The numbers table leans to <b>${esc(T.order[0])}</b> (${T.wins[T.order[0]]} of ${T.ranked} rows).</div>`
+    : `<div class="card c12" style="border-left:4px solid #f5a524">⚖️ <b>The AIs disagree:</b> ${W.map(([n, w]) => `${n} picks ${esc(w)}`).join(', ')}. The numbers table leans to <b>${esc(T.order[0])}</b> (${T.wins[T.order[0]]} of ${T.ranked} rows). Read the reasons before acting.</div>`;
   return head + `<div class="card c12">${miss.length ? `<p class="hint dn" style="margin:0 0 6px">No evening-run data for ${esc(miss.join(', '))}: open it once and tap 🔍 Analyse so GitHub fetches its numbers.</p>` : ''}${T.html}</div>${agree}
     <div class="grid">${cmpAiCard('🔷 Gemini verdict', G && G.a ? G : null, CMPBUSY.g, `<button class="btn pri" id="cmpgem">${G ? '↻ Ask Gemini again' : '🔷 Ask Gemini to compare'}</button>`, 'Uses your own free Gemini key (⚙︎) from this device; Groq if Gemini\'s daily limit is used up. Saved here for this set of stocks.')}
-    ${cmpAiCard('🟩 Nemotron verdict', Na && (Na.a || Na.err) ? Na : null, CMPBUSY.n, `<button class="btn pri" id="cmpnemo">${N && N.a ? '↻ Ask Nemotron again' : '🟩 Ask Nemotron to compare'}</button> <button class="btn" id="cmpnchk">🔄 Check</button>`, 'NVIDIA can\'t be called from a browser, so GitHub asks it (about 1–2 minutes). It sees only the numbers, not which portfolio holds a stock.')}</div>
+    ${cmpAiCard('🟩 Nemotron verdict', Na && (Na.a || Na.err) ? Na : null, CMPBUSY.n, `<button class="btn pri" id="cmpnemo">${N && N.a ? '↻ Ask Nemotron + Qwen again' : '🟩 Ask Nemotron + Qwen to compare'}</button> <button class="btn" id="cmpnchk">🔄 Check</button>`, 'NVIDIA can\'t be called from a browser, so GitHub asks it (about 1–2 minutes). It sees only the numbers, not which portfolio holds a stock.')}
+    ${cmpAiCard('🐉 Qwen verdict', Qa && (Qa.a || Qa.err) ? Qa : null, CMPBUSY.n, '', 'Alibaba\'s Qwen answers in the same GitHub run as Nemotron (same free NVIDIA key, same numbers), as an independent third opinion.')}</div>
     <p class="hint">Second opinions only, not tested: MID 10 and GROWTH 10 rules don't use this. Backtests found that re-ranking the shortlist on quality, P/E or promoter buying did not beat the plain ranking; only the negative cash-flow skip helped (live in GROWTH 10).</p>`;
 }
 function bindCompare(el) {
@@ -3134,24 +3138,36 @@ function bindCompare(el) {
   if ($('cmpnemo')) $('cmpnemo').onclick = () => { if (CMPBUSY.n && /…/.test(CMPBUSY.n)) return; cmpNemo(); };
   if ($('cmpnchk')) $('cmpnchk').onclick = async () => { delete CMPBUSY.n; await cmpLoadN(cmpKey(CMP), true); render(); };
 }
+// 19 Dec 2026 (PARESH: "Nemotron is not performing that good. Can we use alibaba qwen or some better AI in addition"): Alibaba's Qwen ranks the
+// same table on its own (qwen_view.csv, logged as "QWEN 30"). The tab shows either AI's list or the stocks both picked.
+const NMF = { nemo: { f: 'nemotron_view.csv', l: 'Nemotron', i: '🤖', list: 'NEMOTRON 30' }, qwen: { f: 'qwen_view.csv', l: 'Qwen', i: '🐉', list: 'QWEN 30' } };
+let nmFam = LS.get('nmFam', 'qwen');
 function nemoHtml() {
-  const D = listRows('nemotron_view.csv');
-  if (!D || !D.length) return '<div class="card empty">🤖 The first Nemotron ranking arrives with its Saturday run (nemotron_view.csv).</div>';
-  const V = byS('verdicts.csv') || new Map(), S = mySyms();
+  const DN = listRows('nemotron_view.csv') || [], DQ = listRows('qwen_view.csv') || [];
+  if (!NMF[nmFam] && nmFam !== 'both') nmFam = 'qwen';
+  const both = nmFam === 'both', F = NMF[nmFam] || {}, rkQ = new Map(DQ.map(r => [r.symbol, r])), rkN = new Map(DN.map(r => [r.symbol, r]));
+  const bar = `<div class="chips" style="margin:0 0 8px">${[['qwen', `🐉 Qwen (${DQ.length})`], ['nemo', `🤖 Nemotron (${DN.length})`], ['both', `🤝 Both pick (${DQ.filter(r => rkN.has(r.symbol)).length})`]].map(([k, t]) => `<button class="chip${nmFam === k ? ' on' : ''}" data-nmf="${k}">${t}</button>`).join('')}</div>`;
+  const D = both ? DQ.filter(r => rkN.has(r.symbol)).map(r => ({ ...r, rank: Math.round((num(r.rank) + num(rkN.get(r.symbol).rank)) / 2 * 10) / 10, why: `🐉 ${r.why}  ·  🤖 ${rkN.get(r.symbol).why}`, price: num(r.date) >= num(rkN.get(r.symbol).date) ? r.price : rkN.get(r.symbol).price }))
+    : listRows(F.f) || [];
+  if (!D.length) return `<div class="card">${bar}<div class="empty">${both ? 'No stock is on both lists yet (each AI ranks once a week, on Saturday).' : `${F.i} The first ${F.l} ranking arrives with its Saturday run (${F.f}).`}</div></div>`;
+  const V = byS('verdicts.csv') || new Map(), S = mySyms(), other = nmFam === 'qwen' ? rkN : rkQ;
   const R0 = D.map(r => { const x = live(r.symbol), p0 = num(r.price); return { ...r, x, since: x.lv != null && p0 ? 100 * (x.lv / p0 - 1) : null, v: (V.get(r.symbol) || {}).verdict || '' }; });
   const cols = { rk: r => num(r.rank), sym: r => r.symbol, ltp: r => r.x.lv, si: r => r.since, on: r => r.on ? 1 : 0 };
   const { so, rows } = sortRows('nm', R0, cols, { k: 'rk', asc: true });
   const ok = R0.filter(r => r.since != null), avg = ok.length ? ok.reduce((a, r) => a + r.since, 0) / ok.length : null;
   const ours = R0.filter(r => r.on).length;
-  const C = (listRows('cohorts.csv') || []).filter(r => ['NEMOTRON 30', 'MID 30', 'MID 10', 'GROWTH 10'].includes(r.list));
+  const LL = ['QWEN 30', 'NEMOTRON 30', 'MID 30', 'MID 10', 'GROWTH 10'];
+  const C = (listRows('cohorts.csv') || []).filter(r => LL.includes(r.list));
   const agg = l => { const x = C.filter(r => r.list === l && num(r['excess_%']) != null); return x.length ? { n: x.length, ex: x.reduce((a, r) => a + num(r['excess_%']), 0) / x.length, beat: x.reduce((a, r) => a + (num(r['beat_%']) || 0), 0) / x.length } : null; };
-  const score = ['NEMOTRON 30', 'MID 30', 'MID 10', 'GROWTH 10'].map(l => [l, agg(l)]).filter(([, a]) => a);
-  return `<div class="card"><h3>🤖 Nemotron's top ${D.length} <span class="r mute">${esc(D[0].date)} close · ${esc((D[0].model || '').replace('nvidia/', ''))}</span></h3>
-    <p class="hint" style="margin:0 0 8px">NVIDIA's Nemotron read the stocks on your lists and paper portfolios, using only this app's numbers (fundamentals, momentum, quality score, verdict), and picked the ${D.length} it would most want to own. <b>Second opinion only</b>: no buy or sell rule uses it. ${ours} of its picks are also on our lists. Since the pick, on average <b>${avg == null ? '–' : pp1(avg)}</b>.</p>
-    <div class="wrap"><table><thead><tr>${sth('nm', so, 'rk', '#')}${sth('nm', so, 'sym', 'Stock')}${sth('nm', so, 'ltp', 'Price')}${sth('nm', so, 'si', 'Since pick')}<th style="text-align:left">Why (Nemotron)</th><th class="hide-s" style="text-align:left">Also on</th><th class="hide-s">Verdict</th></tr></thead><tbody>
-    ${rows.map(r => `<tr data-s="${esc(r.symbol)}"><td>${esc(r.rank)}</td><td style="text-align:left"><span class="symb">${esc(r.symbol)}</span>${S.has(r.symbol) ? ' <small>★</small>' : ''}${lk(r.symbol)}</td><td>${f2(r.x.lv)}<small>${pc(r.x.c)}</small></td>
+  const score = LL.map(l => [l, agg(l)]).filter(([, a]) => a);
+  const ttl = both ? `🤝 Picked by both Qwen and Nemotron: ${D.length}` : `${F.i} ${F.l}'s top ${D.length}`;
+  const mdl = both ? `${esc(DQ[0].date)} / ${esc(DN[0].date)} close` : `${esc(D[0].date)} close · ${esc((D[0].model || '').replace(/^[a-z-]+\//, ''))}`;
+  return `<div class="card">${bar}<h3>${ttl} <span class="r mute">${mdl}</span></h3>
+    <p class="hint" style="margin:0 0 8px">${both ? 'Stocks that <b>both</b> AIs put in their own top 30, each working alone from the same numbers. # = average of the two ranks.' : `${F.l === 'Qwen' ? "Alibaba's Qwen" : "NVIDIA's Nemotron"} read the stocks on your lists and paper portfolios, using only this app's numbers (fundamentals, momentum, quality score, verdict), and picked the ${D.length} it would most want to own. ${nmFam === 'qwen' ? 'Nemotron' : 'Qwen'} ranks the same table on its own: ${R0.filter(r => other.has(r.symbol)).length} picks overlap (🤝).`} <b>Second opinion only</b>: no buy or sell rule uses it. ${ours} of these are also on our lists. Since the pick, on average <b>${avg == null ? '–' : pp1(avg)}</b>.</p>
+    <div class="wrap"><table><thead><tr>${sth('nm', so, 'rk', '#')}${sth('nm', so, 'sym', 'Stock')}${sth('nm', so, 'ltp', 'Price')}${sth('nm', so, 'si', 'Since pick')}<th style="text-align:left">Why (${both ? '🐉 Qwen · 🤖 Nemotron' : F.l})</th><th class="hide-s" style="text-align:left">Also on</th><th class="hide-s">Verdict</th></tr></thead><tbody>
+    ${rows.map(r => `<tr data-s="${esc(r.symbol)}"><td>${esc(r.rank)}</td><td style="text-align:left"><span class="symb">${esc(r.symbol)}</span>${S.has(r.symbol) ? ' <small>★</small>' : ''}${!both && other.has(r.symbol) ? ` <small title="${nmFam === 'qwen' ? 'Nemotron' : 'Qwen'} also picked it (#${esc(other.get(r.symbol).rank)})">🤝</small>` : ''}${lk(r.symbol)}</td><td>${f2(r.x.lv)}<small>${pc(r.x.c)}</small></td>
       <td class="${r.since > 0 ? 'up' : r.since < 0 ? 'dn' : ''}">${pp1(r.since)}</td><td style="text-align:left;font-size:12px;min-width:220px">${esc(r.why)}</td><td class="hide-s" style="text-align:left;font-size:11.5px">${esc(r.on) || '<span class="mute">none</span>'}</td><td class="hide-s">${vPill(r.v, 1)}</td></tr>`).join('')}</tbody></table></div>
-    <p class="hint"><b>How it is judged</b>: each weekly ranking is logged (date-stamped, never edited) as "NEMOTRON 30" in the 🧾 Picks log and followed as a group from that day's close against NIFTY 500, MID 10 and MID 30. It earns a place in the signals only if it beats them over many months.
+    <p class="hint"><b>How it is judged</b>: each weekly ranking is logged (date-stamped, never edited) as "QWEN 30" and "NEMOTRON 30" in the 🧾 Picks log and followed as a group from that day's close against NIFTY 500, MID 10 and MID 30. An AI earns a place in the signals only if it beats them over many months.
     ${score.length ? '<br><b>So far</b> (avg vs NIFTY 500 per ranking, % of stocks beating it): ' + score.map(([l, a]) => `${l} ${pp1(a.ex)} over ${a.n} list${a.n > 1 ? 's' : ''}, ${a.beat.toFixed(0)}% beat`).join(' · ') : '<br>No results yet: the scorecard fills in as rankings age.'}</p></div>`;
 }
 // 📒 Breadth Ledger (Manas Arora's page, rebuilt from our NSE data): five-step label, net new highs, thrust, industries, lists
@@ -3810,7 +3826,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.56 · 19 Dec';
+const APPV = 'v12.57 · 19 Dec';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
