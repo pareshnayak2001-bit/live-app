@@ -3027,16 +3027,29 @@ function cmpTable(D) {
     <tr><td style="text-align:left;white-space:normal;min-width:96px;max-width:170px;position:sticky;left:0;background:var(--card);z-index:1">Price</td>${D.map(d => `<td>${f2(d.lv)}<small>${pc(d.x.c)}</small></td>`).join('')}</tr>
     <tr><td style="text-align:left;white-space:normal;min-width:96px;max-width:170px;position:sticky;left:0;background:var(--card);z-index:1"><b>Best on</b> (rows won)</td>${D.map(d => `<td><b>${wins[d.s]}</b><small class="mute"> / ${ranked}</small></td>`).join('')}</tr></thead><tbody>${body}${extra}</tbody></table></div>`, wins, order, ranked };
 }
-function cmpAiCard(title, r, busy, btn, hint) {
+// 19 Dec 2026 (PARESH: "this part needs resolution"): Nemotron and Qwen come from one GitHub run, so they share ONE card (right column,
+// one button) instead of Qwen sitting alone on a row of its own.
+function cmpNvCard(Na, Qa, N) {
+  const none = !(Na && (Na.a || Na.err)) && !(Qa && (Qa.a || Qa.err));
+  const qOld = N && N.a && !N.q && !N.qerr;   // asked before Qwen was added (19 Dec)
+  return `<div class="card c6">${CMPBUSY.n ? `<p class="hint" style="margin:0 0 8px">${esc(CMPBUSY.n)}</p>` : ''}
+    ${none ? `<h3>🟩 Nemotron + 🐉 Qwen verdicts</h3><p class="hint" style="margin:0 0 8px">Not asked for this set of stocks yet.</p>` : ''}
+    ${Na && (Na.a || Na.err) ? cmpAiCard('🟩 Nemotron verdict', Na, '', '', '', 1) : ''}
+    ${Qa && (Qa.a || Qa.err) ? `<div style="border-top:1px solid var(--line);margin:12px 0 0;padding-top:10px">${cmpAiCard('🐉 Qwen verdict', Qa, '', '', '', 1)}</div>`
+      : qOld ? `<div style="border-top:1px solid var(--line);margin:12px 0 0;padding-top:10px"><h3>🐉 Qwen verdict</h3><p class="hint" style="margin:0">Asked before Qwen was added: tap ↻ Ask again to get Qwen's view too.</p></div>` : ''}
+    <div style="margin-top:10px"><button class="btn pri" id="cmpnemo">${N && N.a ? '↻ Ask Nemotron + Qwen again' : '🟩🐉 Ask Nemotron + Qwen to compare'}</button> <button class="btn" id="cmpnchk">🔄 Check</button></div>
+    <p class="hint" style="margin:6px 0 0">NVIDIA can't be called from a browser, so GitHub asks both in one run (about 1–2 minutes), with your free NVIDIA key. They see only the numbers, not which portfolio holds a stock.</p></div>`;
+}
+function cmpAiCard(title, r, busy, btn, hint, inner) {
   const a = r && r.a, s = v => esc(String(v == null ? '' : v)), VP = { BUY: 'p-hold', WATCH: 'p-watch', AVOID: 'p-sell' };
   const age = r && r.at ? new Date(typeof r.at === 'number' ? r.at : Date.parse(r.at)).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }) : '';
-  return `<div class="card c6"><h3>${title} <span class="r mute" style="font-size:11px">${a ? `${s((r.m || r.model || '').replace('nvidia/', ''))} · ${age}` : ''}</span></h3>
+  return `${inner ? '' : '<div class="card c6">'}<h3>${title} <span class="r mute" style="font-size:11px">${a ? `${s((r.m || r.model || '').replace('nvidia/', ''))} · ${age}` : ''}</span></h3>
     ${busy ? `<p class="hint" style="margin:0 0 8px">${s(busy)}</p>` : ''}${r && r.err ? `<p class="hint dn" style="margin:0 0 8px">⚠ ${s(r.err)}</p>` : ''}
     ${a ? `<div style="font-size:14px;margin-bottom:6px">🏆 <b>${s(a.winner)}</b> — ${s(a.summary)}</div>
       <div class="wrap"><table style="font-size:12.5px"><thead><tr><th>#</th><th style="text-align:left">Stock</th><th>Verdict</th><th>Score</th><th style="text-align:left">Why</th><th style="text-align:left" class="hide-s">Biggest risk</th></tr></thead><tbody>
       ${(a.ranking || []).map(z => `<tr data-s="${s(z.symbol)}"><td>${s(z.rank)}</td><td style="text-align:left"><span class="symb">${s(z.symbol)}</span></td><td><span class="pill ${VP[String(z.verdict).toUpperCase()] || 'p-blue'}" style="font-size:10.5px">${s(z.verdict)}</span></td><td>${s(z.score ?? '–')}</td>
         <td style="text-align:left;min-width:150px">${s(z.why)}${z.buy ? `<br><small class="mute">Buy: ${s(z.buy)}</small>` : ''}<div class="mute show-s" style="font-size:11.5px">⚠ ${s(z.risk)}</div></td><td class="hide-s" style="text-align:left;font-size:12px">${s(z.risk)}</td></tr>`).join('')}</tbody></table></div>` : ''}
-    <div style="margin-top:8px">${btn}</div><p class="hint" style="margin:6px 0 0">${hint}</p></div>`;
+    ${inner ? '' : `<div style="margin-top:8px">${btn}</div><p class="hint" style="margin:6px 0 0">${hint}</p></div>`}`;
 }
 async function cmpLoadN(k, force) {   // Nemotron's answer, if GitHub has one for this set
   if (!force && CMPN[k] && Date.now() - CMPN[k].got < 10 * 60e3) return CMPN[k].j;
@@ -3124,8 +3137,7 @@ function compareHtml() {
     : `<div class="card c12" style="border-left:4px solid #f5a524">⚖️ <b>The AIs disagree:</b> ${W.map(([n, w]) => `${n} picks ${esc(w)}`).join(', ')}. The numbers table leans to <b>${esc(T.order[0])}</b> (${T.wins[T.order[0]]} of ${T.ranked} rows). Read the reasons before acting.</div>`;
   return head + `<div class="card c12">${miss.length ? `<p class="hint dn" style="margin:0 0 6px">No evening-run data for ${esc(miss.join(', '))}: open it once and tap 🔍 Analyse so GitHub fetches its numbers.</p>` : ''}${T.html}</div>${agree}
     <div class="grid">${cmpAiCard('🔷 Gemini verdict', G && G.a ? G : null, CMPBUSY.g, `<button class="btn pri" id="cmpgem">${G ? '↻ Ask Gemini again' : '🔷 Ask Gemini to compare'}</button>`, 'Uses your own free Gemini key (⚙︎) from this device; Groq if Gemini\'s daily limit is used up. Saved here for this set of stocks.')}
-    ${cmpAiCard('🟩 Nemotron verdict', Na && (Na.a || Na.err) ? Na : null, CMPBUSY.n, `<button class="btn pri" id="cmpnemo">${N && N.a ? '↻ Ask Nemotron + Qwen again' : '🟩 Ask Nemotron + Qwen to compare'}</button> <button class="btn" id="cmpnchk">🔄 Check</button>`, 'NVIDIA can\'t be called from a browser, so GitHub asks it (about 1–2 minutes). It sees only the numbers, not which portfolio holds a stock.')}
-    ${cmpAiCard('🐉 Qwen verdict', Qa && (Qa.a || Qa.err) ? Qa : null, CMPBUSY.n, '', 'Alibaba\'s Qwen answers in the same GitHub run as Nemotron (same free NVIDIA key, same numbers), as an independent third opinion.')}</div>
+    ${cmpNvCard(Na, Qa, N)}</div>
     <p class="hint">Second opinions only, not tested: MID 10 and GROWTH 10 rules don't use this. Backtests found that re-ranking the shortlist on quality, P/E or promoter buying did not beat the plain ranking; only the negative cash-flow skip helped (live in GROWTH 10).</p>`;
 }
 function bindCompare(el) {
@@ -3826,7 +3838,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.57 · 19 Dec';
+const APPV = 'v12.58 · 19 Dec';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
