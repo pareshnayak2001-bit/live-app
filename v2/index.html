@@ -5668,7 +5668,8 @@ function v2MBInject() {
   if (mode) mode.onchange = () => { const el = $('v2MBRows'); if (el) el.innerHTML = v2MBRowsHtml(); };
   const top = $('v2MBTop');
   if (top) top.onclick = () => {
-    const available = V2_MB_CANDIDATES.filter(x => !CMP.includes(x.symbol)).slice(0, Math.max(0, 5 - CMP.length));
+    const visible = new Set([...document.querySelectorAll('[data-v2-mb-pick]')].map(b => b.dataset.v2MbPick));
+    const available = V2_MB_CANDIDATES.filter(x => visible.has(x.symbol) && !CMP.includes(x.symbol)).slice(0, Math.max(0, 5 - CMP.length));
     document.querySelectorAll('[data-v2-mb-pick]').forEach(b => { b.checked = available.some(x => x.symbol === b.dataset.v2MbPick); });
   };
   const add = $('v2MBAdd');
