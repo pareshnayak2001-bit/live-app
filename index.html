@@ -881,6 +881,11 @@ async function idxMaster() {     // NSE_INDEX keys from Upstox's public instrume
   const c = LS.get('idxm', null); if (c && Date.now() - c.at < 30 * 864e5 && Object.keys(c.m).length) return c.m;
   if (idxLoading) return idxLoading;
   idxLoading = (async () => { try {
+    // 20 Dec 2026 (PARESH: "complete rrg"): browsers can't read Upstox's own list (no CORS), so the evening run writes the index keys to
+    // state/nse_indices.json on GitHub; Upstox's file is only the fallback.
+    try { const r = gh() ? await fetch(`https://api.github.com/repos/${REPO}/contents/state/nse_indices.json`, { headers: { Authorization: 'Bearer ' + gh(), Accept: 'application/vnd.github.raw+json' }, cache: 'no-store' })
+        : await fetch(`https://raw.githubusercontent.com/${REPO}/main/state/nse_indices.json`, { cache: 'no-store' });
+      if (r.ok) { const m = await r.json(); if (Object.keys(m).length > 20) { LS.set('idxm', { at: Date.now(), m }); return m; } } } catch (e) {}
     const r = await fetch('https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz'); const buf = new Uint8Array(await r.arrayBuffer());
     const txt = buf[0] === 0x1f && buf[1] === 0x8b ? await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).text() : TD.decode(buf);
     const m = {}; for (const x of JSON.parse(txt)) if (x.segment === 'NSE_INDEX') m[(x.trading_symbol || x.name || '').toUpperCase().replace(/\s+/g, ' ')] = x.instrument_key;
@@ -3869,7 +3874,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.60 · 20 Dec';
+const APPV = 'v12.61 · 20 Dec';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
