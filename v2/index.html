@@ -176,7 +176,7 @@
 <body>
 <header>
   <div class="hbar">
-    <div class="brand"><img src="../icons/icon-192.png" alt="">Live market</div>
+    <div class="brand"><img src="../icons/icon-192.png" alt="">MarketDesk V2</div>
     <nav class="tabs top" id="tabs"></nav>
     <span class="grow"></span>
     <div class="search top"><input id="q" placeholder="Search stock  ( / )" autocomplete="off"><div class="sres" id="sres"></div></div>
@@ -200,6 +200,9 @@
   <div class="view" id="v-risk"></div>
   <div class="view" id="v-my"></div>
   <div class="view" id="v-intel"></div>
+  <div class="view" id="v-lab"></div>
+  <div class="view" id="v-committee"></div>
+  <div class="view" id="v-astra"></div>
   <div class="view" id="v-more"></div>
   <p class="hint" id="foot" style="text-align:center;margin-top:18px"></p>
 </main>
@@ -342,9 +345,11 @@ const syncBadge = () => !syncOn() ? '<span class="a" id="syncb" title="Your trad
 let D = LS.get('appdata', null), SECT = LS.get('sectors', null);
 const P = {};
 let ws = null, wsState = 'idle', lastTick = null, segStatus = '', errMsg = '', reconnectDelay = 3000, upBad = '';
-let view = LS.get('view3', 'today'), sortBy = LS.get('sort3', { mid10: { k: 'status', asc: true }, main: { k: 'pnlp', asc: false } });
+const V2VIEWS = ['intel', 'lab', 'committee', 'astra'];
+let view = LS.get('v2View', 'intel'), sortBy = LS.get('sort3', { mid10: { k: 'status', asc: true }, main: { k: 'pnlp', asc: false } });
+if (!V2VIEWS.includes(view)) view = 'intel';
 let heatFilter = 'all', heatMetric = 'today', idxChartKey = null, drawerSym = null;
-const TABS = [['today', 'Today', '◉'], ['heat', 'Heatmap', '▦'], ['paper', 'Paper', '◆'], ['lists', 'Lists', '⭐'], ['risk', 'Risk', '🚨'], ['my', 'My money', '₹'], ['intel', 'V2 Intelligence', '✦'], ['more', 'More', '☰']], MTABS = ['today', 'paper', 'lists', 'my', 'intel', 'more'];
+const TABS = [['intel', 'V2 Intelligence', '✦'], ['lab', 'Risk Lab', '◒'], ['committee', 'IC Memo', '⚖'], ['astra', 'Astra Brief', '✧']], MTABS = ['intel', 'lab', 'committee', 'astra'];
 let paperSel = LS.get('paperSel2', 'real');
 const applyTheme = () => { const t = LS.get('theme', 'auto'); if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t; };
 applyTheme();
@@ -2009,7 +2014,7 @@ function renderLists() {
 function bindLists() {
   const vl = $('v-lists');
   vl.querySelectorAll('[data-retgo]').forEach(b => b.onclick = () => { const k = b.dataset.retgo;
-    if (k === 'ledger') { LS.set('showRet', true); view = 'risk'; LS.set('view3', view); rkOpen.add('breadth'); LS.set('rkOpen', [...rkOpen]); render(); return; }
+    if (k === 'ledger') { LS.set('showRet', true); view = 'risk'; LS.set('v2View', view); rkOpen.add('breadth'); LS.set('rkOpen', [...rkOpen]); render(); return; }
     if (k === 'pat') { LS.set('showRet', true); listSel = 'setups'; } else listSel = k;
     LS.set('listSel2', listSel); render(); });
   vl.querySelectorAll('[data-showret]').forEach(b => b.onchange = () => { LS.set('showRet', b.checked); render(); });
@@ -2980,7 +2985,7 @@ function rerateHtml() {
 let CMP = LS.get('cmpSyms', []); const CMPAI = LS.get('cmpAI', {}), CMPN = {}, CMPBUSY = {}; let CMPLOAD = 0;
 const cmpKey = a => [...a].sort().join('_');
 function cmpAdd(list) { for (const s0 of list) { const s = String(s0 || '').toUpperCase().replace(/^(NSE|BSE):/, '').replace(/[^A-Z0-9&_-]/g, ''); if (s && !CMP.includes(s) && CMP.length < 5) CMP.push(s); } LS.set('cmpSyms', CMP); }
-function cmpGo(sym) { if (sym) cmpAdd([sym]); if (typeof closeDrawer === 'function') closeDrawer(); listSel = 'cmp'; LS.set('listSel2', 'cmp'); LS.set('lgrp_mine', 'cmp'); view = 'lists'; LS.set('view3', view); render(); window.scrollTo(0, 0); }
+function cmpGo(sym) { if (sym) cmpAdd([sym]); if (typeof closeDrawer === 'function') closeDrawer(); listSel = 'cmp'; LS.set('listSel2', 'cmp'); LS.set('lgrp_mine', 'cmp'); view = 'lists'; LS.set('v2View', view); render(); window.scrollTo(0, 0); }
 const CMP_FILES = ['fund_app.csv', 'universe_board.csv', 'quality_score.csv', 'verdicts.csv', 'strong_list.csv', 'stock_checks.csv', 'guidance.csv'];
 function cmpData(s) {
   const g = n => (byS(n) || new Map()).get(s) || null, F = g('fund_app.csv') || g('growth_list.csv') || {}, B = boardOf(s) || {}, C = g('stock_checks.csv') || {};
@@ -3748,7 +3753,7 @@ function bindDeep(sym) {
   if ($('deepnew')) $('deepnew').onclick = async () => { GBUSY[sym] = 'Asking GitHub for fresh Screener data…'; drawDrawer(); const ok = await deepRequest(sym);
     GBUSY[sym] = ok ? 'Fresh data asked for: ready in about 2 minutes, then tap ↻ Ask again.' : '⚠ Your app\'s GitHub token can only read. Open the "Deep data" workflow on GitHub, tap Run workflow and type ' + sym + '.'; drawDrawer();
     if (!ok) window.open(`https://github.com/${REPO}/actions/workflows/deep.yml`, '_blank', 'noopener'); };
-  $('drawer').querySelectorAll('[data-gosb]').forEach(el => el.onclick = () => { closeDrawer(); listSel = 'score'; LS.set('listSel2', 'score'); LS.set('lgrp_mine', 'score'); view = 'lists'; LS.set('view3', view); render(); window.scrollTo(0, 0); });
+  $('drawer').querySelectorAll('[data-gosb]').forEach(el => el.onclick = () => { closeDrawer(); listSel = 'score'; LS.set('listSel2', 'score'); LS.set('lgrp_mine', 'score'); view = 'lists'; LS.set('v2View', view); render(); window.scrollTo(0, 0); });
 }
 // 🏁 Scoreboard list: every stock analysed with 🔍 Deep verdict, buy first, then good business wait, watch, avoid; inside a group by score
 let sbFilt = LS.get('sbFilt', 'all');
@@ -4895,8 +4900,7 @@ function v2rankEngines(q,g,rr,tech,patterns){
  const sort=x=>x.sort((a,b)=>(b.score??-1)-(a.score??-1)||b.coverage-a.coverage);
  return {discovery:sort(discovery),growth:sort(growth),swing:sort(swing)};
 }
-function renderIntel(M) {  const growthPort=ports().find(x=>x.id==='growth10'), growthRows=(growthPort&&growthPort.rows||[]).map(r=>{const px=price(r.sym,r.key),last=num(px.lv),entry=num(r.entry),value=last&&num(r.units)?last*num(r.units):null;return {symbol:r.sym,entry,last,ret:last&&entry?last/entry-1:null,value,since:r.since||growthPort.start||''}}), totalValue=growthRows.reduce((a,r)=>a+(r.value||0),0);
-
+function renderIntel(M) {
   const q=(listRows('quality_score.csv')||[]).filter(r=>num(r.score)!=null).sort((a,b)=>num(b.score)-num(a.score));
   const g=(listRows('growth_list.csv')||[]).slice().sort((a,b)=>(num(b.pg3)??-1e9)-(num(a.pg3)??-1e9));
   const rr=(listRows('rerating.csv')||[]).filter(r=>r.status==='SIGNAL').slice().sort((a,b)=>(num(b.eps_6m)??-1e9)-(num(a.eps_6m)??-1e9));
@@ -4909,7 +4913,7 @@ function renderIntel(M) {  const growthPort=ports().find(x=>x.id==='growth10'), 
   const mature=n=>cohorts.filter(r=>(num(r.days)||0)>=n);
   $('v-intel').innerHTML=`<div class="head"><div><h1>NSE Predictive Intelligence · V2</h1><p class="muted">Existing NSE research feeds organized for a 3–12 month research horizon. These are source rankings and observations, not calibrated forecasts.</p></div></div>
   <div class="card"><b>Data snapshot: ${esc(D.date||'date unavailable')}</b><span class="r mute">Existing NSE engine snapshot</span><p class="hint">Live quotes and V1 signals remain unchanged. V2 shows the underlying research lists with provenance and does not convert source scores into return probabilities.</p></div>
-  <div class="card" style="border-left:4px solid var(--acc);margin-top:12px"><h2>Backtest-led paper portfolio: GROWTH 10</h2><p class="hint">Selected because it had the highest CAGR among comparable live strategies in the repository backtest (2018-01-01 to 2026-12-09, after tax). High-volatility research portfolio, not a forward forecast or personal trade instruction.</p><div class="grid"><div class="card c3"><small>Backtest CAGR</small><h2>32.6%</h2></div><div class="card c3"><small>Average / worst max drawdown</small><h2>-25.4% / -25.7%</h2></div><div class="card c3"><small>Sharpe</small><h2>1.42</h2></div><div class="card c3"><small>Win rate</small><h2>43.7%</h2></div><div class="card c12"><small>Comparable backtests</small><p>GROWTH 10: 32.6% CAGR, 24.2% (2018–20), 37.0% (2021–Dec 2026), worst year -20.6%. MID 10: 29.2% CAGR, average/worst drawdown -26.2%/-26.5%. NIFTY 500: 11.2% CAGR over the report window. See <a href="https://github.com/pareshnayak2001-bit/nse-engine/blob/main/backtest/results/entry_summary.md" target="_blank" rel="noopener">backtest methodology and results</a>.</p></div></div><h3>Current paper holdings · <span id="v2G10Count">—</span> names · target 10% each at rebalance</h3><p class="hint">Latest snapshot date: <span id="v2G10Date">—</span>. Marks use latest quote available to this app; missing quotes are excluded.</p><div id="v2G10Rows" class="wrap"></div><p class="hint">Historical CAGR is not the current holdings' return. This backtest's average/worst drawdown was about 25–26%; a 3–12 month holding period can be negative. Paper only; no order is placed.</p></div>
+  <div class="card" style="border-left:4px solid var(--acc);margin-top:12px"><h2>Backtest research: growth rules and tradeoffs</h2><p class="hint">Repository report covers 2018-01-01 to 2026-12-16, with after-tax results. These are historical simulations, not forward forecasts or a live-rule change.</p><div class="grid"><div class="card c4"><small>Current GROWTH 10 baseline</small><h2>31.6% CAGR</h2><p class="hint">Average / worst drawdown −29.1% / −29.8%; worst year −21.1%.</p></div><div class="card c4"><small>Higher-growth research candidate</small><h2>34.0% CAGR</h2><p class="hint">Top 8, keep while ranked in top 24. Drawdown −27.6% / −28.2%; worst year −20.6%.</p></div><div class="card c4"><small>Lower-drawdown candidate</small><h2>32.9% CAGR</h2><p class="hint">Top 8, keep while ranked in top 16. Drawdown −26.1% / −26.7%; worst year −21.2%.</p></div><div class="card c12"><b>Period split</b><p>Top 8 / keep 24: 28.5% CAGR in 2018–22 and 40.9% in 2023–2026. Top 8 / keep 16: 27.5% and 39.8%. These settings are research candidates, not the current live GROWTH 10 rules.</p><p class="hint">The report flags unmodelled results-day exits, the Gemini promoter override, and circuit-day fills. Candidate selection and data limitations still need independent validation. Read the <a href="https://github.com/pareshnayak2001-bit/nse-engine/blob/main/backtest/results/pro_summary.md" target="_blank" rel="noopener">detailed backtest report</a> and <a href="https://github.com/pareshnayak2001-bit/nse-engine/blob/main/backtest/results/gaps_summary.md" target="_blank" rel="noopener">execution and validation gaps</a>. No orders are placed here.</p></div></div></div>
   <div class="grid">
    <div class="card c12" style="border-left:4px solid var(--up)"><h3>Backtest-tested 3–6 month setup: rerating + price above 200D</h3><p>Historical event study, 2016–2026-12-11, before trading costs. P/E rerating of at least 15% with price above its 200-day average: average return <b>8.1% at 3 months</b> and <b>14.0% at 6 months</b>; three-month excess vs all-stock events was <b>2.6%</b>, and six-month excess vs NIFTY 500 was <b>9.0%</b>. In 2017–20, six-month excess was 5.3%; in 2021 onward it was 9.9%.</p><p class="hint">This is a stock-event study, not a deployable portfolio backtest. The 6-month beat rate was 44.7%, and costs, slippage, position sizing and simultaneous signals can reduce results. Source: <a href="https://github.com/pareshnayak2001-bit/nse-engine/blob/main/backtest/results/rerating_summary.md" target="_blank" rel="noopener">rerating event study</a>.</p><div class="toolbar"><h3 style="margin:0">Current signals matching the screen + engine BUY verdict <span class="r mute">${rrBest.length}</span></h3><span class="spacer"></span><button class="btn" data-v2snap="rr15_200">Capture top 10 to shadow ledger</button></div><p class="hint">Screen: active rerating signal, P/E jump ≥15%, above 200D, positive 6M EPS change. Sorted by latest signal date, then P/E jump. Existing quality status and risk notes are shown as secondary review fields; this combined shortlist has not itself been backtested.</p>${v2researchTable(rrBest,[['Stock',r=>'<b>'+esc(r.symbol)+'</b>'],['Signal date',r=>esc(r.signal_date)],['EPS 6M',r=>v2pct(r.eps_6m)],['P/E jump',r=>v2pct(r.pe_jump)],['P/E now',r=>esc(r.pe_now)],['Quote',r=>{const x=price(r.symbol,universe().get(r.symbol));return x.lv?f2(x.lv):'—'}],['Quality',r=>{const x=strongBySym.get(r.symbol);return x?esc(x.status)+' · '+esc(x.score):'—'}],['Verdict',r=>esc(r.verdict||'—')],['Risk note',r=>{const x=strongBySym.get(r.symbol);return esc(x&&x.risk||'—')}]],10)}</div>
    <div class="card c12"><h3>V2 factor engines · current source-data ranking</h3><p class="hint">Scores are normalized averages of available current source fields, not predicted returns. Discovery applies 20/15/15/15/10/10/10/5 weights to growth, profitability, cash, business quality, balance, ownership, rerating/valuation and relative strength; missing factors are omitted and coverage shows remaining weight. Growth averages scaled 3Y sales/profit, quarterly sales/profit, EPS growth, ROCE and cash/profit. Rerating adds 6M EPS change, P/E change and 200D trend. Swing averages existing technical score, relative strength, 30D/100D returns and pattern presence.</p><div class="grid"><div class="card c4"><h3>Discovery · ${engines.discovery.length}</h3>${v2researchTable(engines.discovery,[['#',(_,i)=>i+1],['Stock',r=>'<b>'+esc(r.symbol)+'</b>'],['Score',r=>r.score==null?'—':r.score+'/100'],['Coverage',r=>r.coverage+' / 100'],['Source',r=>esc(r.source)]],10)}</div><div class="card c4"><h3>Growth / rerating · ${engines.growth.length}</h3>${v2researchTable(engines.growth,[['#',(_,i)=>i+1],['Stock',r=>'<b>'+esc(r.symbol)+'</b>'],['Score',r=>r.score==null?'—':r.score+'/100'],['Data fields',r=>r.coverage],['Source',r=>esc(r.source)]],10)}</div><div class="card c4"><h3>Swing · ${engines.swing.length}</h3>${v2researchTable(engines.swing,[['#',(_,i)=>i+1],['Stock',r=>'<b>'+esc(r.symbol)+'</b>'],['Score',r=>r.score==null?'—':r.score+'/100'],['Data fields',r=>r.coverage],['Source',r=>esc(r.source)]],10)}</div></div><p class="hint">Scores are for research prioritization only. The page continues to withhold 3/6/12-month probabilities until outcome labels mature and a leakage-controlled walk-forward validation is run.</p></div>
@@ -4921,21 +4925,210 @@ function renderIntel(M) {  const growthPort=ports().find(x=>x.id==='growth10'), 
    <div class="card c12"><h3>V2 shadow ledger</h3><p class="hint">Capture the top 10 from an existing source ranking at today's available quote. This records a research cohort only and never places an order. Marks update when the app refreshes; they are not exact 3/6/12-month outcomes.</p><div class="aform" style="flex-wrap:wrap"><button class="btn" data-v2snap="discovery">Capture discovery top 10</button><button class="btn" data-v2snap="growth">Capture growth top 10</button><button class="btn" data-v2snap="rerating">Capture rerating top 10</button><button class="btn" data-v2snap="swing">Capture swing top 10</button><button class="btn" id="v2ClearLedger">Clear V2 ledger</button></div><div id="v2Ledger" style="margin-top:12px"></div><p class="hint">Entries are stored on this device under a V2-specific key. Exact horizon scoring requires historical price retrieval at the target date.</p></div>
    <div class="card c12"><h3>Forecast validation gates</h3><div class="row"><span>Point-in-time fundamentals & corporate actions</span><b>Requires audit</b></div><div class="row"><span>Delisted/suspended historical universe</span><b>Requires audit</b></div><div class="row"><span>Walk-forward 3/6/12 month labels</span><b>In progress</b></div><div class="row"><span>Costs, liquidity, benchmark comparison</span><b>Requires audit</b></div><div class="row"><span>Calibration & shadow portfolio</span><b>Not ready</b></div><p class="hint">No return probabilities, price targets or expected drawdown are displayed until these gates pass.</p></div>
   </div>`;
-  $('v2G10Count').textContent=growthRows.length; $('v2G10Date').textContent=esc(D.date||'—');
-  $('v2G10Rows').innerHTML=growthRows.length?v2researchTable(growthRows,[['Stock',r=>'<b>'+esc(r.symbol)+'</b>'],['Entry',r=>r.entry?f2(r.entry):'—'],['Latest mark',r=>r.last?f2(r.last):'—'],['Since entry',r=>r.ret==null?'—':pc(r.ret)],['Current weight',r=>r.value&&totalValue?(100*r.value/totalValue).toFixed(1)+'%':'—'],['Since',r=>esc(r.since||'—')]],20):'<div class="mute">GROWTH 10 paper holdings are not available in the current snapshot.</div>';
   const led=LS.get('v2Shadow',[]), now=Date.now(), bench=(M.idx||[]).find(x=>x.name==='NIFTY 500'), currentBench=num(bench&&bench.ltp);
   const flat=led.flatMap(c=>c.picks.map(p=>{const cur=price(p.symbol,universe().get(p.symbol)).lv, age=Math.max(0,Math.floor((now-new Date(c.date+'T00:00:00').getTime())/864e5)), ret=cur&&p.entry?cur/p.entry-1:null, bret=currentBench&&c.benchmark?currentBench/c.benchmark-1:null;return {c,p,age,ret,excess:ret!=null&&bret!=null?ret-bret:null,cur}}));
   $('v2Ledger').innerHTML=flat.length?v2researchTable(flat,[['Captured',x=>esc(x.c.date)],['Feed',x=>esc(x.c.engine)],['Stock',x=>'<b>'+esc(x.p.symbol)+'</b>'],['Entry',x=>f2(x.p.entry)],['Current',x=>x.cur?f2(x.cur):'—'],['Age',x=>x.age+'d'],['Mark return',x=>x.ret==null?'—':pc(x.ret)],['vs NIFTY 500',x=>x.excess==null?'—':pc(x.excess)],['3/6/12m',x=>[90,180,365].map((d,i)=>x.age>=d?'due':'in '+Math.max(0,d-x.age)+'d').join(' / ')]],40):'<div class="mute">No V2 shadow snapshots yet.</div>';
   document.querySelectorAll('[data-v2snap]').forEach(btn=>btn.onclick=()=>{const engine=btn.dataset.v2snap,source={discovery:engines.discovery,growth:engines.growth,rerating:rr,swing:engines.swing,rr15_200:rrBest}[engine]||[],date=ist().date,ledger=LS.get('v2Shadow',[]);if(ledger.some(x=>x.engine===engine&&x.date===date)){toast('A '+engine+' snapshot already exists for today.');return}const picks=source.slice(0,10).map(r=>{const symbol=String(r.symbol||'').toUpperCase(),key=universe().get(symbol),px=price(symbol,key),raw=P[key]||{};return {symbol,key,entry:num(px.lv),entrySource:raw.ltp?'live quote':'latest available close'}}).filter(x=>x.symbol&&x.entry>0);if(!picks.length){toast('No priced candidates are available for this source.');return}ledger.push({engine,date,benchmark:currentBench,picks});LS.set('v2Shadow',ledger);toast('Saved '+picks.length+' '+engine+' research candidates.');renderIntel(M)});
   $('v2ClearLedger').onclick=()=>{if(confirm('Clear all V2 shadow snapshots stored on this device?')){LS.set('v2Shadow',[]);renderIntel(M)}};
 }
+
+function v2RiskBookRows(PF) {
+  if (v2RiskBook === 'real') return myHoldings().filter(h => h.qty > 0).map(h => ({
+    symbol: h.sym, units: h.qty, value: num(h.val), price: num(h.lv), sector: sectorOf(h.sym)
+  }));
+  const p = (PF || []).find(x => x.id === v2RiskBook);
+  return (p ? p.rows : []).filter(r => r && r.sym).map(r => ({
+    symbol: r.sym, units: num(r.units), value: num(r.val), price: num(r.lv), sector: sectorOf(r.sym)
+  }));
+}
+let v2RiskBook = LS.get('v2RiskBook', '');
+function renderV2Lab(M, PF) {
+  const actual = myHoldings().filter(h => h.qty > 0);
+  if (!v2RiskBook) v2RiskBook = actual.length ? 'real' : ((PF || []).find(p => p.rows && p.rows.length) || {}).id || 'real';
+  const choices = [{ id: 'real', title: 'My real portfolio' }].concat((PF || []).map(p => ({ id: p.id, title: p.title })));
+  if (!choices.some(x => x.id === v2RiskBook)) v2RiskBook = 'real';
+  const holdings = v2RiskBookRows(PF), valued = holdings.filter(r => r.value != null && r.value > 0);
+  const total = valued.reduce((a, r) => a + r.value, 0);
+  const sorted = valued.slice().sort((a, b) => b.value - a.value);
+  const bySector = {};
+  valued.forEach(r => { const s = r.sector || 'Other'; bySector[s] = (bySector[s] || 0) + r.value; });
+  const sectors = Object.entries(bySector).sort((a, b) => b[1] - a[1]);
+  const top5 = total ? sorted.slice(0, 5).reduce((a, r) => a + r.value, 0) / total * 100 : null;
+  const shock0 = num(LS.get('v2RiskShock', '-20'));
+  const params = Object.assign({ capital: String(total || 1000000), riskPct: '1', entry: '', stop: '', maxPct: '10' }, LS.get('v2RiskParams', {}));
+  const money = x => x == null || !isFinite(x) ? '—' : '₹' + Math.round(x).toLocaleString('en-IN');
+  $('v-lab').innerHTML = '<div class="head"><div><h1>Portfolio Risk & Allocation Lab</h1><p class="muted">Position limits, concentration and transparent stress assumptions using your selected book. Every stress is a scenario you choose, not a market forecast.</p></div></div>' +
+    '<div class="card"><div class="toolbar"><label for="v2RiskBook"><b>Portfolio to inspect</b></label><select class="f" id="v2RiskBook" style="max-width:300px;margin:0">' +
+    choices.map(x => '<option value="' + esc(x.id) + '"' + (x.id === v2RiskBook ? ' selected' : '') + '>' + esc(x.title) + '</option>').join('') +
+    '</select><span class="spacer"></span><span class="mute">Marks from latest app quote</span></div><div class="grid" style="margin-top:12px">' +
+    '<div class="card c3"><small>Marked holdings</small><h2>' + money(total) + '</h2></div><div class="card c3"><small>Positions</small><h2>' + holdings.length + '</h2></div><div class="card c3"><small>Top five weight</small><h2>' + (top5 == null ? '—' : top5.toFixed(1) + '%') + '</h2></div><div class="card c3"><small>Largest sector</small><h2 style="font-size:18px">' + (sectors.length ? esc(sectors[0][0]) + ' · ' + (100 * sectors[0][1] / total).toFixed(1) + '%' : '—') + '</h2></div></div>' +
+    '<div class="grid"><div class="card c6"><h3>Scenario stress</h3><p class="hint">Apply one parallel move to all currently marked stock positions. Cash and unpriced positions are excluded.</p><label for="v2RiskShock">Assumed equity move (%)</label><input class="f" id="v2RiskShock" type="number" min="-100" max="100" step="1" value="' + (shock0 == null ? '-20' : shock0) + '">' +
+    '<div class="row"><span>Assumed change to marked holdings</span><b id="v2StressLoss">—</b></div><div class="row"><span>Value after this scenario</span><b id="v2StressValue">—</b></div><p class="hint">This simple shock does not model correlations, liquidity, taxes, gaps, derivatives or changing holdings.</p></div>' +
+    '<div class="card c6"><h3>Position sizing worksheet</h3><p class="hint">Enter the capital base, risk budget and invalidation level you choose. Shares are capped by both risk budget and maximum position size.</p><div class="grid">' +
+    '<div class="c6"><label>Account capital (₹)</label><input class="f" data-v2param="capital" type="number" min="0" step="1000" value="' + esc(params.capital) + '"></div>' +
+    '<div class="c6"><label>Risk budget (% of capital)</label><input class="f" data-v2param="riskPct" type="number" min="0" max="100" step="0.1" value="' + esc(params.riskPct) + '"></div>' +
+    '<div class="c6"><label>Entry price (₹)</label><input class="f" data-v2param="entry" type="number" min="0" step="0.05" value="' + esc(params.entry) + '"></div>' +
+    '<div class="c6"><label>Invalidation / stop price (₹)</label><input class="f" data-v2param="stop" type="number" min="0" step="0.05" value="' + esc(params.stop) + '"></div>' +
+    '<div class="c6"><label>Maximum position (% of capital)</label><input class="f" data-v2param="maxPct" type="number" min="0" max="100" step="0.5" value="' + esc(params.maxPct) + '"></div></div>' +
+    '<div class="row"><span>Shares under these assumptions</span><b id="v2SizeShares">Enter entry and invalidation</b></div><div class="row"><span>Position value / account weight</span><b id="v2SizeValue">—</b></div><div class="row"><span>Loss if invalidation is reached</span><b id="v2SizeRisk">—</b></div><p class="hint">Sizing is arithmetic only. It does not set an order, guarantee an exit price or account for overnight gaps.</p></div></div>' +
+    '<div class="card c12"><h3>Sector and position concentration</h3>' +
+    (valued.length ? '<div class="wrap"><table><thead><tr><th style="text-align:left">Position / sector</th><th>Current value</th><th>Weight</th></tr></thead><tbody>' +
+      sectors.map(s => '<tr><td style="text-align:left"><b>' + esc(s[0]) + '</b></td><td>' + money(s[1]) + '</td><td>' + (100 * s[1] / total).toFixed(1) + '%</td></tr>').join('') +
+      sorted.slice(0, 12).map(r => '<tr><td style="text-align:left"><span class="symb">' + esc(r.symbol) + '</span></td><td>' + money(r.value) + '</td><td>' + (100 * r.value / total).toFixed(1) + '%</td></tr>').join('') +
+      '</tbody></table></div>' : '<div class="empty">No marked positions in this book. Add trades or choose a model paper book with holdings.</div>') +
+    '<p class="hint">Sector labels come from the app sector file; unknown classifications appear as Other. Positions without a current mark do not contribute to value or weights.</p></div>';
+  const updateStress = () => {
+    const s = num($('v2RiskShock').value), loss = s == null ? null : total * s / 100;
+    $('v2StressLoss').textContent = loss == null ? 'Enter a scenario' : (loss > 0 ? '+' : loss < 0 ? '−' : '') + money(Math.abs(loss));
+    $('v2StressValue').textContent = loss == null ? '—' : money(total + loss);
+  };
+  const updateSize = () => {
+    const nodes = {};
+    document.querySelectorAll('#v-lab [data-v2param]').forEach(x => { nodes[x.dataset.v2param] = x; });
+    const cap = num(nodes.capital && nodes.capital.value), rp = num(nodes.riskPct && nodes.riskPct.value);
+    const entry = num(nodes.entry && nodes.entry.value), stop = num(nodes.stop && nodes.stop.value), mp = num(nodes.maxPct && nodes.maxPct.value);
+    if (cap == null || cap <= 0 || rp == null || rp < 0 || mp == null || mp < 0 || entry == null || stop == null || entry <= 0 || stop < 0 || stop >= entry) {
+      $('v2SizeShares').textContent = 'Enter entry above invalidation';
+      $('v2SizeValue').textContent = '—'; $('v2SizeRisk').textContent = '—'; return;
+    }
+    const perShare = entry - stop, budget = cap * rp / 100, maxValue = cap * mp / 100;
+    const shares = Math.max(0, Math.min(Math.floor(budget / perShare), Math.floor(maxValue / entry)));
+    const value = shares * entry, risk = shares * perShare;
+    $('v2SizeShares').textContent = shares.toLocaleString('en-IN');
+    $('v2SizeValue').textContent = money(value) + ' · ' + (100 * value / cap).toFixed(2) + '%';
+    $('v2SizeRisk').textContent = money(risk) + ' · ' + (budget ? (100 * risk / budget).toFixed(1) + '% of budget' : '0% of budget');
+  };
+  $('v2RiskBook').onchange = e => { v2RiskBook = e.target.value; LS.set('v2RiskBook', v2RiskBook); renderV2Lab(M, PF); };
+  $('v2RiskShock').oninput = e => { LS.set('v2RiskShock', e.target.value); updateStress(); };
+  document.querySelectorAll('#v-lab [data-v2param]').forEach(x => x.oninput = () => {
+    const state = Object.assign({}, LS.get('v2RiskParams', {})); state[x.dataset.v2param] = x.value; LS.set('v2RiskParams', state); updateSize();
+  });
+  updateStress(); updateSize();
+}
+function v2MemoField(id, label, value, placeholder, type) {
+  const typ = type || 'text';
+  return '<div class="c6"><label for="' + id + '">' + label + '</label><input class="f" id="' + id + '" data-memo-field="' + id + '" type="' + typ + '" value="' + esc(value || '') + '" placeholder="' + esc(placeholder || '') + '"></div>';
+}
+function renderV2Committee() {
+  const all = LS.get('v2ICMemos', []), active = LS.get('v2ICActive', null);
+  const saved = all.find(x => String(x.id) === String(active));
+  const draft = LS.get('v2MemoDraft', null);
+  const m = draft || saved || {};
+  const syms = [...universe().keys()].sort();
+  const txt = (id, label, value, placeholder, rows) => '<div class="c12"><label for="' + id + '">' + label + '</label><textarea class="f" id="' + id + '" data-memo-field="' + id + '" rows="' + (rows || 3) + '" placeholder="' + esc(placeholder || '') + '">' + esc(value || '') + '</textarea></div>';
+  $('v-committee').innerHTML = '<div class="head"><div><h1>Investment Committee Memo</h1><p class="muted">A repeatable research record with explicit evidence, risks, invalidation and review date. Saved on this device only.</p></div></div>' +
+    '<div class="card"><div class="toolbar"><h3 style="margin:0">' + (saved ? 'Edit research memo' : 'New research memo') + '</h3><span class="spacer"></span><button class="btn" id="v2MemoNew">New memo</button><button class="btn" id="v2MemoExport">Export JSON</button></div>' +
+    '<div class="grid" style="margin-top:12px">' + v2MemoField('v2MemoSymbol', 'Ticker', m.symbol, 'NSE symbol, e.g. INFY') +
+    '<div class="c6"><label for="v2MemoStatus">Review status</label><select class="f" id="v2MemoStatus" data-memo-field="v2MemoStatus"><option' + ((m.status || 'Research') === 'Research' ? ' selected' : '') + '>Research</option><option' + (m.status === 'Paper' ? ' selected' : '') + '>Paper</option><option' + (m.status === 'Reject' ? ' selected' : '') + '>Reject</option><option' + (m.status === 'Closed' ? ' selected' : '') + '>Closed</option></select></div>' +
+    v2MemoField('v2MemoEvidenceDate', 'Evidence snapshot date', m.evidenceDate || (D && D.date) || '', '', 'date') + v2MemoField('v2MemoReviewDate', 'Next review date', m.reviewDate, '', 'date') +
+    txt('v2MemoThesis', 'Thesis', m.thesis, 'What is the business and why could it compound over 3–12 months?', 3) +
+    txt('v2MemoCatalyst', 'Catalysts / milestones', m.catalyst, 'Upcoming results, execution milestones, industry change', 2) +
+    txt('v2MemoBull', 'Bull case', m.bull, 'Evidence that would support the thesis', 2) +
+    txt('v2MemoBear', 'Bear case and key risks', m.bear, 'What could impair the thesis or create permanent loss?', 2) +
+    txt('v2MemoInvalidation', 'Invalidation / exit conditions', m.invalidation, 'Observable conditions that would make the thesis wrong', 2) +
+    txt('v2MemoSizing', 'Maximum size / risk budget', m.sizing, 'Your own cap, sizing basis and loss limit', 2) +
+    txt('v2MemoSources', 'Evidence sources and dates', m.sources, 'List source name, URL or filing, publication date, and what it supports', 3) +
+    '</div><div class="toolbar"><button class="btn pri" id="v2MemoSave">Save memo</button><button class="btn" id="v2MemoDelete" ' + (saved ? '' : 'disabled') + '>Delete current</button><span class="spacer"></span><span class="hint">Research / Paper / Reject are workflow labels, not trade orders.</span></div></div>' +
+    '<div class="card c12"><h3>Saved memos <span class="r mute">' + all.length + '</span></h3>' +
+    (all.length ? '<div class="wrap"><table><thead><tr><th style="text-align:left">Ticker</th><th>Status</th><th>Snapshot</th><th>Review</th><th>Thesis</th><th></th></tr></thead><tbody>' +
+      all.slice().sort((a, b) => String(b.updated || '').localeCompare(String(a.updated || ''))).map(x =>
+        '<tr><td style="text-align:left"><b>' + esc(x.symbol || '') + '</b></td><td>' + esc(x.status || '') + '</td><td>' + esc(x.evidenceDate || '—') + '</td><td>' + esc(x.reviewDate || '—') + '</td><td style="text-align:left">' + esc((x.thesis || '').slice(0, 110)) + '</td><td><button class="btn" data-memo-edit="' + esc(x.id) + '">Open</button></td></tr>').join('') +
+      '</tbody></table></div>' : '<div class="empty">No memos saved. Start with a thesis, counter-case, invalidation rule and dated evidence.</div>') +
+    '<p class="hint">Memos remain in this browser storage. Export JSON for a portable backup.</p></div>';
+  const fields = () => {
+    const obj = {};
+    document.querySelectorAll('#v-committee [data-memo-field]').forEach(x => { obj[x.dataset.memoField] = x.value; });
+    return {
+      symbol: String(obj.v2MemoSymbol || '').trim().toUpperCase(), status: obj.v2MemoStatus || 'Research',
+      evidenceDate: obj.v2MemoEvidenceDate || '', reviewDate: obj.v2MemoReviewDate || '',
+      thesis: obj.v2MemoThesis || '', catalyst: obj.v2MemoCatalyst || '', bull: obj.v2MemoBull || '',
+      bear: obj.v2MemoBear || '', invalidation: obj.v2MemoInvalidation || '', sizing: obj.v2MemoSizing || '',
+      sources: obj.v2MemoSources || ''
+    };
+  };
+  document.querySelectorAll('#v-committee [data-memo-field]').forEach(x => x.addEventListener('input', () => LS.set('v2MemoDraft', fields())));
+  $('v2MemoNew').onclick = () => { LS.set('v2ICActive', null); LS.set('v2MemoDraft', null); renderV2Committee(); };
+  $('v2MemoSave').onclick = () => {
+    const values = fields();
+    if (!values.symbol || !values.thesis.trim()) { toast('Add a ticker and thesis before saving.'); return; }
+    const memos = LS.get('v2ICMemos', []), idx = memos.findIndex(x => String(x.id) === String(active));
+    const rec = Object.assign({}, idx >= 0 ? memos[idx] : {}, values, { id: idx >= 0 ? memos[idx].id : Date.now(), updated: ist().date });
+    if (idx >= 0) memos[idx] = rec; else memos.unshift(rec);
+    LS.set('v2ICMemos', memos); LS.set('v2ICActive', rec.id); LS.set('v2MemoDraft', null);
+    toast('Research memo saved on this device.'); renderV2Committee();
+  };
+  $('v2MemoDelete').onclick = () => {
+    if (!saved || !confirm('Delete the saved memo for ' + saved.symbol + '?')) return;
+    LS.set('v2ICMemos', all.filter(x => String(x.id) !== String(saved.id)));
+    LS.set('v2ICActive', null); LS.set('v2MemoDraft', null); renderV2Committee();
+  };
+  $('v2MemoExport').onclick = () => {
+    const blob = new Blob([JSON.stringify(all, null, 2)], { type: 'application/json' }), url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = 'marketdesk-v2-committee-memos.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  document.querySelectorAll('[data-memo-edit]').forEach(b => b.onclick = () => {
+    const rec = all.find(x => String(x.id) === String(b.dataset.memoEdit));
+    if (!rec) return;
+    LS.set('v2ICActive', rec.id); LS.set('v2MemoDraft', rec); renderV2Committee();
+  });
+}
+function v2AstraPrompt(symbol, M) {
+  const sym = String(symbol || '').trim().toUpperCase(), u = universe(), key = u.get(sym);
+  const q = (listRows('quality_score.csv') || []).find(r => String(r.symbol || '').toUpperCase() === sym);
+  const g = (listRows('growth_list.csv') || []).find(r => String(r.symbol || '').toUpperCase() === sym);
+  const rr = (listRows('rerating.csv') || []).find(r => String(r.symbol || '').toUpperCase() === sym);
+  const t = (listRows('strong_list.csv') || []).find(r => String(r.symbol || '').toUpperCase() === sym);
+  const x = key ? price(sym, key) : {};
+  const context = {
+    ticker: sym, appSnapshotDate: D && D.date || null,
+    quote: { lastAvailable: num(x.lv), liveLtp: num(x.ltp), previousClose: num(x.cp), source: x.ltp ? 'Upstox live feed' : 'latest available mark or no quote' },
+    qualityScore: q ? { score: q.score, band: q.band, used: q.used, applicable: q.applicable, growth: q.grow, cash: q.cash } : null,
+    growthFeed: g ? { salesGrowth3y: g.sg3, profitGrowth3y: g.pg3, roce: g.roce, debtEquity: g.de, relativeStrength: g.rs } : null,
+    reratingFeed: rr ? { signalDate: rr.signal_date, epsChange6m: rr.eps_6m, peJump: rr.pe_jump, peNow: rr.pe_now, above200d: rr.above200, verdict: rr.verdict } : null,
+    technicalFeed: t ? { status: t.status, score: t.score, relativeStrength: t.rs, return30d: t.r30, risk: t.risk } : null,
+    benchmarkSnapshot: ((M && M.idx) || []).filter(a => /NIFTY 500|INDIA VIX/.test(a.name)).map(a => ({ name: a.name, value: a.ltp, changePct: a.chg }))
+  };
+  return 'You are a skeptical equity research assistant. Analyze the supplied NSE company evidence for a 3–12 month research horizon. The data below is a partial app snapshot, not a complete research file.\n\n' +
+    'Rules: separate observed facts from inference; identify missing, stale, conflicting or weak evidence; do not invent data, calibrated probabilities, expected returns or price targets; do not issue a buy/sell instruction. Give a concise thesis, bull case, bear case, dated catalysts, key risks, measurable invalidation conditions, and the next five facts to verify. If using outside sources, cite working links and publication dates. State confidence and why. Treat the current quote as a timestamped mark only, not an intrinsic value.\n\n' +
+    'App evidence JSON:\n' + JSON.stringify(context, null, 2) + '\n\n' +
+    'Return a structured research brief with an explicit "what would change my mind" section.';
+}
+function renderV2Astra(M) {
+  const sym = String(LS.get('v2AstraSymbol', '') || '').toUpperCase();
+  const syms = [...universe().keys()].sort();
+  $('v-astra').innerHTML = '<div class="head"><div><h1>Astra 6.3 Research Brief</h1><p class="muted">Use Astra for skeptical evidence review and scenario reasoning. It is a general reasoning model, not a calibrated stock-return prediction algorithm.</p></div></div>' +
+    '<div class="card"><h3>Build a sourced review prompt</h3><p class="hint">Select a ticker to package the app’s available quote and source-list fields into a prompt. The generator runs locally in this page. Copy the prompt and paste it into ChatGPT with GPT-6.3 Astra selected; nothing is sent automatically.</p>' +
+    '<div class="aform"><input class="f" id="v2AstraSymbol" list="v2AstraSymbols" placeholder="NSE ticker, e.g. INFY" value="' + esc(sym) + '" style="max-width:260px"><datalist id="v2AstraSymbols">' + syms.map(s => '<option value="' + esc(s) + '">').join('') + '</datalist><button class="btn pri" id="v2AstraBuild">Build prompt</button><button class="btn" id="v2AstraCopy">Copy prompt</button><a class="btn" href="https://chatgpt.com/" target="_blank" rel="noopener">Open ChatGPT</a><a class="btn" href="https://developers.openai.com/api/docs/models/gpt-6-3-astra" target="_blank" rel="noopener">Astra model details</a></div>' +
+    '<label for="v2AstraPrompt">Review prompt and included evidence</label><textarea class="f" id="v2AstraPrompt" rows="22" spellcheck="false"></textarea>' +
+    '<div class="al"><b>How to use it:</b> confirm the ticker and dates, copy the prompt, open ChatGPT, select Astra 6.3, and review the cited source material before relying on any conclusion.</div>' +
+    '<p class="hint">No OpenAI API key is stored in this public app. Direct API calls from a static page would expose a key; an API-backed version needs a private server-side proxy.</p></div>';
+  const build = () => {
+    const s = String($('v2AstraSymbol').value || '').trim().toUpperCase();
+    LS.set('v2AstraSymbol', s);
+    $('v2AstraSymbol').value = s;
+    $('v2AstraPrompt').value = s ? v2AstraPrompt(s, M) : 'Enter a ticker to build the research brief.';
+  };
+  $('v2AstraBuild').onclick = build;
+  $('v2AstraSymbol').onchange = build;
+  $('v2AstraCopy').onclick = async () => {
+    const area = $('v2AstraPrompt');
+    if (!area.value) { toast('Build a prompt first.'); return; }
+    try {
+      if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(area.value);
+      else { area.focus(); area.select(); if (!document.execCommand('copy')) throw new Error('copy unavailable'); }
+      toast('Astra research prompt copied.'); 
+    } catch (e) { area.focus(); area.select(); toast('Select the prompt and copy it.'); }
+  };
+  $('v2AstraPrompt').value = sym ? v2AstraPrompt(sym, M) : '';
+}
+
 function render() {
   const t = ist(), live = wsState === 'live';
   $('dot').className = 'dot ' + (live ? 'on' : inWindow() ? 'off' : '');
   $('stxt').textContent = inWindow() ? (live ? `Live · ${lastTick || '…'}` : wsState === 'connecting' ? 'Connecting…' : 'Not connected') : `Market closed · ${t.txt.slice(0, 5)} IST`;
   $('fresh').innerHTML = freshHtml();
   $('tabs').innerHTML = navHtml(false); $('mnav').innerHTML = navHtml(true);
-  document.querySelectorAll('#tabs button, #mnav button').forEach(b => b.onclick = () => { view = b.dataset.v; LS.set('view3', view); render(); window.scrollTo(0, 0); });
+  document.querySelectorAll('#tabs button, #mnav button').forEach(b => b.onclick = () => { view = b.dataset.v; LS.set('v2View', view); render(); window.scrollTo(0, 0); });
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + view));
   if (!D) { $('v-' + view).innerHTML = `<div class="card empty">${(up() && gh()) ? (errMsg || 'Loading data…') : 'Tap ⚙︎ and add your two tokens to start.'}</div>`; if (!up() || !gh()) { if (!setupOpen) showSetup(true); } return; }
   refOf = {}; for (const r of D.ref) refOf[r[0]] = r;
@@ -4944,6 +5137,9 @@ function render() {
   $('ticker').innerHTML = M.idx.map(i => `<span><b>${i.name}</b>${i.name === 'INDIA VIX' ? f2(i.ltp) : f0(i.ltp)} ${pc(i.chg)}</span>`).join('') + `<span><b>GOLD</b>${f2(M.gold.ltp)} ${pc(M.gold.chg)}</span>` + (errMsg ? `<span class="dn">${esc(errMsg)}</span>` : '');
   diaryNag();
   if (view === 'intel') renderIntel(M);
+  else if (view === 'lab') { if (!document.activeElement.closest('#v-lab input, #v-lab select')) renderV2Lab(M, PF); }
+  else if (view === 'committee') { if (!document.activeElement.closest('#v-committee input, #v-committee select, #v-committee textarea')) renderV2Committee(); }
+  else if (view === 'astra') { if (!document.activeElement.closest('#v-astra input, #v-astra textarea')) renderV2Astra(M); }
   else if (view === 'today') { renderToday(M, PF); const g0 = $('v-today').querySelector('.grid'); if (g0) g0.insertAdjacentHTML('afterbegin', diaryTodayHtml()); }
   else if (view === 'heat') renderHeat();
   else if (view === 'more') renderMore(M);
@@ -4971,10 +5167,10 @@ function dirty() { if (!pending) { pending = true; setTimeout(() => { pending = 
 // clicks on any stock → drawer; portfolio cards → tab
 document.addEventListener('click', e => {
   const s = e.target.closest('[data-s]'); if (s && !e.target.closest('th') && !e.target.closest('a')) { openDrawer(s.dataset.s); return; }
-  const gt = e.target.closest('[data-gothemes]'); if (gt) { listSel = 'themes'; LS.set('listSel2', listSel); view = 'lists'; LS.set('view3', view); render(); window.scrollTo(0, 0); return; }
-  if (e.target.closest('[data-godiary]')) { view = 'my'; book = 'diary'; LS.set('book', book); LS.set('view3', view); render(); window.scrollTo(0, 0); return; }
-  const gv = e.target.closest('[data-gov]'); if (gv) { view = gv.dataset.gov; LS.set('view3', view); render(); window.scrollTo(0, 0); return; }
-  const g = e.target.closest('[data-go]'); if (g) { view = 'paper'; paperSel = g.dataset.go; LS.set('paperSel2', paperSel); LS.set('view3', view); render(); window.scrollTo(0, 0); }
+  const gt = e.target.closest('[data-gothemes]'); if (gt) { listSel = 'themes'; LS.set('listSel2', listSel); view = 'lists'; LS.set('v2View', view); render(); window.scrollTo(0, 0); return; }
+  if (e.target.closest('[data-godiary]')) { view = 'my'; book = 'diary'; LS.set('book', book); LS.set('v2View', view); render(); window.scrollTo(0, 0); return; }
+  const gv = e.target.closest('[data-gov]'); if (gv) { view = gv.dataset.gov; LS.set('v2View', view); render(); window.scrollTo(0, 0); return; }
+  const g = e.target.closest('[data-go]'); if (g) { view = 'paper'; paperSel = g.dataset.go; LS.set('paperSel2', paperSel); LS.set('v2View', view); render(); window.scrollTo(0, 0); }
 });
 $('scrim').onclick = closeDrawer;
 $('fresh').onclick = async (ev) => { if (ev && ev.target.closest && ev.target.closest('#syncb') && (!syncOn() || SYNC.err)) { showSetup(true); const t = $('tSyncRepo'); if (t) t.scrollIntoView({ block: 'center' }); return; } toast('Refreshing…'); syncNow('tap'); await loadData(true); await loadLists(true); await loadNews(true); await snapshot(); if (!ws) connect(); render(); toast('Up to date: ' + ist().txt.slice(0, 5)); };
@@ -5035,7 +5231,7 @@ $('reload').onclick = async () => { toast('Refreshing…');
   location.reload(); };
 $('theme').onclick = () => { const cur = LS.get('theme', 'auto'), dark = cur === 'dark' || (cur === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); LS.set('theme', dark ? 'light' : 'dark'); applyTheme(); };
 document.addEventListener('keydown', e => { if (e.key === '/' && document.activeElement !== $('q') && !e.target.closest('input, textarea, select, [contenteditable]')) { e.preventDefault(); $('q').focus(); } if (e.key === 'Escape') closeDrawer();
-  if (/^[1-9]$/.test(e.key) && TABS[+e.key - 1] && !e.target.closest('input, select, textarea, [contenteditable]') && !e.metaKey && !e.ctrlKey) { view = TABS[+e.key - 1][0]; LS.set('view3', view); render(); } });
+  if (/^[1-9]$/.test(e.key) && TABS[+e.key - 1] && !e.target.closest('input, select, textarea, [contenteditable]') && !e.metaKey && !e.ctrlKey) { view = TABS[+e.key - 1][0]; LS.set('v2View', view); render(); } });
 $('gear').onclick = () => { showSetup(!setupOpen); window.scrollTo(0, 0); };
 
 async function tick() {
