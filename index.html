@@ -703,8 +703,11 @@ async function candles0(key, kind, ck, hit) {
     if (kind === 'intra') {
       c = await get(`/v3/historical-candle/intraday/${k}/minutes/5`).catch(() => []);
       if (!c.length) { const all = await get(`/v3/historical-candle/${k}/minutes/5/${ymd(now)}/${ymd(new Date(now - 8 * 864e5))}`); const last = all.length ? all[all.length - 1][0].slice(0, 10) : ''; c = all.filter(x => x[0].startsWith(last)); }
-    } else c = await get(`/v3/historical-candle/${k}/days/1/${ymd(now)}/${ymd(new Date(now - 800 * 864e5))}`);
-  } catch (e) { CC[ck] = { at: Date.now(), c: hit ? hit.c : [], fail: 1 }; return CC[ck].c; }   // a failed read is retried after 1 min, not 6 h
+    } else {   // 20 Dec 2026: Upstox sometimes refuses a burst (sector RRG asks for ~27 indices at once): try 3 times before giving up
+      for (let t = 0; ; t++) { try { c = await get(`/v3/historical-candle/${k}/days/1/${ymd(now)}/${ymd(new Date(now - 800 * 864e5))}`); break; }
+        catch (e) { if (t >= 2 || /chart 40[13]/.test(e.message)) throw e; await new Promise(r => setTimeout(r, 1500 * (t + 1))); } }
+    }
+  } catch (e) { CC[ck] = { at: Date.now(), c: hit ? hit.c : [], fail: 1, err: e.message }; return CC[ck].c; }   // a failed read is retried after 1 min, not 6 h
   CC[ck] = { at: Date.now(), c }; return c;
 }
 const tms = s => new Date(s).getTime();
@@ -920,7 +923,10 @@ async function renderIdx() {
   }
   const bk = idxKey(m, bn), L = IDX_WANT.map(n => [n, idxKey(m, n)]).filter(x => x[1] && x[1] !== bk);
   const [bc, ...ser] = await Promise.all([candles(bk, 'day'), ...L.map(([, k]) => candles(k, 'day'))]);
-  if (!$('idxCard') || !bc.length) { if ($('idxCard')) el.innerHTML = head + '<p class="mute">No benchmark history from Upstox.</p>'; return; }
+  if (!$('idxCard') || !bc.length) { const er = (CC[bk + '|day'] || {}).err || '';
+    if ($('idxCard')) el.innerHTML = head + `<p class="mute">Upstox didn't send the ${esc(bn)} history${/40[13]/.test(er) ? ' (it says the token is not valid: paste a fresh Upstox token in ⚙︎)' : er ? ` (${esc(er)})` : ''}. <button class="btn" id="ixRetry">↻ Try again</button></p>`;
+    if ($('ixRetry')) $('ixRetry').onclick = () => { Object.keys(CC).filter(k => k.endsWith('|day')).forEach(k => { if (CC[k].fail) delete CC[k]; }); IXC.k = ''; renderIdx(); };
+    return; }
   const wk = d => { const x = new Date(d.slice(0, 10)); x.setUTCDate(x.getUTCDate() + (5 - x.getUTCDay() + 7) % 7); return x.toISOString().slice(0, 10); };
   const bucket = c => { if (iv === 'd') return new Map(c.map(x => [x[0].slice(0, 10), x[4]])); const M = new Map(); for (const x of c) M.set(wk(x[0]), x[4]); return M; };
   const B = bucket(bc), D = [...B.keys()].sort(), N = iv === 'd' ? 14 : 10;
@@ -3892,7 +3898,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.62 · 20 Dec';
+const APPV = 'v12.63 · 20 Dec';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
