@@ -545,7 +545,7 @@ LOW under 50, NORMAL 50–65, ELEVATED 65–80, HIGH 80+. It describes stress no
 
 {{mac:risk_open|The drawers open: stress score in detail and the Breadth Ledger}}
 
-**Drawers:** 📈 stress score in detail (5 inputs and the 1-year line) · 📊 market breadth (📒 Breadth Ledger, % above 10/20/50/200-day averages, up/down 4% days, new highs/lows, Stockbee monitor) · 🗂 old crash sheet (last 20 days, reference only) · 📉 1-year charts (NIFTY 500 vs its 200/500-day, VIX, gold, crude).
+**Drawers:** 📈 stress score in detail (5 inputs and the 1-year line) · 🧮 NIFTY P/E (today's NIFTY 50 P/E against its own range since 31 March 2021, when NSE moved to consolidated profits; older readings are drawn in grey and not compared; info only) · 📊 market breadth (📒 Breadth Ledger, % above 10/20/50/200-day averages, up/down 4% days, new highs/lows, Stockbee monitor) · 🗂 old crash sheet (last 20 days, reference only) · 📉 1-year charts (NIFTY 500 vs its 200/500-day, VIX, gold, crude).
 
 **📒 Breadth Ledger** labels the market each day (Broad strength / Healthy / Soft / Broad weakness) from breadth readings. The label tested with no edge; it only tints BUY verdicts.
 
