@@ -668,11 +668,11 @@ document.addEventListener('pointermove', e => {
     ln.setAttribute('x1', c.X(i)); ln.setAttribute('x2', c.X(i)); ln.setAttribute('opacity', .6); tip.style.display = 'block'; tip.style.left = (c.X(i) / c.W * r.width) + 'px'; tip.style.top = (c.Y(k[2]) / c.H * r.height) + 'px';
     tip.style.whiteSpace = r.width < 420 ? 'normal' : 'nowrap'; tip.style.width = r.width < 420 ? '200px' : ''; tip.textContent = `${c.xf(tms(k[0]))}  O ${c.yf(k[1])}  H ${c.yf(k[2])}  L ${c.yf(k[3])}  C ${c.yf(k[4])}  ${k[4] >= k[1] ? '▲' : '▼'}${(100 * (k[4] / (i ? c.cs[i - 1][4] : k[1]) - 1)).toFixed(2)}%  Vol ${f0(k[5])}${c.R && c.R[i] != null ? '  RSI ' + c.R[i].toFixed(0) : ''}`;
     const tw = tip.offsetWidth / 2, lx = c.X(i) / c.W * r.width; tip.style.left = Math.max(tw, Math.min(r.width - tw, lx)) + 'px'; return; }
-  const xv = c.x0 + (vx - c.pl) / (c.W - c.pl - c.pr) * (c.x1 - c.x0); const s = c.series.find(z => z.pts.length); if (!s) return;
+  const xv = c.x0 + (vx - c.pl) / (c.W - c.pl - c.pr) * (c.x1 - c.x0); const s = c.series.find(z => z.pts.length && xv >= z.pts[0][0] && xv <= z.pts[z.pts.length - 1][0]) || c.series.find(z => z.pts.length); if (!s) return;   // lines that cover different years: read the one under the pointer
   let best = s.pts[0]; for (const p of s.pts) if (Math.abs(p[0] - xv) < Math.abs(best[0] - xv)) best = p;
   const line = svg.querySelector('.cx'); line.setAttribute('x1', c.X(best[0])); line.setAttribute('x2', c.X(best[0])); line.setAttribute('opacity', .6);
   const tip = svg.nextElementSibling; tip.style.display = 'block'; tip.style.left = (c.X(best[0]) / c.W * r.width) + 'px'; tip.style.top = (c.Y(best[1]) / c.H * r.height) + 'px';
-  tip.textContent = `${c.xf(best[0])} · ${c.yf(best[1])}` + c.series.slice(1).map(s2 => { const q = s2.pts.find(p => p[0] === best[0]); return q ? ' · ' + c.yf(q[1]) : ''; }).join('');
+  tip.textContent = `${c.xf(best[0])} · ${c.yf(best[1])}` + c.series.filter(z => z !== s).map(s2 => { const q = s2.pts.find(p => p[0] === best[0]); return q ? ' · ' + c.yf(q[1]) : ''; }).join('');
 });
 function gauge(v) {
   const W = 220, H = 128, cx = 110, cy = 112, r = 92, a = t => Math.PI * (1 - t);
@@ -1852,6 +1852,32 @@ async function loadCtest(force) { if (!gh()) return;
   const get = async (f) => { const r = await fetch(`https://api.github.com/repos/${REPO}/contents/state/${f}`, { headers: { Authorization: 'Bearer ' + gh(), Accept: 'application/vnd.github.raw+json' }, cache: 'no-store' }); return r.ok ? r.json() : null; };
   try { if (force || !CTEST || Date.now() - CTEST.at > 24 * 3600e3) { const j = await get('crash_test.json'); if (j) { CTEST = { at: Date.now(), j }; LS.set('ctest', CTEST); } } } catch (e) {}
   try { if (force || !DRIFT || Date.now() - DRIFT.at > 3 * 3600e3) { const j = await get('drift.json'); if (j) { DRIFT = { at: Date.now(), j }; LS.set('drift', DRIFT); } } } catch (e) {} }
+// 🧮 NIFTY P/E (30 Dec 2026, info only; engine: nifty_pe.py → state/nifty_pe.json). NSE moved the P/E from standalone to consolidated earnings on
+// 31 Mar 2021, so "usual" always means since that day; older readings are only drawn on the chart, in grey.
+let NPE = LS.get('npe', null);
+async function loadNpe(force) { if (!gh() || (!force && NPE && Date.now() - NPE.at < 3 * 3600e3)) return;
+  try { const r = await fetch(`https://api.github.com/repos/${REPO}/contents/state/nifty_pe.json`, { headers: { Authorization: 'Bearer ' + gh(), Accept: 'application/vnd.github.raw+json' }, cache: 'no-store' });
+    if (r.ok) { NPE = { at: Date.now(), j: await r.json() }; LS.set('npe', NPE); if (view === 'risk') renderRisk(); } } catch (e) {} }
+const npeWord = p => p < 10 ? 'very low vs usual' : p < 25 ? 'lower than usual' : p <= 75 ? 'in its usual range' : p <= 90 ? 'higher than usual' : 'very high vs usual';
+const mmy = x => new Date(x + 5.5 * 3600e3).toLocaleDateString('en-IN', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+function npeHtml() {
+  const j = NPE && NPE.j; if (!j || !j.pe) return '<p class="hint">Appears after the next evening run.</p>';
+  const T = d => tms(d + 'T15:30:00+05:30'), dl = d => new Date(T(d)).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }), n1 = x => (+x).toFixed(1), sg = x => `${x > 0 ? '+' : ''}${n1(x)}%`;
+  const rg = ['1y', 'new', 'all'].includes(LS.get('npeR', 'new')) ? LS.get('npeR', 'new') : 'new', pts = a => (a || []).map(r => [T(r[0]), +r[1]]);
+  const N = pts(j.new), last = N[N.length - 1][0], cut = rg === '1y' ? N.filter(p => p[0] >= last - 365 * 864e5) : N, O = rg === 'all' ? pts(j.old) : [];
+  const pos = v => Math.max(0, Math.min(100, 100 * (v - j.min) / ((j.max - j.min) || 1)));
+  const S = [{ pts: cut, color: 'var(--acc)', area: rg !== 'all' }]; if (O.length > 1) S.push({ pts: O, color: 'var(--mute)', w: 1.5 });
+  return `<div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center">
+      <div style="min-width:110px"><div style="font-size:38px;font-weight:800;line-height:1.1">${n1(j.pe)}</div><div class="mute" style="font-size:12px">${dl(j.date)}</div></div>
+      <div style="flex:1;min-width:240px;font-size:14px;line-height:1.5"><b>${npeWord(j.pct)[0].toUpperCase() + npeWord(j.pct).slice(1)}.</b> The P/E was lower than this on ${j.pct}% of days since April 2021.
+        <div style="position:relative;height:10px;border-radius:5px;background:var(--chip);margin:10px 0 4px"><i style="position:absolute;top:0;bottom:0;border-radius:5px;left:${pos(j.p25)}%;width:${pos(j.p75) - pos(j.p25)}%;background:color-mix(in srgb, var(--acc) 35%, transparent)"></i><i style="position:absolute;top:-3px;width:4px;height:16px;border-radius:2px;left:calc(${pos(j.pe)}% - 2px);background:var(--ink)"></i></div>
+        <div class="mute" style="display:flex;justify-content:space-between;font-size:11.5px"><span>low ${n1(j.min)}</span><span>usual ${n1(j.p25)}–${n1(j.p75)}</span><span>high ${n1(j.max)}</span></div></div></div>
+    ${j.yr ? `<div style="margin-top:10px;font-size:13.5px;line-height:1.5"><b>Last 1 year:</b> NIFTY ${sg(j.yr.price)}, its companies' profit per share ${sg(j.yr.eps)}, so the P/E went from ${n1(j.yr.pe)} to ${n1(j.pe)}.</div>` : ''}
+    <div class="chips" style="margin-top:10px">${[['1y', '1 year'], ['new', 'Since 2021']].concat((j.old || []).length > 1 ? [['all', `Since ${j.old[0][0].slice(0, 4)}`]] : []).map(([k, l]) => `<button data-npe="${k}" class="${rg === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+    ${lineChart(S, { h: 190, refs: [{ y: j.median, label: rg === 'all' ? `middle since 2021: ${n1(j.median)}` : `middle ${n1(j.median)}`, color: 'var(--mute)' }], xfmt: rg === '1y' ? dmy : mmy, yfmt: n1 })}
+    ${rg === 'all' ? '<p class="warn" style="margin:6px 0 0;font-size:13px"><b>Don\'t compare the grey line with the blue one.</b> On 31 March 2021 NSE switched the P/E from standalone to consolidated profits (subsidiaries now count), so the older numbers follow a different rule.</p>' : ''}
+    <p class="hint">P/E = NIFTY 50 ÷ its companies' profit over the last 12 months. Every comparison here starts on 31 March 2021, when NSE began using consolidated profits. That is a short history, and its 2021 highs came when Covid had cut profits. Price-to-book ${f2(j.pb)} · dividend yield ${f2(j.dy)}%. Info only: a high or low P/E does not say when the market will turn, and MID 10, GROWTH 10 and the gold rule don't use it.</p>`;
+}
 const ctp = x => x == null || isNaN(x) ? '–' : `${x > 0 ? '+' : ''}${(100 * x).toFixed(0)}%`;
 function crashTestHtml() {
   const j = CTEST && CTEST.j; if (!j) return '';
@@ -1940,7 +1966,7 @@ function themesMini() {   // Heatmap: the top improving groups at a glance
     ${R.map(g => `<div style="padding:7px 0;border-top:1px solid var(--line)"><b>${esc(g.g)}</b> <span class="mute">#${g.rank5 ?? '–'}→#${g.rank}</span> <span class="up">▲${g.chg ?? 0}</span> <span class="pill ${g.steam === 'Holding' ? 'p-hold' : 'p-below'}" style="font-size:9.5px">${g.steam}</span>
       <div style="font-size:12px;margin-top:3px">${g.stocks.slice(0, 5).map(x => `<span class="symb" data-s="${esc(x.s)}" style="cursor:pointer">${esc(x.s)}</span><small class="mute"> ${x.rs}</small>`).join(' · ')}</div></div>`).join('')}</div>`;
 }
-async function loadLists(force) { loadRisk(force); loadCtest(force).then(() => view === 'risk' && renderRisk()); loadSmart(force); loadThemes(force); await Promise.all(['fund_app.csv', 'universe_board.csv', 'quality_app.csv', 'quality_list.csv', 'watch150.csv', 'ipo_tracker.csv', 'patterns.csv', 'crash_auto.csv', 'alerts_log.csv', 'stock_checks.csv', 'bse_only_top.csv', 'growth_list.csv', 'guidance.csv', 'strong_list.csv', 'everyday_brands.csv', 'verdicts.csv', 'tight_setups.csv', 'nitin_setups.csv', 'eps_pe.csv', 'stock_groups.csv', 'industry_ranks.csv', 'badges.csv', 'improving.csv', 'cheap_growers.csv', 'rerating.csv', 'quality_screen.csv', 'quality_screen_log.csv', 'minis.csv', 'quality_score.csv', 'nemotron_view.csv', 'qwen_view.csv', 'gemini_view.csv', 'cohorts.csv'].map(n => loadCsv(n, force)).concat([loadNew(force)],
+async function loadLists(force) { loadRisk(force); loadNpe(force); loadCtest(force).then(() => view === 'risk' && renderRisk()); loadSmart(force); loadThemes(force); await Promise.all(['fund_app.csv', 'universe_board.csv', 'quality_app.csv', 'quality_list.csv', 'watch150.csv', 'ipo_tracker.csv', 'patterns.csv', 'crash_auto.csv', 'alerts_log.csv', 'stock_checks.csv', 'bse_only_top.csv', 'growth_list.csv', 'guidance.csv', 'strong_list.csv', 'everyday_brands.csv', 'verdicts.csv', 'tight_setups.csv', 'nitin_setups.csv', 'eps_pe.csv', 'stock_groups.csv', 'industry_ranks.csv', 'badges.csv', 'improving.csv', 'cheap_growers.csv', 'rerating.csv', 'quality_screen.csv', 'quality_screen_log.csv', 'minis.csv', 'quality_score.csv', 'nemotron_view.csv', 'qwen_view.csv', 'gemini_view.csv', 'cohorts.csv'].map(n => loadCsv(n, force)).concat([loadNew(force)],
   [loadCsv('market_monitor.csv', force, 'state/', 70)], ['paper_nav_mid10.csv', 'paper_nav_mid10b.csv', 'paper_nav.csv', 'paper_nav_mid.csv', 'paper_nav_midsmall.csv', 'paper_nav_q10.csv', 'paper_nav_growth10.csv', 'paper_nav_growth20.csv', 'paper_nav_q30.csv', 'paper_nav_growth30.csv', 'paper_nav_new10.csv'].map(n => loadCsv(n, force, '', 400)))); resolveKeys(); try { notifyImp(); } catch (e) {} }
 const listRows = n => (LISTS[n] || {}).rows || null;
 let keysTried = false;
@@ -3423,12 +3449,14 @@ function renderRisk() {
   if (CRISK && CRISK.j && CRISK.j.score != null) more += sec('stress', '📈 Stress score in detail', 'the 5 inputs and its 1-year line', stressHtml().replace(/^<div class="card c12">/, '<div>'));
   if (CTEST && CTEST.j) more += sec('ctest', '🧪 Crash test: our system in past falls', 'how far MID 10 + GROWTH 10 fell in every 10%+ market fall since 2015', crashTestHtml());
   more += sec('drift', `📏 Drift check: live vs backtest${DRIFT && DRIFT.j ? ' · ' + ({ off: '🔴 off track', weak: '🟠 weaker', ok: '🟢 in line', strong: '🟢 ahead', early: 'too early' }[DRIFT.j.status] || '') : ''}`, 'are the real-money books doing what the backtest said?', driftHtml());
+  if (NPE && NPE.j && NPE.j.pe) more += sec('npe', `🧮 NIFTY P/E: ${(+NPE.j.pe).toFixed(1)}, ${npeWord(NPE.j.pct)}`, 'is the NIFTY 50 cheap or expensive against its own history?', npeHtml());
   more += sec('breadth', '📊 Market breadth', 'Breadth Ledger, stocks above averages, new highs and lows, Stockbee monitor', `<div class="grid">${ledgerHtml()}${breadthHtml()}${monitorHtml()}</div>`);
   if (X && X.length) more += sec('table', '🗂 Old crash sheet: last 20 days', 'gold, silver, crude, dollar, VIX… (reference only)', oldCrashTable(X, K));
   if (X && X.length) more += sec('charts', '📉 Charts, 1 year', 'NIFTY 500 vs 500-day, VIX, gold, crude…', oldCrashCharts(X));
   $('v-risk').innerHTML = `<div class="grid">${top}${more}
     <div class="card c12"><p class="hint" style="margin:0">Info only, built by itself every weekday evening from free data (NSE, Yahoo, FRED). <a href="https://docs.google.com/spreadsheets/d/1NXK31x8q3ARKWlzmGXljYPsQCxQr9mMts3IxyU33Dzc/edit" target="_blank" rel="noopener">Old sheet ↗</a></p></div></div>`;
   bindNew($('v-risk'));
+  $('v-risk').querySelectorAll('[data-npe]').forEach(b => b.onclick = () => { LS.set('npeR', b.dataset.npe); renderRisk(); });
   $('v-risk').querySelectorAll('[data-fall]').forEach(b => b.onclick = () => { LS.set('rkFall', +b.dataset.fall); renderRisk(); });
   $('v-risk').querySelectorAll('details[data-rk]').forEach(d => d.ontoggle = () => { d.open ? rkOpen.add(d.dataset.rk) : rkOpen.delete(d.dataset.rk); LS.set('rkOpen', [...rkOpen]); });
 }
@@ -3898,7 +3926,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.63 · 20 Dec';
+const APPV = 'v12.64 · 30 Dec';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
