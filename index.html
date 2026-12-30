@@ -232,6 +232,9 @@
 <div class="scrim" id="scrim"></div>
 <aside class="drawer" id="drawer"></aside>
 <script src="lab/lab.js"></script>
+<script src="where/data.js"></script>
+<script src="where/where.js"></script>
+<script src="score/score.js"></script>
 <script>
 'use strict';
 // Live market (v3, Dec 2026). Serverless: talks straight to Upstox (live prices + charts) and GitHub (the evening
@@ -3961,7 +3964,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.67 · 30 Dec';
+const APPV = 'v13.0 · 30 Dec';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
@@ -4214,15 +4217,18 @@ function newsCard() {
 // Everything here is personal: kept only in this device's storage (wealth, diary, ticks) and in the backup file.
 // Nothing is sent anywhere: fund NAVs come from AMFI's public list (copied nightly to state/mf_nav.json) and api.mfapi.in,
 // prices from Upstox. A CAS statement PDF is read on this device by pdf.js (vendor/); its password is never saved.
-const WB = { stocks: ['Stocks', 40, '#2f6bff'], funds: ['Indian funds', 35, '#12b76a'], us: ['US', 10, '#7a5af8'], gold: ['Gold', 15, '#eab308'] };
+const WB = { stocks: ['Stocks', 40, '#2f6bff'], funds: ['Indian funds', 25, '#12b76a'], us: ['US', 10, '#7a5af8'], gold: ['Gold', 25, '#eab308'] };
 const BAND = 5, STOCK_CAP = 45;
+// v13: the targets come from the engine's wealth plan (config.yaml → state/wealth_status.json 'plan'), so the app and Telegram always agree
+const setPlan = p => { if (p && ['mid10', 'funds', 'us', 'gold'].every(k => +p[k] >= 0)) { WB.stocks[1] = +p.mid10; WB.funds[1] = +p.funds; WB.us[1] = +p.us; WB.gold[1] = +p.gold; } };
+const planTxt = () => Object.values(WB).map(x => x[1]).join(' / '); setPlan(LS.get('wplan', null));
 const GOLD_ETF = /^(GOLDBEES|GOLDIETF|SETFGOLD|HDFCGOLD|AXISGOLD|GOLD1|BSLGOLDETF|GOLDCASE|LICMFGOLD|QGOLDHALF|TATAGOLD|GOLDETF|IVZINGOLD|EGOLD|GOLDSHARE|UTIGOLD|KOTAKGOLD|GOLDETFADD)$/;
 const US_ETF = /^(MON100|MAFANG|MASPTOP50|MONQ50|NASDAQ100|SPY|HNGSNGBEES_US)$/;
 const bucketOfSym = s => GOLD_ETF.test(s) ? 'gold' : US_ETF.test(s) ? 'us' : 'stocks';
 const W0 = () => Object.assign({ items: [], monthly: 110000, goldWeek: 4000 }, LS.get('wealth', {}));
 const saveW = w => LS.set('wealth', w);
 let moneySel = LS.get('moneySel', 'wealth');
-const mySeg = cur => `<div class="seg" style="margin-bottom:12px;flex-wrap:wrap">${[['real', 'Real (Zerodha)'], ['decide', '🧭 Decide'], ['paper', 'My paper list'], ['wealth', '💰 Wealth'], ['funds', '📊 Funds'], ['rebal', '🔁 Rebalance'], ['diary', '📓 Diary' + (diaryDue().length ? ` <span class="badge" style="background:var(--dn);color:#fff;border-radius:8px;padding:0 5px;font-size:10px">${diaryDue().length}</span>` : '')]].map(([k, l]) => `<button data-book="${k}" class="${cur === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+const mySeg = cur => `<div class="seg" style="margin-bottom:12px;flex-wrap:wrap">${[['where', '🛡 Where to be'], ['real', 'Real (Zerodha)'], ['decide', '🧭 Decide'], ['score', '🎯 Rule score'], ['paper', 'My paper list'], ['wealth', '💰 Wealth'], ['funds', '📊 Funds'], ['rebal', '🔁 Rebalance'], ['diary', '📓 Diary' + (diaryDue().length ? ` <span class="badge" style="background:var(--dn);color:#fff;border-radius:8px;padding:0 5px;font-size:10px">${diaryDue().length}</span>` : '')]].map(([k, l]) => `<button data-book="${k}" class="${cur === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
 const bindSeg = el => el.querySelectorAll('[data-book]').forEach(b => b.onclick = () => { book = b.dataset.book; LS.set('book', book); render(); window.scrollTo(0, 0); });
 const addDays = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const dShort = d => d ? new Date(d + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit', timeZone: 'UTC' }) : '–';
@@ -4381,7 +4387,7 @@ function fundFacts() {             // what the AI sees: names, categories, plan,
 }
 function fundPrompt(F) {
   return `You are a careful Indian mutual fund analyst (SEBI-style, no hype). Today is ${ist().date}. Investor: aggressive, 20-year horizon, Direct plans only, wants only strong funds.
-Plan for the whole family wealth: 40% own stock system, 35% Indian equity funds, 10% US, 15% gold. Here are the family's mutual funds (weights are % of the fund money; returns from their own CAS):
+Plan for the whole family wealth: ${WB.stocks[1]}% own stock system, ${WB.funds[1]}% Indian equity funds, ${WB.us[1]}% US, ${WB.gold[1]}% gold. Here are the family's mutual funds (weights are % of the fund money; returns from their own CAS):
 ${JSON.stringify(F)}
 Use what you know of each fund up to your knowledge date: category rank, rolling returns vs its category and index, expense ratio (Direct), fund manager changes, AUM size problems, style. Say when you are unsure.
 Answer ONLY with JSON:
@@ -4546,7 +4552,7 @@ function casApply() {
   toast(`Statement saved: ${up} updated, ${add} new${del ? `, ${del} sold removed` : ''}.`);
 }
 let WSTAT;   // state/wealth_status.json (gold crash rule; public, no amounts)
-async function loadWstat() { if (WSTAT !== undefined || !gh()) return; WSTAT = null; try { WSTAT = await ghRaw('state/wealth_status.json'); render(); } catch (e) {} }
+async function loadWstat() { if (WSTAT !== undefined || !gh()) return; WSTAT = null; try { WSTAT = await ghRaw('state/wealth_status.json'); if (WSTAT.plan) { LS.set('wplan', WSTAT.plan); setPlan(WSTAT.plan); } render(); } catch (e) {} }
 
 function wealthNow() {
   const w = W0(), parts = [], tot = { stocks: 0, funds: 0, us: 0, gold: 0 }; let outside = 0;
@@ -4557,7 +4563,7 @@ function wealthNow() {
       + (it.casDate ? ` · CAS ${dShort(it.casDate)}` : '') + (est ? ` · +${est} SIP${est > 1 ? 's' : ''} added since` : '') };
     parts.push(p); if (it.bucket === 'outside') outside += val; else tot[it.bucket] += val;
   }
-  // 17 Dec 2026 (audit): GOLDBEES the breadth rule makes MID 10 / GROWTH 10 hold belongs to the 40% stock part, not the 15% gold part.
+  // 17 Dec 2026 (audit): GOLDBEES the breadth rule makes MID 10 / GROWTH 10 hold belongs to the 40% stock part, not the plan's own gold part.
   // Your trades don't say which gold is which, so the rule's gold share of your stock money is moved back to stocks (up to the gold you hold).
   const tac = Math.min(tot.gold, tacticalGold()); if (tac > 0) { tot.gold -= tac; tot.stocks += tac; const gp = parts.find(x => x.auto && x.bucket === 'gold'); if (gp) gp.note += ` · ≈₹${f0(tac)} of it counted under stocks (breadth gold rule)`; }
   const total = Object.values(tot).reduce((a, v) => a + v, 0);
@@ -4602,7 +4608,7 @@ function renderWealth() {
     : out.length ? `<span class="dn">⚠ Outside the ±${BAND} band: ${out.map(k => WB[k][0]).join(', ')}.</span> In the build-up phase (to March 2028), fix it with new money below, don't sell.`
     : '<span class="up">✓ Every part is inside its band.</span> Keep the SIPs going; the full check is once a year in March.';
   el.innerHTML = `${mySeg('wealth')}<div class="grid">
-    <div class="card c12"><h3>💰 Whole wealth · 40 / 35 / 10 / 15 <span class="r mute">kept only on this device</span></h3>
+    <div class="card c12"><h3>💰 Whole wealth · ${planTxt()} <span class="r mute">kept only on this device</span></h3>
       <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap">${donut(W)}<div style="flex:1;min-width:240px">${Object.keys(WB).map(k => bar(k, W.pct[k])).join('')}</div></div>
       <div class="kv" style="margin-top:10px"><div><div class="k">Total (plan)</div><div class="v">₹${f0(W.total)}</div><div class="s mute">${W.outside ? '+ ₹' + f0(W.outside) + ' outside the plan' : ''}</div></div>
         ${Object.keys(WB).map(k => `<div><div class="k">${WB[k][0]}</div><div class="v" style="font-size:18px">₹${f0(W.tot[k])}</div><div class="s ${W.tot[k] < W.total * WB[k][1] / 100 ? 'warn' : 'mute'}">${W.total ? (W.tot[k] >= W.total * WB[k][1] / 100 ? '+' : '−') + '₹' + f0(Math.abs(W.tot[k] - W.total * WB[k][1] / 100)) + ' vs target' : ''}</div></div>`).join('')}</div>
@@ -4611,7 +4617,7 @@ function renderWealth() {
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span class="pill ${gw.cls}" style="font-size:12.5px">${gw.msg}</span></div>
       <div class="kv" style="margin-top:12px"><div><div class="k">GOLDBEES</div><div class="v">₹${f2(gw.g.lv)}</div><div class="s">${pc(gw.c)} today</div></div>
         <div><div class="k">Weekly buy</div><div class="v">₹${f0(w.goldWeek)}</div><div class="s mute">≈ ${gw.qty ?? '–'} units</div></div>
-        <div><div class="k">Gap to 15%</div><div class="v">${goldGap ? '₹' + f0(goldGap) : '✓'}</div><div class="s mute">${goldGap && weeks ? `≈ ${weeks} weeks at this pace` : W.total ? 'gold is at target' : ''}</div></div></div>
+        <div><div class="k">Gap to ${WB.gold[1]}%</div><div class="v">${goldGap ? '₹' + f0(goldGap) : '✓'}</div><div class="s mute">${goldGap && weeks ? `≈ ${weeks} weeks at this pace` : W.total ? 'gold is at target' : ''}</div></div></div>
       <p class="hint">Tested on GOLDBEES 2015–2026: waiting for a dip made each buy only about 0.03% cheaper (≈₹1 a week) and did worse since 2021. So the plan is a fixed Monday buy (a weekly GOLDBEES SIP in Kite does it by itself). Log each buy in Real (Zerodha) so it ticks off here.</p>
       ${ws ? `<div style="border-top:1px solid var(--line);margin-top:10px;padding-top:8px;font-size:13px">Gold crash rule: <b class="${ws.crash_on ? 'dn' : 'up'}">${ws.crash_on ? 'ON: move half the gold into equity funds' : 'off'}</b> <span class="mute">· NIFTY ${dd == null ? '–' : (100 * dd).toFixed(1) + '%'} from its high (turns on at −20% at a month end)</span></div>` : ''}</div>
     <div class="card c6"><h3>➕ Where this month's new money goes <span class="r mute">fills the gaps first</span></h3>
@@ -4731,7 +4737,7 @@ function monthlyHtml(W) {
     <div class="wrap" style="margin-top:8px"><table><thead><tr><th style="text-align:left">Day</th><th style="text-align:left">SIP</th><th>₹</th><th>This month</th></tr></thead><tbody>
     ${items.sort((a, b) => (a.sipFreq === 'W' ? 0 : +a.sipDay || 99) - (b.sipFreq === 'W' ? 0 : +b.sipDay || 99)).map(i => `<tr><td style="text-align:left">${i.sipFreq === 'W' ? 'every ' + WD[+i.sipWd] : i.sipDay || '–'}</td><td style="text-align:left;white-space:normal">${esc(i.name.replace(/ - (Direct Plan|Regular Plan).*$/i, ''))}<small>${esc(i.owner || '')}</small></td><td>₹${f0(i.sip)}${i.sipFreq === 'W' ? `<small>≈₹${f0(sipM(i))}/month</small>` : ''}</td><td style="font-size:12px">${st(i)}</td></tr>`).join('')}
     <tr><td style="text-align:left">Mon</td><td style="text-align:left">GOLDBEES (weekly)</td><td>₹${f0(w.goldWeek)}</td><td style="font-size:12px"><span class="mute">every week</span></td></tr></tbody></table></div>
-    <p class="hint">SIP amounts and days come from your CAS (the latest SIP buys in it). A ⚠ means a SIP date in the statement had no buy (mandate bounced or paused). The 40/35/10/15 check above uses what you hold; "Where this month's new money goes" says how to split new money to close the gaps.</p>`;
+    <p class="hint">SIP amounts and days come from your CAS (the latest SIP buys in it). A ⚠ means a SIP date in the statement had no buy (mandate bounced or paused). The ${planTxt()} check above uses what you hold; "Where this month's new money goes" says how to split new money to close the gaps.</p>`;
 }
 function reportHtml() {
   const R = fundReport(); if (!R.rows.length) return '<div class="empty" style="padding:24px">Import your CAS to see returns per fund and per person.</div>';
@@ -5055,7 +5061,7 @@ function render() {
   if (view === 'today') { renderToday(M, PF); const g0 = $('v-today').querySelector('.grid'); if (g0) g0.insertAdjacentHTML('afterbegin', diaryTodayHtml()); }
   else if (view === 'heat') renderHeat();
   else if (view === 'more') renderMore(M);
-  else if (view === 'my') { if (!document.activeElement.closest('#v-my input:not([type=checkbox]), #v-my select, #v-my textarea')) { if (book === 'wealth') renderWealth(); else if (book === 'funds') renderFunds(); else if (book === 'rebal') renderRebal(PF); else if (book === 'decide') renderDecide(PF); else if (book === 'diary') renderDiary(); else renderMy(PF, book === 'paper' ? 'paper' : 'real'); } }
+  else if (view === 'my') { if (!document.activeElement.closest('#v-my input:not([type=checkbox]), #v-my select, #v-my textarea')) { if (book === 'where') renderWhere(); else if (book === 'score') renderScore(); else if (book === 'wealth') renderWealth(); else if (book === 'funds') renderFunds(); else if (book === 'rebal') renderRebal(PF); else if (book === 'decide') renderDecide(PF); else if (book === 'diary') renderDiary(); else renderMy(PF, book === 'paper' ? 'paper' : 'real'); } }
   else if (view === 'lists') { if (!document.activeElement.closest('#v-lists input, #v-lists select')) renderLists(); }
   else if (view === 'setups') { view = 'lists'; listSel = 'setups'; render(); }
   else if (view === 'risk') renderRisk();
