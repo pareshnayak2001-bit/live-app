@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-title" content="Live market">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#0f1216">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src https://api.upstox.com https://assets.upstox.com wss://*.upstox.com https://api.github.com https://raw.githubusercontent.com https://api.mfapi.in https://generativelanguage.googleapis.com https://api.groq.com; worker-src 'self'; manifest-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.upstox.com https://assets.upstox.com wss://*.upstox.com https://api.github.com https://raw.githubusercontent.com https://api.mfapi.in https://generativelanguage.googleapis.com https://api.groq.com; worker-src 'self'; manifest-src 'self'">
 <style>
   :root { --bg:#f4f5f7; --card:#fff; --card2:#fafbfc; --ink:#0f1419; --mute:#667085; --line:#e5e7eb; --up:#0a8f4f; --dn:#d92d20; --warn:#c4700a; --chip:#eef0f3; --acc:#2f6bff; --nav:#ffffffe8; --shadow:0 1px 2px #1018280d, 0 1px 3px #1018281a; }
   @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --bg:#0a0d11; --card:#12161c; --card2:#161b22; --ink:#e6e9ee; --mute:#8b95a3; --line:#222933; --up:#2fbf71; --dn:#ff5c5c; --warn:#f5a524; --chip:#1a2029; --acc:#5b8cff; --nav:#12161ce8; --shadow:0 0 0 1px #ffffff08; } }
@@ -231,6 +231,7 @@
 <div id="toast"></div>
 <div class="scrim" id="scrim"></div>
 <aside class="drawer" id="drawer"></aside>
+<script src="lab/lab.js"></script>
 <script>
 'use strict';
 // Live market (v3, Dec 2026). Serverless: talks straight to Upstox (live prices + charts) and GitHub (the evening
@@ -1092,7 +1093,7 @@ function chartsHtml() {
 function eveningHtml() {
   const A = (listRows('alerts_log.csv') || []).filter(r => r.date >= new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10)).reverse();
   const C = listRows('stock_checks.csv') || [], n = v => num(v);
-  const NAV = [['MID 10 (A)', 'paper_nav_mid10.csv'], ['MID 10 (B)', 'paper_nav_mid10b.csv'], ['MOMENTUM 20', 'paper_nav.csv'], ['MID 20', 'paper_nav_mid.csv'], ['MID+SMALL 20', 'paper_nav_midsmall.csv'], ['QUALITY 10', 'paper_nav_q10.csv'], ['GROWTH 10', 'paper_nav_growth10.csv'], ['GROWTH 20', 'paper_nav_growth20.csv'], ['QUALITY 30', 'paper_nav_q30.csv'], ['GROWTH 30', 'paper_nav_growth30.csv'], ['🆕 NEW LISTINGS 10', 'paper_nav_new10.csv']]
+  const NAV = [['MID 10 (A)', 'paper_nav_mid10.csv'], ['MID 10 (B)', 'paper_nav_mid10b.csv'], ['MOMENTUM 20', 'paper_nav.csv'], ['MID 20', 'paper_nav_mid.csv'], ['MID+SMALL 20', 'paper_nav_midsmall.csv'], ['QUALITY 10', 'paper_nav_q10.csv'], ['GROWTH 10', 'paper_nav_growth10.csv'], ['GROWTH 20', 'paper_nav_growth20.csv'], ['QUALITY 30', 'paper_nav_q30.csv'], ['GROWTH 30', 'paper_nav_growth30.csv'], ['🆕 NEW LISTINGS 10', 'paper_nav_new10.csv'], ['🚀 POWER 8', 'paper_nav_power8.csv']]
     .map(([l, f]) => { const R = listRows(f); if (!R || !R.length) return null; const z = R[R.length - 1]; return { l, since: R[0].date, p: n(z['paper_return_%']), b: n(z['nifty500_return_%']) }; }).filter(Boolean);
   const chk = C.map(r => { const w = []; const pd_ = n(r['promoter_%']) != null && n(r['promoter_prev_%']) != null ? n(r['promoter_%']) - n(r['promoter_prev_%']) : null;
       if (r.next_results) w.push('📅 results ' + esc(r.next_results)); if (pd_ != null && pd_ <= -0.5) w.push(`<span class="dn">promoter ${pd_.toFixed(1)} pt</span>`);
@@ -2000,7 +2001,7 @@ function themesMini() {   // Heatmap: the top improving groups at a glance
       <div style="font-size:12px;margin-top:3px">${g.stocks.slice(0, 5).map(x => `<span class="symb" data-s="${esc(x.s)}" style="cursor:pointer">${esc(x.s)}</span><small class="mute"> ${x.rs}</small>`).join(' · ')}</div></div>`).join('')}</div>`;
 }
 async function loadLists(force) { loadRisk(force); loadNpe(force); loadCtest(force).then(() => view === 'risk' && renderRisk()); loadSmart(force); loadThemes(force); await Promise.all(['fund_app.csv', 'universe_board.csv', 'quality_app.csv', 'quality_list.csv', 'watch150.csv', 'ipo_tracker.csv', 'patterns.csv', 'crash_auto.csv', 'alerts_log.csv', 'stock_checks.csv', 'bse_only_top.csv', 'growth_list.csv', 'guidance.csv', 'strong_list.csv', 'everyday_brands.csv', 'verdicts.csv', 'tight_setups.csv', 'nitin_setups.csv', 'eps_pe.csv', 'stock_groups.csv', 'industry_ranks.csv', 'badges.csv', 'improving.csv', 'cheap_growers.csv', 'rerating.csv', 'quality_screen.csv', 'quality_screen_log.csv', 'minis.csv', 'quality_score.csv', 'nemotron_view.csv', 'qwen_view.csv', 'gemini_view.csv', 'cohorts.csv'].map(n => loadCsv(n, force)).concat([loadNew(force)],
-  [loadCsv('market_monitor.csv', force, 'state/', 70)], ['paper_nav_mid10.csv', 'paper_nav_mid10b.csv', 'paper_nav.csv', 'paper_nav_mid.csv', 'paper_nav_midsmall.csv', 'paper_nav_q10.csv', 'paper_nav_growth10.csv', 'paper_nav_growth20.csv', 'paper_nav_q30.csv', 'paper_nav_growth30.csv', 'paper_nav_new10.csv'].map(n => loadCsv(n, force, '', 400)))); resolveKeys(); try { notifyImp(); } catch (e) {} }
+  [loadCsv('market_monitor.csv', force, 'state/', 70)], ['paper_nav_mid10.csv', 'paper_nav_mid10b.csv', 'paper_nav.csv', 'paper_nav_mid.csv', 'paper_nav_midsmall.csv', 'paper_nav_q10.csv', 'paper_nav_growth10.csv', 'paper_nav_growth20.csv', 'paper_nav_q30.csv', 'paper_nav_growth30.csv', 'paper_nav_new10.csv', 'paper_nav_power8.csv'].map(n => loadCsv(n, force, '', 400)))); resolveKeys(); try { notifyImp(); } catch (e) {} }
 const listRows = n => (LISTS[n] || {}).rows || null;
 let keysTried = false;
 async function resolveKeys() {   // stocks on the lists that the live feed does not track yet: look their Upstox keys up once
@@ -2028,7 +2029,7 @@ const live = s => { const x = price(s, universe().get(s)); return { ...x, c: chg
 const LGROUPS = [
   { id: 'mine', label: '📌 Mine & daily', sub: 'what I hold and watch', tabs: [['daily', '💪 Daily'], ['qs', '✅ My screen'], ['score', '🏁 Scoreboard'], ['cmp', '⚖️ Compare'], ['imp', '↗ Improving'], ['stocks', '🧭 All my stocks'], ['watch', '★ Watch'], ['all', '🌐 All ~900'], ['rate', '📊 Ratings']] },
   { id: 'qual', label: '💎 Quality & growth', sub: 'businesses to own', tabs: [['qscore', '🏅 Quality score'], ['multi', '🚀 Multibagger ideas'], ['cheap', '🪙 Cheap growers'], ['strong', '💎 Strong'], ['growth', '🌱 Growth'], ['brands', '🛒 Everyday brands'], ['smart', '🧠 Superstars'], ['qual', '⭐ Quality', 'x']] },
-  { id: 'ideas', label: '💡 Ideas & setups', sub: 'trades and themes', tabs: [['themes', '🔥 Themes'], ['tight', '🎯 Tight'], ['verdict', '⚖️ Verdicts'], ['rerate', '🔄 Re-rating'], ['nemo', '🤖 AI picks'], ['setups', '📐 Setups'], ['top', '🎯 Top 150', 'x'], ['ipo', '🆕 IPOs', 'x'], ['retired', '🗄 Retired'], ['nitin', '🏹 Nitin 9', 'ret'], ['epspe', '📈 EPS↑ P/E↓', 'ret']] }];
+  { id: 'ideas', label: '💡 Ideas & setups', sub: 'trades and themes', tabs: [['lab', '🧪 Strategy Lab'], ['themes', '🔥 Themes'], ['tight', '🎯 Tight'], ['verdict', '⚖️ Verdicts'], ['rerate', '🔄 Re-rating'], ['nemo', '🤖 AI picks'], ['setups', '📐 Setups'], ['top', '🎯 Top 150', 'x'], ['ipo', '🆕 IPOs', 'x'], ['retired', '🗄 Retired'], ['nitin', '🏹 Nitin 9', 'ret'], ['epspe', '📈 EPS↑ P/E↓', 'ret']] }];
 // 17 Dec 2026 (PARESH chose): lists whose backtest found no edge sit in 🗄 Retired, one tap away. Untested lists carry a grey tag.
 const RET_PAT = new Set(['Weekly inside bar', 'NR7 / inside', 'Volume surge', 'Gap-up', 'Gap filling', 'Shakeout 200 EMA']), UNTESTED = new Set(['multi', 'imp', 'qscore', 'strong', 'smart', 'brands']);
 function retiredHtml() {
@@ -2050,6 +2051,7 @@ function renderLists() {
   if (listSel === 'setups') { $('v-lists').innerHTML = `${seg}<div id="v-setups2"></div>`; renderSetups(); bindLists(); return; }
   if (listSel === 'retired') body = retiredHtml();
   else if (listSel === 'daily') body = dailyHtml();
+  else if (listSel === 'lab') { loadJson('state/lab_today.json'); body = labHtml(); }
   else if (listSel === 'imp') body = impHtml();
   else if (listSel === 'score') body = scoreHtml();
   else if (listSel === 'multi') body = multiHtml();
@@ -2126,7 +2128,7 @@ function bindLists() {
     LS.set('listSel2', listSel); render(); });
   vl.querySelectorAll('[data-showret]').forEach(b => b.onchange = () => { LS.set('showRet', b.checked); render(); });
   const el = $('v-lists');
-  bindNew(el); bindCompare(el);
+  bindNew(el); bindCompare(el); if (listSel === 'lab') bindLab(el);
   el.querySelectorAll('[data-lsel]').forEach(b => b.onclick = () => { listSel = b.dataset.lsel; LS.set('listSel2', listSel); const g = LGROUPS.find(g => g.tabs.some(t => t[0] === listSel)); if (g) LS.set('lgrp_' + g.id, listSel); render(); });
   el.querySelectorAll('[data-lgrp]').forEach(b => b.onclick = () => { const g = LGROUPS.find(g => g.id === b.dataset.lgrp), last = LS.get('lgrp_' + g.id, g.tabs[0][0]); listSel = g.tabs.some(t => t[0] === last) ? last : g.tabs[0][0]; LS.set('listSel2', listSel); render(); });
   el.querySelectorAll('[data-nmf]').forEach(b => b.onclick = () => { nmFam = b.dataset.nmf; LS.set('nmFam', nmFam); render(); });
@@ -2158,7 +2160,7 @@ let sFilt = LS.get('sFilt', 'all');
 const TAGC = { held: 'var(--up)', next: 'var(--acc)', screen: '#8a6cff', setup: 'var(--warn)', list: 'var(--mute)', mine: '#e0a800' };
 function stockRows() {
   const M = new Map(), add = (s, id, label, kind) => { if (!s || s === 'GOLDBEES') return; s = String(s).trim(); if (!M.has(s)) M.set(s, { sym: s, tags: [] }); const o = M.get(s); if (!o.tags.some(t => t[0] === id)) o.tags.push([id, label, kind]); };
-  const short = { mid10: 'MID 10', mid10b: 'MID 10', midsmall: 'MID+SMALL 20', main: 'MOMENTUM 20', growth10: 'GROWTH 10', growth20: 'GROWTH 20', growth30: 'GROWTH 30', new10: '🆕 NEW 10', q10: 'QUALITY 10', q30: 'QUALITY 30' };
+  const short = { mid10: 'MID 10', mid10b: 'MID 10', midsmall: 'MID+SMALL 20', main: 'MOMENTUM 20', growth10: 'GROWTH 10', growth20: 'GROWTH 20', growth30: 'GROWTH 30', new10: '🆕 NEW 10', power8: 'POWER 8', q10: 'QUALITY 10', q30: 'QUALITY 30' };
   for (const p of ports()) for (const r of p.rows) add(r.sym, 'h' + (short[p.id] || p.title), short[p.id] || p.title, 'held');
   ((D && D.cands) || []).slice(0, 20).forEach(c => add(c.sym, 'next', 'next for MID 10', 'next'));
   for (const x of new Set([...LS.get('watch', []), ...myHoldings(true).map(h => h.sym), ...myHoldings(true, 'paper').map(h => h.sym)])) add(x, 'mine', '★ mine', 'mine');
@@ -3959,7 +3961,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.66 · 30 Dec';
+const APPV = 'v12.67 · 30 Dec';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
