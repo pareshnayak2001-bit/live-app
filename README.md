@@ -13,3 +13,11 @@ The redesigned V2 workspace is published separately from the original V1 app:
 
 - [Open MarketDesk V2](https://pareshnayak2001-bit.github.io/live-app/v2/)
 - V2 source and development foundation: [nse-engine-v2](https://github.com/pareshnayak2001-bit/nse-engine-v2)
+
+## Charts
+
+`charts/` is a separate charting app (PARESH's replacement for TradingView): https://pareshnayak2001-bit.github.io/live-app/charts/
+
+- Candles and prices come straight from Upstox, with the token already saved by the Live market app in the same browser. No server.
+- `ta.js` indicator maths, `smartedge.js` Smart Edge PRO v2 (from the Pine script), `studies.js` indicators and drawing tools, `app.js` the app.
+- Chart library: KLineChart 10.1.2 (Apache-2.0, `charts/vendor/`). After changing any file, bump the cache name in `charts/sw.js`.

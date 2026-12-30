@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src https://api.upstox.com https://api.github.com https://raw.githubusercontent.com; worker-src 'self'; manifest-src 'self'">
+<title>Charts</title>
+<meta name="theme-color" content="#0e1318">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Charts">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top">
+  <button id="bSym" class="sym" title="Search a stock or index (or just start typing)"><b id="tSym">–</b><span id="tName"></span></button>
+  <div id="tPx" class="px num"></div>
+  <div id="tfs" class="seg wide"></div>
+  <button id="bTf" class="t narrow"></button>
+  <span class="sep wide"></span>
+  <button id="bType" class="t wide" title="Candles, bars, line, Heikin Ashi"></button>
+  <button id="bInd" class="t"><i>ƒ</i><span class="wide">Indicators</span></button>
+  <button id="bCmp" class="t wide">Compare</button>
+  <button id="bAl" class="t wide">Alert</button>
+  <button id="bRep" class="t wide">Replay</button>
+  <span class="grow"></span>
+  <button id="bLay" class="t wide" title="1, 2 or 4 charts"></button>
+  <button id="bSnap" class="t wide" title="Save this chart as a picture">Picture</button>
+  <button id="bTheme" class="t wide" title="Light or dark">◐</button>
+  <button id="bSet" class="t wide" title="Settings">⚙︎</button>
+  <button id="bSide" class="t wide" title="Show or hide the list">☰</button>
+</header>
+<main>
+  <nav id="tools" aria-label="Drawing tools"></nav>
+  <section id="mid">
+    <div id="grid"></div>
+    <div id="replay" hidden></div>
+    <footer id="foot"><div id="ranges"></div><span class="grow"></span><span id="status"></span><button id="bLog" class="lnk">log</button><button id="bPct" class="lnk">%</button></footer>
+  </section>
+  <aside id="side"><div class="shead"><select id="wl" aria-label="List"></select><button id="bScan" class="t" title="Run Smart Edge PRO on every stock in this list">Scan</button><button id="bSort" class="t" title="Sort">⇅</button></div>
+    <div id="rows"></div><div id="info"></div></aside>
+</main>
+<nav id="dock"><button data-d="list">List</button><button data-d="draw">Draw</button><button data-d="alert">Alert</button><button data-d="replay">Replay</button><button data-d="more">More</button></nav>
+<div id="selbar" hidden></div>
+<div id="pop" hidden></div>
+<div id="shade" hidden></div>
+<div id="modal" role="dialog" aria-modal="true" hidden></div>
+<div id="toast" role="status" hidden></div>
+<script src="vendor/klinecharts.min.js"></script>
+<script src="ta.js"></script>
+<script src="smartedge.js"></script>
+<script src="studies.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
