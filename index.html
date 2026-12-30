@@ -3964,7 +3964,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v13.0 · 30 Dec';
+const APPV = 'v13.1 · 30 Dec';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
@@ -4571,10 +4571,16 @@ function wealthNow() {
 }
 function tacticalGold() { try { const cap = num(LS.get('realCap', '')) || 0; if (!cap || !D) return 0;
   const { gold } = rbWeights(ports().map(p => ({ id: p.id, title: p.title, ...portfolio(p) }))); return gold > 0.5 ? cap * gold / 100 : 0; } catch (e) { return 0; } }
+// 30 Dec 2026 (PARESH can't buy US yet): with no US holding, its share of new money goes to the other parts in plan ratio. It starts by itself
+// once a US fund, ETF or typed value appears, or when 'I can invest in US now' is pressed (synced with the wealth data as usOn).
+const usWait = W => !W.w.usOn && !(W.tot.us > 0) && WB.us[1] > 0;
+const planNow = W => { const off = usWait(W), f = off ? 100 / (100 - WB.us[1]) : 1; return Object.fromEntries(Object.keys(WB).map(k => [k, k === 'us' && off ? 0 : WB[k][1] * f])); };
+const usBtn = W => usWait(W) ? `<button class="btn" data-uson="1" style="margin-top:8px">I can invest in US now</button>` : W.w.usOn && !(W.tot.us > 0) ? `<button class="btn" data-uson="" style="margin-top:8px">Pause US again</button>` : '';
+const bindUs = el => el.querySelectorAll('[data-uson]').forEach(b => b.onclick = () => { const w = W0(); w.usOn = !!b.dataset.uson; saveW(w); render(); });
 function newMoneySplit(W, m) {   // build-up phase: put new money where the gaps are, never sell (plan rule until Mar 2028)
-  const T = W.total + m, need = Object.fromEntries(Object.keys(WB).map(k => [k, Math.max(0, T * WB[k][1] / 100 - W.tot[k])]));
+  const T = W.total + m, P = planNow(W), need = Object.fromEntries(Object.keys(WB).map(k => [k, Math.max(0, T * P[k] / 100 - W.tot[k])]));
   const s = Object.values(need).reduce((a, v) => a + v, 0) || 1;
-  return Object.fromEntries(Object.keys(WB).map(k => [k, s <= m ? need[k] + (m - s) * WB[k][1] / 100 : m * need[k] / s]));
+  return Object.fromEntries(Object.keys(WB).map(k => [k, s <= m ? need[k] + (m - s) * P[k] / 100 : m * need[k] / s]));
 }
 function goldWeek() {   // this week's ₹4k GOLDBEES buy
   const w = W0(), gk = D.gold.key, g = price('GOLDBEES', gk), t = ist(), mon = addDays(t.date, -((t.day + 6) % 7));
@@ -4601,7 +4607,7 @@ function renderWealth() {
   loadNavs(false); loadWstat(); applySips(); loadHists();
   const el = $('v-my'), W = wealthNow(), w = W.w, nm = newMoneySplit(W, +w.monthly || 0), gw = goldWeek(), t = ist();
   if (W.total) { const h = LS.get('wealthHist', {}); h[t.date] = Math.round(W.total); const ks = Object.keys(h).sort(); while (ks.length > 800) delete h[ks.shift()]; LS.set('wealthHist', h); }
-  const hist = Object.entries(LS.get('wealthHist', {})).sort(), out = Object.keys(WB).filter(k => Math.abs(W.pct[k] - WB[k][1]) > BAND);
+  const hist = Object.entries(LS.get('wealthHist', {})).sort(), out = Object.keys(WB).filter(k => !(k === 'us' && usWait(W)) && Math.abs(W.pct[k] - planNow(W)[k]) > BAND);
   const goldGap = Math.max(0, W.total * WB.gold[1] / 100 - W.tot.gold), weeks = w.goldWeek ? Math.ceil(goldGap / w.goldWeek) : null;
   const ws = WSTAT, dd = ws && ws.nifty ? ws.nifty.live_dd ?? ws.nifty.dd : null;
   const verdict = !W.total ? '<span class="mute">Add your funds below to see the split.</span>'
@@ -4623,7 +4629,7 @@ function renderWealth() {
     <div class="card c6"><h3>➕ Where this month's new money goes <span class="r mute">fills the gaps first</span></h3>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px"><label>New money a month ₹</label><input class="f" id="wmon" type="number" inputmode="numeric" value="${w.monthly || ''}" style="width:140px;margin:0"><label style="margin-left:6px">Gold a week ₹</label><input class="f" id="wgw" type="number" inputmode="numeric" value="${w.goldWeek || ''}" style="width:100px;margin:0"></div>
       <table><tbody>${Object.keys(WB).map(k => `<tr><td><b style="color:${WB[k][2]}">${WB[k][0]}</b></td><td>₹${f0(nm[k])}</td><td class="mute" style="font-size:12px">${W.total + (+w.monthly || 0) ? (100 * nm[k] / ((+w.monthly) || 1)).toFixed(0) + '% of it' : ''}</td></tr>`).join('')}</tbody></table>
-      <p class="hint">Plan rule: until March 2028 the split is fixed with new money only (SIPs never stop, nothing is sold). After that, a yearly March check moves anything outside its ±${BAND} band back to target. Stocks are capped at ${STOCK_CAP}%.</p></div>
+      <p class="hint">Plan rule: until March 2028 the split is fixed with new money only (SIPs never stop, nothing is sold). After that, a yearly March check moves anything outside its ±${BAND} band back to target. Stocks are capped at ${STOCK_CAP}%.</p>${usWait(W) ? '<p class="hint">US is waiting, so its share goes to the other three parts for now.</p>' : ''}${usBtn(W)}</div>
     <div class="card c12"><h3>What you hold <span class="r mute">${W.parts.length} items · stocks and ETFs come from Real (Zerodha)</span></h3>
       <div class="wrap"><table><thead><tr><th>Item</th><th>Part</th><th>Value</th><th class="hide-s">Share</th><th class="hide-s">Detail</th><th></th></tr></thead><tbody>
       ${W.parts.sort((a, b) => (a.bucket > b.bucket ? 1 : a.bucket < b.bucket ? -1 : b.val - a.val)).map(p => `<tr ${p.auto ? `data-s="${p.name}"` : ''}><td style="text-align:left;white-space:normal"><b>${esc(p.name)}</b>${p.owner || p.sip ? `<small>${p.owner ? esc(p.owner) : ''}${p.owner && p.sip ? ' · ' : ''}${p.sip ? sipTxt(p) + ((p.sipDay || p.sipFreq === 'W') && p.code ? ' (adds itself)' : '') : ''}</small>` : ''}</td>
@@ -4635,7 +4641,7 @@ function renderWealth() {
     <div class="card c6"><h3>Total over time <span class="r mute">one point a day you open this</span></h3>${hist.length >= 2 ? lineChart([{ pts: hist.map(([d, v]) => [new Date(d).getTime(), v]), color: 'var(--acc)', area: true, w: 2.2 }], { h: 150, xfmt: dmy, yfmt: v => '₹' + (v / 1e5).toFixed(1) + 'L' }) : '<div class="empty" style="padding:30px">The chart fills in as you open this page on different days.</div>'}
       <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn" id="wnav">Refresh NAVs</button><button class="btn" id="wexp">Back up everything</button><label class="btn">Restore / import<input type="file" id="wimp" accept=".json,application/json" hidden></label></div></div>
   </div>`;
-  bindSeg(el); bindWForm(); bindCas(el);
+  bindSeg(el); bindWForm(); bindCas(el); bindUs(el);
   $('wmon').onchange = () => { const w2 = W0(); w2.monthly = +$('wmon').value || 0; saveW(w2); render(); };
   $('wgw').onchange = () => { const w2 = W0(); w2.goldWeek = +$('wgw').value || 0; saveW(w2); render(); };
   el.querySelectorAll('[data-wdel]').forEach(b => b.onclick = () => { if (confirm('Remove this item?')) { const w2 = W0(); w2.items = w2.items.filter(i => i.id !== +b.dataset.wdel); saveW(w2); render(); } });
