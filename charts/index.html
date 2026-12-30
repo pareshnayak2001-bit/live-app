@@ -30,17 +30,19 @@
   <button id="bSnap" class="t wide" title="Save this chart as a picture">Picture</button>
   <button id="bTheme" class="t wide" title="Light or dark">◐</button>
   <button id="bSet" class="t wide" title="Settings">⚙︎</button>
+  <button id="bFull" class="t wide" title="Only the chart, nothing else">⛶</button>
   <button id="bSide" class="t wide" title="Show or hide the list">☰</button>
 </header>
 <main>
   <nav id="tools" aria-label="Drawing tools"></nav>
   <section id="mid">
+    <div id="reads" role="group" aria-label="Readings" hidden></div>
     <div id="grid"></div>
     <div id="replay" hidden></div>
     <footer id="foot"><div id="ranges"></div><span class="grow"></span><span id="status"></span><button id="bLog" class="lnk">log</button><button id="bPct" class="lnk">%</button></footer>
   </section>
   <aside id="side"><div class="shead"><select id="wl" aria-label="List"></select><button id="bScan" class="t" title="Run Smart Edge PRO on every stock in this list">Scan</button><button id="bSort" class="t" title="Sort">⇅</button></div>
-    <div id="rows"></div><div id="info"></div></aside>
+    <p id="wlNote" hidden></p><div id="rows"></div><div id="info"></div></aside>
 </main>
 <nav id="dock"><button data-d="list">List</button><button data-d="info" id="dInfo">Info</button><button data-d="draw">Draw</button><button data-d="alert">Alert</button><button data-d="replay">Replay</button><button data-d="more">More</button></nav>
 <div id="selbar" hidden></div>
@@ -52,6 +54,7 @@
 <script src="ta.js"></script>
 <script src="smartedge.js"></script>
 <script src="studies.js"></script>
+<script src="lists.js"></script>
 <script src="info.js"></script>
 <script src="app.js"></script>
 </body>

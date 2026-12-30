@@ -3,14 +3,9 @@
 const Info = (() => {
   const FILES = { F: 'fund_app', B: 'universe_board', W: 'weekly_st', G: 'badges', K: 'quality_score', V: 'verdicts', U: 'guidance', L: 'pledge' };
   const T = {}, M = { sig: null }; let state = 'new', bad = [];
-  function parse(t) {                    // CSV with quoted fields
-    const out = []; let r = [], f = '', q = false;
-    for (let i = 0; i < t.length; i++) { const c = t[i]; if (q) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; } else if (c === '"') q = true; else if (c === ',') { r.push(f); f = ''; } else if (c === '\n') { r.push(f.replace(/\r$/, '')); out.push(r); r = []; f = ''; } else f += c; }
-    if (f || r.length) { r.push(f); out.push(r); } const h = out.shift() || [], m = new Map(), s = h.indexOf('symbol'); for (const x of out) if (x[s]) m.set(x[s], Object.fromEntries(h.map((k, i) => [k, x[i] ?? '']))); return m;
-  }
   async function load() {
     if (state === 'loading') return; state = 'loading'; bad = [];
-    await Promise.all([...Object.entries(FILES).filter(([k]) => !T[k]).map(async ([k, f]) => { try { const r = await fetch(RAW + f + '.csv', { cache: 'no-cache' }); if (!r.ok) throw 0; T[k] = parse(await r.text()); } catch (e) { bad.push(f); } }), getJson('market_signal.json').then(j => M.sig = j).catch(() => bad.push('market_signal'))]);
+    await Promise.all([...Object.entries(FILES).filter(([k]) => !T[k]).map(async ([k, f]) => { try { T[k] = new Map((await Lists.get(f + '.csv')).map(r => [r.symbol, r])); } catch (e) { bad.push(f); } }), getJson('market_signal.json').then(j => M.sig = j).catch(() => bad.push('market_signal'))]);
     state = bad.length ? 'part' : 'ok'; paintInfo();
   }
   const n = v => v == null || v === '' || isNaN(v) ? null : +v, one = x => x.toLocaleString('en-IN', { maximumFractionDigits: Math.abs(x) < 10 ? 1 : 0 }), day = d => d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '';
@@ -75,5 +70,5 @@ const Info = (() => {
       <p class="asof">Tap a line to see its pass mark. ${f.date ? `Filled from the ${day(f.date)} evening run and the latest price. ` : ''}These are common rules of thumb and were not backtested. MID 10 and GROWTH 10 follow their own rules.</p>`;
   }
   let open = -1;
-  return { load, parse, facts, run, score, key, check, isStock, tap: i => { open = open === i ? -1 : i; }, reset: () => { open = -1; }, get state() { return state; }, get bad() { return bad; } };
+  return { load, fresh: () => { for (const k in T) delete T[k]; return load(); }, facts, run, score, key, check, isStock, tap: i => { open = open === i ? -1 : i; }, reset: () => { open = -1; }, get state() { return state; }, get bad() { return bad; } };
 })();
