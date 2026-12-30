@@ -235,6 +235,7 @@
 <script src="where/data.js"></script>
 <script src="where/where.js"></script>
 <script src="score/score.js"></script>
+<script src="plan/plan.js"></script>
 <script>
 'use strict';
 // Live market (v3, Dec 2026). Serverless: talks straight to Upstox (live prices + charts) and GitHub (the evening
@@ -250,7 +251,7 @@ const LS = { get: (k, d) => { try { const v = localStorage.getItem(k); return v 
                try { localStorage.setItem(k, j); return true; } catch (e) { return false; } } };
 // your own data (trades, paper list, watchlist, alerts, wealth, diary) is ALSO copied into IndexedDB, a second store on the
 // same device that browsers clear far less often; if localStorage ever loses it, it comes back from there on the next open.
-const MINE = ['mytrades', 'mypaper', 'paperUndo', 'watch', 'palerts', 'keyx', 'wealth', 'wealthHist', 'diary', 'realCap', 'scoreb', 'rbTicks'];
+const MINE = ['mytrades', 'mypaper', 'paperUndo', 'watch', 'palerts', 'keyx', 'wealth', 'wealthHist', 'diary', 'realCap', 'scoreb', 'rbTicks', 'goals', 'papers'];
 const IDB = { db: null, open() { return this.db || (this.db = new Promise(res => { try { const r = indexedDB.open('liveapp', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch (e) { res(null); } })); },
   async put(k, v) { const d = await this.open(); if (!d) return; try { d.transaction('kv', 'readwrite').objectStore('kv').put(v, k); } catch (e) {} },
   async get(k) { const d = await this.open(); if (!d) return undefined; return new Promise(res => { try { const q = d.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(undefined); } catch (e) { res(undefined); } }); } };
@@ -267,7 +268,7 @@ const inApp = () => (window.matchMedia && matchMedia('(display-mode: standalone)
 // is kept; a delete or edit on one device reaches the others; if two devices edited the same thing differently, this
 // device's version wins and the other is kept under ⚙︎ → "kept copies" (also in the Backup file). Every sync is a commit,
 // so GitHub keeps every old version too. The public app repo never sees your data.
-const SYNC_KEYS = { mytrades: 'list', mypaper: 'list', palerts: 'list', diary: 'list', watch: 'set', keyx: 'map', wealthHist: 'map', rbTicks: 'map', wealth: 'wealth', realCap: 'scalar', scoreb: 'map', zpl: 'scalar', casOwners: 'map', mycap: 'scalar' };
+const SYNC_KEYS = { mytrades: 'list', mypaper: 'list', palerts: 'list', diary: 'list', watch: 'set', keyx: 'map', wealthHist: 'map', rbTicks: 'map', wealth: 'wealth', realCap: 'scalar', scoreb: 'map', zpl: 'scalar', casOwners: 'map', mycap: 'scalar', goals: 'map', papers: 'map' };
 const SYNC_FILE = 'appdata.json', SYNC_ASK = { mytrades: 'real trades', mypaper: 'paper trades', diary: 'diary notes' };
 const SYNC_REPO0 = 'pareshnayak2001-bit/my-app-data';   // used when the box is left empty; nothing syncs without the token typed on this device
 const syncRepo = () => (LS.get('tSyncRepo', '') || SYNC_REPO0).trim().replace(/^https?:\/\/github\.com\//, '').replace(/\/+$/, '').replace(/\.git$/, '');
@@ -3964,7 +3965,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v13.1 · 30 Dec';
+const APPV = 'v13.2 · 30 Dec';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
@@ -4228,7 +4229,7 @@ const bucketOfSym = s => GOLD_ETF.test(s) ? 'gold' : US_ETF.test(s) ? 'us' : 'st
 const W0 = () => Object.assign({ items: [], monthly: 110000, goldWeek: 4000 }, LS.get('wealth', {}));
 const saveW = w => LS.set('wealth', w);
 let moneySel = LS.get('moneySel', 'wealth');
-const mySeg = cur => `<div class="seg" style="margin-bottom:12px;flex-wrap:wrap">${[['where', '🛡 Where to be'], ['real', 'Real (Zerodha)'], ['decide', '🧭 Decide'], ['score', '🎯 Rule score'], ['paper', 'My paper list'], ['wealth', '💰 Wealth'], ['funds', '📊 Funds'], ['rebal', '🔁 Rebalance'], ['diary', '📓 Diary' + (diaryDue().length ? ` <span class="badge" style="background:var(--dn);color:#fff;border-radius:8px;padding:0 5px;font-size:10px">${diaryDue().length}</span>` : '')]].map(([k, l]) => `<button data-book="${k}" class="${cur === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+const mySeg = cur => `<div class="seg" style="margin-bottom:12px;flex-wrap:wrap">${[['where', '🛡 Where to be'], ['goal', '🌅 My plan'], ['real', 'Real (Zerodha)'], ['decide', '🧭 Decide'], ['score', '🎯 Rule score'], ['paper', 'My paper list'], ['wealth', '💰 Wealth'], ['funds', '📊 Funds'], ['rebal', '🔁 Rebalance'], ['diary', '📓 Diary' + (diaryDue().length ? ` <span class="badge" style="background:var(--dn);color:#fff;border-radius:8px;padding:0 5px;font-size:10px">${diaryDue().length}</span>` : '')]].map(([k, l]) => `<button data-book="${k}" class="${cur === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
 const bindSeg = el => el.querySelectorAll('[data-book]').forEach(b => b.onclick = () => { book = b.dataset.book; LS.set('book', book); render(); window.scrollTo(0, 0); });
 const addDays = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const dShort = d => d ? new Date(d + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit', timeZone: 'UTC' }) : '–';
@@ -4818,11 +4819,11 @@ function bindWForm() {
   };
 }
 function backupAll() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ trades: TR(), paper: TR('paper'), watch: LS.get('watch', []), palerts: LS.get('palerts', []), keyx: LS.get('keyx', {}),
-  wealth: LS.get('wealth', null), wealthHist: LS.get('wealthHist', {}), diary: LS.get('diary', []), realCap: LS.get('realCap', ''), rbTicks: LS.get('rbTicks', {}), scoreb: LS.get('scoreb', {}), syncConflicts: LS.get('syncConflicts', []) }, null, 1)], { type: 'application/json' })); a.download = `live-app-backup-${ist().date}.json`; a.click(); }
+  wealth: LS.get('wealth', null), wealthHist: LS.get('wealthHist', {}), diary: LS.get('diary', []), realCap: LS.get('realCap', ''), rbTicks: LS.get('rbTicks', {}), scoreb: LS.get('scoreb', {}), goals: LS.get('goals', {}), papers: LS.get('papers', {}), syncConflicts: LS.get('syncConflicts', []) }, null, 1)], { type: 'application/json' })); a.download = `live-app-backup-${ist().date}.json`; a.click(); }
 async function restoreAll(e) { try { const j = JSON.parse(await e.target.files[0].text());
   if (j.trades) LS.set('mytrades', j.trades); if (j.paper) LS.set('mypaper', j.paper); if (j.watch) LS.set('watch', j.watch); if (j.palerts) LS.set('palerts', j.palerts); if (j.keyx) LS.set('keyx', Object.assign(LS.get('keyx', {}), j.keyx));
   if (j.wealth) { const w = W0(); if (j.merge) { const have = new Set(w.items.map(i => i.code || i.name)); w.items.push(...(j.wealth.items || []).filter(i => !have.has(i.code || i.name))); for (const k of ['monthly', 'goldWeek']) if (j.wealth[k] != null && !LS.get('wealth', null)) w[k] = j.wealth[k]; saveW(w); } else LS.set('wealth', j.wealth); }
-  if (j.wealthHist) LS.set('wealthHist', Object.assign(LS.get('wealthHist', {}), j.wealthHist)); if (j.diary) LS.set('diary', j.diary); if (j.realCap) LS.set('realCap', j.realCap); if (j.rbTicks) LS.set('rbTicks', j.rbTicks); if (j.scoreb) LS.set('scoreb', Object.assign(LS.get('scoreb', {}), j.scoreb));
+  if (j.wealthHist) LS.set('wealthHist', Object.assign(LS.get('wealthHist', {}), j.wealthHist)); if (j.diary) LS.set('diary', j.diary); if (j.realCap) LS.set('realCap', j.realCap); if (j.rbTicks) LS.set('rbTicks', j.rbTicks); if (j.goals) LS.set('goals', j.goals); if (j.papers) LS.set('papers', j.papers); if (j.scoreb) LS.set('scoreb', Object.assign(LS.get('scoreb', {}), j.scoreb));
   loadNavs(true); render(); toast('Restored from the file.'); } catch (x) { alert('That file is not a backup from this app.'); } }
 
 // ───── 🔁 Rebalance day: what to sell and buy in Zerodha, as a tick-off list ─────
@@ -5067,7 +5068,7 @@ function render() {
   if (view === 'today') { renderToday(M, PF); const g0 = $('v-today').querySelector('.grid'); if (g0) g0.insertAdjacentHTML('afterbegin', diaryTodayHtml()); }
   else if (view === 'heat') renderHeat();
   else if (view === 'more') renderMore(M);
-  else if (view === 'my') { if (!document.activeElement.closest('#v-my input:not([type=checkbox]), #v-my select, #v-my textarea')) { if (book === 'where') renderWhere(); else if (book === 'score') renderScore(); else if (book === 'wealth') renderWealth(); else if (book === 'funds') renderFunds(); else if (book === 'rebal') renderRebal(PF); else if (book === 'decide') renderDecide(PF); else if (book === 'diary') renderDiary(); else renderMy(PF, book === 'paper' ? 'paper' : 'real'); } }
+  else if (view === 'my') { if (!document.activeElement.closest('#v-my input:not([type=checkbox]), #v-my select, #v-my textarea')) { if (book === 'where') renderWhere(); else if (book === 'goal') renderGoal(); else if (book === 'score') renderScore(); else if (book === 'wealth') renderWealth(); else if (book === 'funds') renderFunds(); else if (book === 'rebal') renderRebal(PF); else if (book === 'decide') renderDecide(PF); else if (book === 'diary') renderDiary(); else renderMy(PF, book === 'paper' ? 'paper' : 'real'); } }
   else if (view === 'lists') { if (!document.activeElement.closest('#v-lists input, #v-lists select')) renderLists(); }
   else if (view === 'setups') { view = 'lists'; listSel = 'setups'; render(); }
   else if (view === 'risk') renderRisk();
