@@ -1278,7 +1278,7 @@ function drawDrawer() {
       ${pal.map(a => `<div class="row" style="padding:6px 0"><span class="grow">${alertText(a)}</span>${a.done ? `<span class="pill p-hold">hit ${a.at || ''}</span>` : '<span class="pill p-watch">waiting</span>'}<button class="iconbtn" data-delal="${a.id}" style="width:28px;height:28px">✕</button></div>`).join('')}
       <div class="aform"><select id="dak"><option value="above">Price above</option><option value="below">Price below</option><option value="up">Up % today</option><option value="down">Down % today</option></select>
         <input id="dav" type="number" step="any" inputmode="decimal" placeholder="${x.lv ? f2(x.lv).replace(/,/g, '') : 'value'}"><button class="btn pri" id="dadd">Add alert</button></div></div>
-    <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><a class="btn" href="${tvUrl(sym)}" target="_blank" rel="noopener">TradingView ↗</a><a class="btn" href="https://www.screener.in/company/${encodeURIComponent(sym)}/" target="_blank" rel="noopener">Screener ↗</a>
+    <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><a class="btn" href="charts/?s=${encodeURIComponent(sym.replace(/-BSE$/, ''))}">📈 Full chart</a><a class="btn" href="${tvUrl(sym)}" target="_blank" rel="noopener">TradingView ↗</a><a class="btn" href="https://www.screener.in/company/${encodeURIComponent(sym)}/" target="_blank" rel="noopener">Screener ↗</a>
       <a class="btn" href="https://www.nseindia.com/get-quotes/equity?symbol=${encodeURIComponent(sym)}" target="_blank" rel="noopener">NSE ↗</a><a class="btn" href="https://kite.zerodha.com/chart/ext/tvc/NSE/${encodeURIComponent(sym)}" target="_blank" rel="noopener">Kite chart ↗</a><button class="btn" id="dcmp" title="Compare this stock side by side with others (Gemini, Qwen + Nemotron verdicts)">⚖️ Compare${CMP.length && !CMP.includes(sym) ? ` (+${CMP.length})` : ''}</button></div>`;
   $('drawer').scrollTop = scroll;
   $('dclose').onclick = closeDrawer; bindSize(sym);
@@ -1792,7 +1792,8 @@ function checkPriceAlerts() {
   if (!snapAt && wsState !== 'live') return;   // prices saved on an earlier day are not checked until this session's first fresh read
   const a = LS.get('palerts', []); let hit = [], moved = 0;
   for (const x of a) { if (x.done) continue; const p = P[keyOf(x.sym)] || {};
-    if (x.kind === 'above' || x.kind === 'below') for (const [, d, v] of splitsOf(x.sym)) if (idDay(x.id) && idDay(x.id) < d && d <= ist().date && !(x.sp || []).includes(d)) { x.v = +(x.v * v).toFixed(2); x.sp = [...(x.sp || []), d]; moved = 1; }   // level set before a split if (!p.ltp) continue; const c = chg(p.ltp, p.cp);
+    if (x.kind === 'above' || x.kind === 'below') for (const [, d, v] of splitsOf(x.sym)) if (idDay(x.id) && idDay(x.id) < d && d <= ist().date && !(x.sp || []).includes(d)) { x.v = +(x.v * v).toFixed(2); x.sp = [...(x.sp || []), d]; moved = 1; }   // level set before a split
+    if (!p.ltp) continue; const c = chg(p.ltp, p.cp);   // 30 Dec 2026: this line had slipped into the comment above, so a price alert that was reached stopped with an error and never rang
     if ((x.kind === 'above' && p.ltp >= x.v) || (x.kind === 'below' && p.ltp <= x.v) || (x.kind === 'up' && c != null && c >= x.v) || (x.kind === 'down' && c != null && c <= -x.v)) {
       x.done = true; x.at = ist().txt.slice(0, 5); hit.push(`🔔 ${alertText(x)}: now ₹${f2(p.ltp)} (${c == null ? '' : (c > 0 ? '+' : '') + c.toFixed(2) + '%'})`); } }
   if (hit.length || moved) LS.set('palerts', a); if (hit.length) pushAlerts(hit);
@@ -3958,7 +3959,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v12.65 · 30 Dec';
+const APPV = 'v12.66 · 30 Dec';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
