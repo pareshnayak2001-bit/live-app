@@ -4217,7 +4217,7 @@ function newsCard() {
 // Everything here is personal: kept only in this device's storage (wealth, diary, ticks) and in the backup file.
 // Nothing is sent anywhere: fund NAVs come from AMFI's public list (copied nightly to state/mf_nav.json) and api.mfapi.in,
 // prices from Upstox. A CAS statement PDF is read on this device by pdf.js (vendor/); its password is never saved.
-const WB = { stocks: ['Stocks', 40, '#2f6bff'], funds: ['Indian funds', 35, '#12b76a'], us: ['US', 10, '#7a5af8'], gold: ['Gold', 15, '#eab308'] };
+const WB = { stocks: ['Stocks', 40, '#2f6bff'], funds: ['Indian funds', 25, '#12b76a'], us: ['US', 10, '#7a5af8'], gold: ['Gold', 25, '#eab308'] };
 const BAND = 5, STOCK_CAP = 45;
 // v13: the targets come from the engine's wealth plan (config.yaml → state/wealth_status.json 'plan'), so the app and Telegram always agree
 const setPlan = p => { if (p && ['mid10', 'funds', 'us', 'gold'].every(k => +p[k] >= 0)) { WB.stocks[1] = +p.mid10; WB.funds[1] = +p.funds; WB.us[1] = +p.us; WB.gold[1] = +p.gold; } };
@@ -4563,7 +4563,7 @@ function wealthNow() {
       + (it.casDate ? ` · CAS ${dShort(it.casDate)}` : '') + (est ? ` · +${est} SIP${est > 1 ? 's' : ''} added since` : '') };
     parts.push(p); if (it.bucket === 'outside') outside += val; else tot[it.bucket] += val;
   }
-  // 17 Dec 2026 (audit): GOLDBEES the breadth rule makes MID 10 / GROWTH 10 hold belongs to the 40% stock part, not the 15% gold part.
+  // 17 Dec 2026 (audit): GOLDBEES the breadth rule makes MID 10 / GROWTH 10 hold belongs to the 40% stock part, not the plan's own gold part.
   // Your trades don't say which gold is which, so the rule's gold share of your stock money is moved back to stocks (up to the gold you hold).
   const tac = Math.min(tot.gold, tacticalGold()); if (tac > 0) { tot.gold -= tac; tot.stocks += tac; const gp = parts.find(x => x.auto && x.bucket === 'gold'); if (gp) gp.note += ` · ≈₹${f0(tac)} of it counted under stocks (breadth gold rule)`; }
   const total = Object.values(tot).reduce((a, v) => a + v, 0);
