@@ -2,7 +2,10 @@
    device (the same one the Live market app uses). Drawings, layouts and settings stay in this browser. */
 'use strict';
 const $ = id => document.getElementById(id), REPO = 'pareshnayak2001-bit/nse-engine', RAW = `https://raw.githubusercontent.com/${REPO}/main/state/`, UPX = 'https://api.upstox.com';
-const LS = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { toast('This browser has no room left to save. Make a backup in Settings.'); return false; } } };
+const LS = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { const j = JSON.stringify(v); try { localStorage.setItem(k, j); return true; } catch (e) {}
+  // storage full: drop the Live market app's saved copies that it loads again by itself (same list as in its LS.set; never trades, watchlist, tokens or drawings) and try once more
+  for (const c of ['lists', 'master', 'lastP', 'themes', 'smart', 'crisk', 'adl', 'gana', 'gmods', 'jx', 'idxm']) try { localStorage.removeItem(c); } catch (e) {}
+  try { localStorage.setItem(k, j); return true; } catch (e) { toast('This browser has no room left to save. Make a backup in Settings.'); return false; } } };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const f2 = x => x == null || isNaN(x) ? '–' : x.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), f0 = x => x == null || isNaN(x) ? '–' : Math.round(x).toLocaleString('en-IN');
 const big = v => { const a = Math.abs(v); return a >= 1e7 ? (v / 1e7).toFixed(2) + ' Cr' : a >= 1e5 ? (v / 1e5).toFixed(2) + ' L' : a >= 1e3 ? (v / 1e3).toFixed(1) + ' K' : String(Math.round(v * 100) / 100); };
@@ -308,7 +311,10 @@ addEventListener('keydown', e => { const inF = /INPUT|TEXTAREA|SELECT/.test(e.ta
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (Lists.old()) { Lists.clear(); Info.fresh().then(() => Lists.all()).then(() => { paintLists(); paintRows(); }); getJson('live_app.json').then(j => { D = j; paintInfo(); }).catch(() => {}); } quotes(); P.forEach(p => p.refresh()); } }); addEventListener('storage', e => { if (e.key === 'palerts') P.forEach(p => p.raw.length && p.lines()); if (e.key === 'watch') paintRows(); });
 let wasSmall = small(); addEventListener('resize', () => { if (small() !== wasSmall) { wasSmall = small(); closeModal(); build(); } });
 
-S.wl = Lists.OLD[S.wl] || S.wl; applyTheme(); document.body.classList.toggle('noside', !S.side); { const q = new URLSearchParams(location.search), s = q.get('s'); if (s) { S.panes[S.active < S.panes.length ? S.active : 0].sym = s.toUpperCase().slice(0, 40); save(); history.replaceState(null, '', location.pathname); } }
+S.wl = Lists.OLD[S.wl] || S.wl; applyTheme(); document.body.classList.toggle('noside', !S.side); { const q = new URLSearchParams(location.search), s = q.get('s'); if (s) { S.panes[S.active < S.panes.length ? S.active : 0].sym = s.toUpperCase().slice(0, 40); save(); history.replaceState(null, '', location.pathname); }
+  // opened from the Live market app: its own window gets a close button, the same window gets a way back
+  try { if (q.get('from') === 'app') sessionStorage.setItem('chFrom', '1'); if (sessionStorage.getItem('chFrom')) { const own = window.name === 'charts' && !!window.opener, b = $('bBack'); b.hidden = false; b.textContent = own ? '✕' : '‹'; b.title = own ? 'Close the chart. The Live market app stays open' : 'Back to the Live market app'; b.setAttribute('aria-label', b.title);
+    b.onclick = () => { if (own) window.close(); else location.href = '../'; }; } } catch (e) {} }
 const symReady = loadSymbols().catch(() => {});
 build(); paintLists(); paintRows(); symReady.then(() => { paintTop(); paintRows(); quotes(); }); loop();
 getJson('live_app.json').then(j => { D = j; paintLists(); paintRows(); paintInfo(); P.forEach(p => { if (p.raw.length) { p.lines(); p.drawings(); } }); quotes(); }).catch(() => {}); needList(S.wl); Info.load().then(() => Lists.all()).then(() => { paintLists(); paintRows(); });
