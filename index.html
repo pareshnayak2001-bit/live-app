@@ -541,6 +541,7 @@ function price(sym, key) { const p = P[key] || {}, r = refOf[sym], eve = !!(r &&
   return { ltp: p.ltp, cp: c, lv: p.ltp || (eve ? r[2] : c), h: p.h, l: p.l }; }   // no live price after the evening run: today's close, not yesterday's
 // 6 Dec 2026: GROWTH 10/20 (real money) use the same weekly SuperTrend exit as MID 10
 const stx = id => /^(mid10|growth)/.test(id);
+const stxBook = id => stx(id) || id === 'power8' || id === 'new10';   // paper books with the same Friday exit: shown on their own page, no phone alerts
 const PEND = {};   // pending buy list per portfolio, read from state/holdings_<id>.json before the first fill
 async function loadPend(id) {
   if (PEND[id] !== undefined) return; PEND[id] = null;
@@ -587,7 +588,7 @@ function status(pid, row, x) {
     if (g <= NEAR_EXIT) return { k: 'watch', t: 'WATCH', why: 'within 2% of the stop' };
     return { k: 'hold', t: row.be ? 'HOLD 🛡' : 'HOLD', why: row.be ? 'stop at the buy price' : '' };
   }
-  if (!stx(pid) || !row.exit || !x.lv) return { k: 'hold', t: 'HOLD', why: stx(pid) ? '' : 'until the ' + nextRebalance() + ' review' };
+  if (!stxBook(pid) || !row.exit || !x.lv) return { k: 'hold', t: 'HOLD', why: stxBook(pid) ? '' : 'until the ' + nextRebalance() + ' review' };
   const g = 100 * (x.lv / row.exit - 1);
   if (g <= 0) return fri && inMarket() ? { k: 'sell', t: 'SELL at close', why: 'Friday, below the weekly SuperTrend line' }
        : fri && t.min > 930 ? { k: 'sell', t: 'SELL', why: 'closed below the weekly SuperTrend line on Friday; the evening run books the exit' }
@@ -1046,7 +1047,7 @@ function renderReal(PF) {
 }
 const COLS = { status: r => RANK[r.st.k] * 1000 + (r.gap ?? 999), sym: r => r.sym, ltp: r => r.lv, today: r => r.today ?? -1e9, pnl: r => r.pnl ?? -1e12, pnlp: r => r.pnlp ?? -1e9, val: r => r.val ?? 0, gap: r => r.gap ?? 1e9 };
 function renderPort(p, x) {
-  const el = $('v-paper'), so = sortBy[p.id] || { k: 'pnlp', asc: false }, key = so.k === 'pnl' ? 'pnlp' : so.k, asc = so.asc, f = COLS[key] || COLS.pnlp, isN = p.id === 'nitin9', isMid = stx(p.id) || isN, isG = p.id.startsWith('growth');
+  const el = $('v-paper'), so = sortBy[p.id] || { k: 'pnlp', asc: false }, key = so.k === 'pnl' ? 'pnlp' : so.k, asc = so.asc, f = COLS[key] || COLS.pnlp, isN = p.id === 'nitin9', isMid = stxBook(p.id) || isN, isG = p.id.startsWith('growth');
   const rows = x.rows.slice().sort((a, b) => { const va = f(a), vb = f(b); const c = typeof va === 'string' ? va.localeCompare(vb) : va - vb; return (asc ? c : -c) || a.sym.localeCompare(b.sym); });
   const th = (k, l, c = '') => `<th data-s="${k}" class="${c} ${key === k ? 's' + (asc ? ' asc' : '') : ''}">${l}</th>`;
   const bySec = {}; for (const r of x.rows) if (r.val) bySec[sectorOf(r.sym)] = (bySec[sectorOf(r.sym)] || 0) + r.val;
@@ -3971,7 +3972,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v13.5 · 31 Dec';
+const APPV = 'v13.6 · 31 Dec';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
