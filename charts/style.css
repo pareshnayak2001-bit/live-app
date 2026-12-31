@@ -12,6 +12,7 @@ button,select,input,textarea { font:inherit; color:inherit; } button { cursor:po
 .sym b { font-size:15px; letter-spacing:.01em; white-space:nowrap; } .sym span { color:var(--mute); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:12px; }
 .px { padding:0 10px; white-space:nowrap; font-weight:600; }
 .t { height:32px; padding:0 9px; border-radius:6px; white-space:nowrap; display:inline-flex; align-items:center; gap:5px; } .t:hover,.seg button:hover,.lnk:hover { background:var(--panel2); } .t.on { background:var(--accbg); color:var(--acc); }
+#bBack { font-size:18px; padding:0 8px; flex:none; } #bBack[hidden] { display:none; }
 .t i { font:italic 600 15px Georgia,serif; }
 .seg { display:flex; } .seg button { height:30px; min-width:30px; padding:0 7px; border-radius:6px; } .seg button.on,.lnk.on { color:var(--acc); background:var(--accbg); font-weight:600; }
 .sep { width:1px; height:20px; background:var(--line); margin:0 6px; }
