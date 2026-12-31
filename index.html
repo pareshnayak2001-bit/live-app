@@ -647,7 +647,8 @@ function alerts(M, PF) {
   }
   const b = M.br;
   if (b.above200 != null && b.live >= .8 * b.n && t.min >= 600)
-    for (const line of LINES) if (b.above200 < line) once('br' + line, `🌡 Live breadth ${b.above200.toFixed(0)}% (under ${line}%) above the 200-day average. Info only: the rule is applied on the month's first trading day.`);
+    for (const line of LINES) if (b.above200 < line) once('br' + line, `🌡 Live breadth ${b.above200.toFixed(0)}% (under ${line}%) above the 200-day average. The evening close decides: under ${line}% means ${line === 40 ? 'half' : 'all'} to gold.`);
+  const esc5 = escapeLive(escapeNow(), escapeN50()); if (esc5) once('esc', '🚪 Escape plan: ' + esc5);
   if (!out.length) return;
   LS.set('sent', sent); pushAlerts(out);
 }
@@ -1900,7 +1901,7 @@ async function loadCtest(force) { if (!gh()) return;
 let NPE = LS.get('npe', null);
 async function loadNpe(force) { if (!gh() || (!force && NPE && Date.now() - NPE.at < 3 * 3600e3)) return;
   try { const r = await fetch(`https://api.github.com/repos/${REPO}/contents/state/nifty_pe.json`, { headers: { Authorization: 'Bearer ' + gh(), Accept: 'application/vnd.github.raw+json' }, cache: 'no-store' });
-    if (r.ok) { NPE = { at: Date.now(), j: await r.json() }; LS.set('npe', NPE); if (view === 'risk') renderRisk(); } } catch (e) {} }
+    if (r.ok) { NPE = { at: Date.now(), j: await r.json() }; LS.set('npe', NPE); if (view === 'risk' || (view === 'my' && book === 'where')) render(); } } catch (e) {} }
 const npeWord = p => p < 10 ? 'very low vs usual' : p < 25 ? 'lower than usual' : p <= 75 ? 'in its usual range' : p <= 90 ? 'higher than usual' : 'very high vs usual';
 const mmy = x => new Date(x + 5.5 * 3600e3).toLocaleDateString('en-IN', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 function npeHtml() {
@@ -2010,7 +2011,7 @@ function themesMini() {   // Heatmap: the top improving groups at a glance
       <div style="font-size:12px;margin-top:3px">${g.stocks.slice(0, 5).map(x => `<span class="symb" data-s="${esc(x.s)}" style="cursor:pointer">${esc(x.s)}</span><small class="mute"> ${x.rs}</small>`).join(' · ')}</div></div>`).join('')}</div>`;
 }
 async function loadLists(force) { loadRisk(force); loadNpe(force); loadCsv('nifty_pe.csv', force).then(() => ['risk', 'today'].includes(view) && render()); loadCtest(force).then(() => view === 'risk' && renderRisk()); loadSmart(force); loadThemes(force); await Promise.all(['fund_app.csv', 'universe_board.csv', 'quality_app.csv', 'quality_list.csv', 'watch150.csv', 'ipo_tracker.csv', 'patterns.csv', 'crash_auto.csv', 'alerts_log.csv', 'stock_checks.csv', 'bse_only_top.csv', 'growth_list.csv', 'guidance.csv', 'strong_list.csv', 'everyday_brands.csv', 'verdicts.csv', 'tight_setups.csv', 'nitin_setups.csv', 'eps_pe.csv', 'stock_groups.csv', 'industry_ranks.csv', 'badges.csv', 'improving.csv', 'cheap_growers.csv', 'rerating.csv', 'quality_screen.csv', 'quality_screen_log.csv', 'minis.csv', 'quality_score.csv', 'nemotron_view.csv', 'qwen_view.csv', 'gemini_view.csv', 'cohorts.csv'].map(n => loadCsv(n, force)).concat([loadNew(force)],
-  [loadCsv('market_monitor.csv', force, 'state/', 70)], ['paper_nav_mid10.csv', 'paper_nav_mid10b.csv', 'paper_nav.csv', 'paper_nav_mid.csv', 'paper_nav_midsmall.csv', 'paper_nav_q10.csv', 'paper_nav_growth10.csv', 'paper_nav_growth20.csv', 'paper_nav_q30.csv', 'paper_nav_growth30.csv', 'paper_nav_new10.csv', 'paper_nav_power8.csv'].map(n => loadCsv(n, force, '', 400)))); resolveKeys(); try { notifyImp(); } catch (e) {} }
+  [loadCsv('market_monitor.csv', force, 'state/', 70)], ['paper_nav_mid10.csv', 'paper_nav_mid10b.csv', 'paper_nav.csv', 'paper_nav_mid.csv', 'paper_nav_midsmall.csv', 'paper_nav_q10.csv', 'paper_nav_growth10.csv', 'paper_nav_growth20.csv', 'paper_nav_q30.csv', 'paper_nav_growth30.csv', 'paper_nav_new10.csv', 'paper_nav_power8.csv'].map(n => loadCsv(n, force, '', 400)))); resolveKeys(); try { notifyImp(); } catch (e) {} try { notifyEscape(); } catch (e) {} }
 const listRows = n => (LISTS[n] || {}).rows || null;
 let keysTried = false;
 async function resolveKeys() {   // stocks on the lists that the live feed does not track yet: look their Upstox keys up once
