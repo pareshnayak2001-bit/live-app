@@ -100,7 +100,7 @@
   .list .row { display:flex; align-items:center; gap:10px; padding:9px 2px; border-bottom:1px solid var(--line); cursor:pointer; }
   .list .row:last-child { border-bottom:0; }
   .list .row .grow { min-width:0; overflow:hidden; text-overflow:ellipsis; }
-  .movers { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  .movers { display:grid; grid-template-columns:1fr 1fr; gap:14px 28px; } .seg.mvseg { display:none; margin-bottom:8px; } .mv .n { display:inline-block; min-width:24px; font-size:11.5px; color:var(--mute); }
   .mv { display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px dashed var(--line); cursor:pointer; font-variant-numeric:tabular-nums; }
   .thg { border-top:1px solid var(--line); padding:8px 0; } .thg summary { list-style:none; cursor:pointer; } .thg summary::-webkit-details-marker { display:none; }
   .thh { display:flex; align-items:center; gap:6px; flex-wrap:wrap; } .thh .r { margin-left:auto; } .thr { font:700 12px inherit; color:var(--mute); min-width:28px; }
@@ -160,7 +160,7 @@
     main { padding:12px 10px 96px; } .card { padding:13px; border-radius:12px; } .grid { gap:10px; }
     .hbar { padding:9px 12px; } .ticker { padding:6px 12px; }
     .hide-s { display:none; } th, td { padding:8px 5px; } .hero { font-size:26px; } .kv .v { font-size:19px; }
-    .movers { grid-template-columns:1fr; }
+    .movers { grid-template-columns:1fr; } .seg.mvseg { display:flex; } .mvseg button { flex:1; padding:8px; } .movers .mvh, .movers.g .l, .movers.l .g { display:none; }   /* phone: one list at a time, so Losers is not 50 rows down */
     .tiles { grid-template-columns:repeat(auto-fill, minmax(66px, 1fr)); }
   }
   @media (max-width: 760px) { body:not(.full) .sx { display:none; } }
@@ -835,7 +835,8 @@ function renderToday(M, PF) {
   const all = []; for (const [s, k] of universe()) { const x = price(s, k), c = chg(x.ltp, x.cp); if (c != null) all.push([s, c, x.lv]); }
   all.sort((a, b2) => b2[1] - a[1]);
   const adl = (LS.get('adl', {})[ist().date] || []);
-  const mv = arr => arr.map(([s, c, l]) => `<div class="mv" data-s="${s}"><span class="symb">${s}</span><span>${f2(l)} &nbsp;${pc(c)}</span></div>`).join('');
+  const TOPN = 50, gain = all.filter(a => a[1] > 0).slice(0, TOPN), lose = all.filter(a => a[1] < 0).slice(-TOPN).reverse(), side = LS.get('mvSide', 'g') === 'l' ? 'l' : 'g';
+  const mv = arr => arr.map(([s, c, l], i) => `<div class="mv" data-s="${s}"><span><span class="n">${i + 1}</span><span class="symb">${s}</span></span><span>${f2(l)} &nbsp;${pc(c)}</span></div>`).join('');
   const myH = myHoldings(true).length ? myHoldings().filter(h => h.qty > 0) : [], myV = myH.reduce((a, h) => a + h.val, 0), myD = myH.reduce((a, h) => a + h.todayRs, 0);
   const cdh = countdowns().map(([k, v, c]) => `<div><div class="k">${k}</div><div class="v ${c}">${v}</div></div>`).join('') + (myH.length
     ? `<div data-gov="my" style="cursor:pointer"><div class="k">My portfolio today</div><div class="v">${rs(myD)} <span style="font-size:13px">${myV - myD ? pc(100 * myD / (myV - myD)) : ''}</span></div></div>`
@@ -857,8 +858,10 @@ function renderToday(M, PF) {
         <div><div class="k">Up / down 4%+</div><div class="v"><span class="up">${b.up4}</span> / <span class="dn">${b.dn4}</span></div></div><div><div class="k">20-day highs</div><div class="v">${b.hi20}</div></div></div>
       <div class="stack"><i style="width:${b.n ? 100 * b.adv / b.n : 0}%;background:var(--up)"></i><i style="width:${b.n ? 100 * (b.n - b.adv - b.dec) / b.n : 0}%;background:var(--mute)"></i><i style="width:${b.n ? 100 * b.dec / b.n : 0}%;background:var(--dn)"></i></div>
       <div style="margin-top:12px">${lineChart([{ pts: adl.map(p => [p[0], p[1]]), color: 'var(--acc)', area: true }], { h: 120, refs: [{ y: 0, label: '' }], xfmt: hhmm, yfmt: v => (v > 0 ? '+' : '') + Math.round(v), empty: 'Advance − decline line builds up while the app is open in market hours.' })}</div></div>
-    <div class="card c12 x nf"><h3>Top movers <span class="r mute">of ${all.length} stocks tracked</span></h3><div class="movers"><div><div class="mute" style="font-size:12px;margin-bottom:4px">Gainers</div>${mv(all.slice(0, 8))}</div><div><div class="mute" style="font-size:12px;margin-bottom:4px">Losers</div>${mv(all.slice(-8).reverse())}</div></div></div>
+    <div class="card c12 x nf"><h3>Top movers <span class="r mute">of ${all.length} stocks tracked</span></h3><div class="seg mvseg">${[['g', `Top ${gain.length} gainers`], ['l', `Top ${lose.length} losers`]].map(([k, l]) => `<button data-mvside="${k}" class="${side === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <div class="movers ${side}"><div class="g"><div class="mute mvh" style="font-size:12px;margin-bottom:4px">Top ${gain.length} gainers</div>${mv(gain) || '<div class="empty">No stock is up yet today.</div>'}</div><div class="l"><div class="mute mvh" style="font-size:12px;margin-bottom:4px">Top ${lose.length} losers</div>${mv(lose) || '<div class="empty">No stock is down yet today.</div>'}</div></div></div>
   </div>`;
+  $('v-today').querySelectorAll('[data-mvside]').forEach(b => b.onclick = () => { LS.set('mvSide', b.dataset.mvside); render(); });
   const fb = $('focusbtn'); if (fb) fb.onclick = () => { LS.set('focus', !FOCUS()); document.body.classList.toggle('focus', FOCUS()); render(); };
   const nk = (D.indices.find(i => i.name === 'NIFTY 50') || {}).key;
   if (nk) candles(nk, 'intra').then(c => { const el = $('niftyChart'); if (!el || view !== 'today') return;
@@ -3967,7 +3970,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v13.3 · 31 Dec';
+const APPV = 'v13.5 · 31 Dec';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
