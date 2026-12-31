@@ -234,6 +234,7 @@
 <script src="lab/lab.js"></script>
 <script src="where/data.js"></script>
 <script src="where/where.js"></script>
+<script src="where/escape.js"></script>
 <script src="score/score.js"></script>
 <script src="plan/plan.js"></script>
 <script>
@@ -824,7 +825,7 @@ const FOCUS = () => !!LS.get('focus', false);
 function renderToday(M, PF) {
   document.body.classList.toggle('focus', FOCUS());
   const b = M.br, m = D.mood || {}, n50 = M.idx.find(i => i.name === 'NIFTY 50') || {};
-  const rule = b.above200 == null ? '' : b.above200 >= 40 ? '100% stocks' : b.above200 >= 25 ? '50% stocks · 50% gold' : 'All gold';
+  const crash = escapeNow().crash, rule = crash ? 'All gold (crash rule)' : b.above200 == null ? '' : b.above200 >= 40 ? '100% stocks' : b.above200 >= 25 ? '50% stocks · 50% gold' : 'All gold';
   const att = [];
   for (const pf of PF) for (const r of pf.rows) {
     if (r.st.k !== 'hold') att.push({ s: r.sym, pri: RANK[r.st.k], html: `<span class="pill p-${r.st.k}">${r.st.t}</span>`, why: `${pf.title} · ${r.gap == null ? '' : r.gap.toFixed(1) + '% above exit'}` });
@@ -843,7 +844,7 @@ function renderToday(M, PF) {
     <div class="card c8"><h3>NIFTY 50 · today <span class="r">${n50.ltp ? `<b class="num" style="font-size:15px;color:var(--ink)">${f2(n50.ltp)}</b> ${pc(n50.chg)}` : ''}</span></h3><div id="niftyChart"><div class="empty">Loading chart…</div></div></div>
     <div class="c12 nf" style="display:contents">${fiiCard()}</div>
     <div class="card c4"><h3>Market regime <span class="r mute">live</span></h3>${gauge(b.above200)}
-      <div style="text-align:center"><div class="mute" style="font-size:12px">stocks above their 200-day average</div><div style="font-weight:700;margin-top:4px">MID 10 rule now: <span style="color:${brColor(b.above200)}">${rule}</span></div></div>
+      <div style="text-align:center"><div class="mute" style="font-size:12px">stocks above their 200-day average</div><div style="font-weight:700;margin-top:4px">MID 10 rule now: <span style="color:${crash ? 'var(--dn)' : brColor(b.above200)}">${rule}</span></div></div>
       <div style="margin-top:12px;font-size:12.5px">${m.signal ? `<b>${esc(m.signal)}</b> <span class="mute">last evening</span>` : ''}${(m.warnings || []).map(w => `<div class="warn">⚠ ${esc(w)}</div>`).join('')}</div></div>
     ${PF.map(pf => `<div class="card c6${isFinal(ports().find(q => q.id === pf.id) || {}) ? '' : ' nf'}" data-go="${pf.id}" style="cursor:pointer"><h3>${pf.title} <span class="r">${statusPills(pf.rows)}</span></h3>
       <div class="kv"><div><div class="k">Value</div><div class="v">₹${f0(pf.value)}</div></div><div><div class="k">Today</div><div class="v">${rs(pf.dayRs)}</div><div class="s">${pc(pf.day)}</div></div>
@@ -2005,7 +2006,7 @@ function themesMini() {   // Heatmap: the top improving groups at a glance
     ${R.map(g => `<div style="padding:7px 0;border-top:1px solid var(--line)"><b>${esc(g.g)}</b> <span class="mute">#${g.rank5 ?? '–'}→#${g.rank}</span> <span class="up">▲${g.chg ?? 0}</span> <span class="pill ${g.steam === 'Holding' ? 'p-hold' : 'p-below'}" style="font-size:9.5px">${g.steam}</span>
       <div style="font-size:12px;margin-top:3px">${g.stocks.slice(0, 5).map(x => `<span class="symb" data-s="${esc(x.s)}" style="cursor:pointer">${esc(x.s)}</span><small class="mute"> ${x.rs}</small>`).join(' · ')}</div></div>`).join('')}</div>`;
 }
-async function loadLists(force) { loadRisk(force); loadNpe(force); loadCtest(force).then(() => view === 'risk' && renderRisk()); loadSmart(force); loadThemes(force); await Promise.all(['fund_app.csv', 'universe_board.csv', 'quality_app.csv', 'quality_list.csv', 'watch150.csv', 'ipo_tracker.csv', 'patterns.csv', 'crash_auto.csv', 'alerts_log.csv', 'stock_checks.csv', 'bse_only_top.csv', 'growth_list.csv', 'guidance.csv', 'strong_list.csv', 'everyday_brands.csv', 'verdicts.csv', 'tight_setups.csv', 'nitin_setups.csv', 'eps_pe.csv', 'stock_groups.csv', 'industry_ranks.csv', 'badges.csv', 'improving.csv', 'cheap_growers.csv', 'rerating.csv', 'quality_screen.csv', 'quality_screen_log.csv', 'minis.csv', 'quality_score.csv', 'nemotron_view.csv', 'qwen_view.csv', 'gemini_view.csv', 'cohorts.csv'].map(n => loadCsv(n, force)).concat([loadNew(force)],
+async function loadLists(force) { loadRisk(force); loadNpe(force); loadCsv('nifty_pe.csv', force).then(() => ['risk', 'today'].includes(view) && render()); loadCtest(force).then(() => view === 'risk' && renderRisk()); loadSmart(force); loadThemes(force); await Promise.all(['fund_app.csv', 'universe_board.csv', 'quality_app.csv', 'quality_list.csv', 'watch150.csv', 'ipo_tracker.csv', 'patterns.csv', 'crash_auto.csv', 'alerts_log.csv', 'stock_checks.csv', 'bse_only_top.csv', 'growth_list.csv', 'guidance.csv', 'strong_list.csv', 'everyday_brands.csv', 'verdicts.csv', 'tight_setups.csv', 'nitin_setups.csv', 'eps_pe.csv', 'stock_groups.csv', 'industry_ranks.csv', 'badges.csv', 'improving.csv', 'cheap_growers.csv', 'rerating.csv', 'quality_screen.csv', 'quality_screen_log.csv', 'minis.csv', 'quality_score.csv', 'nemotron_view.csv', 'qwen_view.csv', 'gemini_view.csv', 'cohorts.csv'].map(n => loadCsv(n, force)).concat([loadNew(force)],
   [loadCsv('market_monitor.csv', force, 'state/', 70)], ['paper_nav_mid10.csv', 'paper_nav_mid10b.csv', 'paper_nav.csv', 'paper_nav_mid.csv', 'paper_nav_midsmall.csv', 'paper_nav_q10.csv', 'paper_nav_growth10.csv', 'paper_nav_growth20.csv', 'paper_nav_q30.csv', 'paper_nav_growth30.csv', 'paper_nav_new10.csv', 'paper_nav_power8.csv'].map(n => loadCsv(n, force, '', 400)))); resolveKeys(); try { notifyImp(); } catch (e) {} }
 const listRows = n => (LISTS[n] || {}).rows || null;
 let keysTried = false;
@@ -3427,8 +3428,8 @@ function crashCheck() {
   const lm = M && M.length ? M[M.length - 1] : null;
   const br = j && j.breadth200 != null ? +j.breadth200 : lm ? n(lm['above_200dma_%']) : null;
   const C = [];   // [light 'g'|'a'|'r'|'n', name, reading, trust key, explain]
-  if (br != null) C.push([br >= 40 ? 'g' : br >= 25 ? 'a' : 'r', 'Market breadth (MID 10 rule)', `${br.toFixed(0)}% of stocks are above their 200-day average. ${br >= 40 ? 'Healthy: MID 10 stays fully in shares.' : br >= 25 ? 'Weak: on rebalance day MID 10 goes half to gold.' : 'Very weak: on rebalance day MID 10 goes all to gold.'}`, 'act',
-    'The share of NSE stocks trading above their 200-day average. 40% or more = normal. Below 40% MID 10 puts half in GOLDBEES, below 25% all of it. This is the only market check the system acts on.']);
+  if (br != null) C.push([br >= 40 ? 'g' : br >= 25 ? 'a' : 'r', 'Market breadth (MID 10 rule)', `${br.toFixed(0)}% of stocks are above their 200-day average. ${br >= 40 ? 'Healthy: MID 10 stays fully in shares.' : br >= 25 ? 'Weak: MID 10 and GROWTH 10 go half to gold on the next trading day.' : 'Very weak: MID 10 and GROWTH 10 go all to gold on the next trading day.'}`, 'act',
+    'The share of NSE stocks trading above their 200-day average. 40% or more = normal. Below 40% MID 10 puts half in GOLDBEES, below 25% all of it. The system acts on this and on the 7% crash rule in the escape plan.']);
   if (j && j.score != null) C.push([j.level === 'HIGH' ? 'r' : j.level === 'ELEVATED' ? 'a' : 'g', 'Stress score', `${(+j.score).toFixed(0)} of 100: ${j.level}. ${({ LOW: 'Markets are calm.', NORMAL: 'Usual ups and downs.', ELEVATED: 'More nervous than usual.', HIGH: 'Very nervous. In past years this often came near the bottom, not the top.' })[j.level] || ''}`, 'info',
     'One number from 5 inputs: NIFTY vs its 200-day average, how much NIFTY swings, US VIX, the rupee, and emerging markets. It describes stress today well, but it cannot tell a fall in advance.']);
   if (j && j.early_warning != null) C.push([j.early_warning ? 'a' : 'g', 'Early warning (narrow rally)', j.early_warning ? 'ON: NIFTY is near its high but fewer than half the stocks are in an uptrend.' : 'Off: the rally is broad.', 'weak',
@@ -3444,9 +3445,9 @@ function crashCheck() {
       C.push(['n', 'Old crash sheet BUY/SELL', `${g.SIGNAL} since ${dmy(tms(g.date + 'T15:30:00+05:30'))} (flipped ${flips} times in 2 months).`, 'bad',
         'The BUY/SELL from your old CRASH ENGINE sheet. Tested 2017-2026 it was wrong more often than a coin toss: 83% of its signals were false alarms. Shown only for reference. Ignore it.']); } }
   const red = C.filter(c => c[0] === 'r' && c[3] !== 'bad'), amb = C.filter(c => c[0] === 'a' && c[3] !== 'bad');
-  let tone, head, todo;
-  if (br != null && br < 40) { tone = br < 25 ? 'r' : 'a'; head = br < 25 ? 'Market very weak' : 'Market weak';
-    todo = `MID 10's rule moves ${br < 25 ? 'all' : 'half'} of it into gold (GOLDBEES) on the next rebalance day (${nextRebalance()}) if breadth is still below ${br < 25 ? 25 : 40}%. Nothing to do before that day.`; }
+  let tone, head, todo; const E = escapeNow();   // 31 Dec 2026: the crash rule counts too, and the engine acts the day after a signal, not on rebalance day
+  if (E.on) { tone = E.gold === 1 ? 'r' : 'a'; head = E.crash ? 'Crash signal is on' : E.gold === 1 ? 'Market very weak' : 'Market weak';
+    todo = `MID 10 and GROWTH 10 move ${E.gold === 1 ? 'all' : 'half'} of their money into gold (GOLDBEES) on the next trading day. Follow 🔁 Rebalance. For other shares, see the escape plan below.`; }
   else if (red.length || amb.length) { tone = 'a'; head = 'Some nerves, no crash signal';
     todo = `Nothing to sell. MID 10 and GROWTH 10 follow their own rules. Go a little slower with extra buys outside the system. Watching: ${[...red, ...amb].map(c => c[1].toLowerCase()).join(', ')}.`; }
   else { tone = 'g'; head = 'Calm. No crash warning'; todo = 'Nothing to do. Hold MID 10 and GROWTH 10 as usual. New buys are fine.'; }
@@ -3484,7 +3485,7 @@ function renderRisk() {
     <div style="font-size:24px;font-weight:800;color:${RK_COL[K.tone]};margin:4px 0 6px">${K.tone === 'g' ? '🟢' : K.tone === 'a' ? '🟠' : '🔴'} ${K.head}</div>
     <div style="font-size:14.5px;line-height:1.5"><b>What to do:</b> ${esc(K.todo)}</div>
     <div style="margin-top:12px">${K.C.map(c => `<details class="rkrow"><summary><span class="rkdot" style="background:${RK_COL[c[0]]}"></span><span style="flex:1;min-width:0"><b style="${c[3] === 'bad' ? 'color:var(--mute)' : ''}">${esc(c[1])}</b><br><span style="font-size:13px;${c[3] === 'bad' ? 'color:var(--mute)' : ''}">${esc(c[2])}</span></span><span class="pill ${RK_TRUST[c[3]][0]}" style="font-size:10px;align-self:flex-start">${RK_TRUST[c[3]][1]}</span></summary><div class="hint" style="margin:6px 0 2px 22px">${esc(c[4])}</div></details>`).join('')}</div>
-    <p class="hint">Tap any line to see what it means. Backtests from 2007: no free data warns of a 10% fall reliably in advance, so only the breadth rule changes what MID 10 holds.</p></div>`;
+    <p class="hint">Tap any line to see what it means. Backtests from 2007: no free data warns of a 10% fall reliably in advance, so only the escape plan signals change what MID 10 and GROWTH 10 hold.</p></div>`;
   let more = sec('myfall', '💥 My stocks if the market falls', 'your real holdings: loss in ₹, biggest sector and biggest stock', myFallHtml());
   if (CRISK && CRISK.j && CRISK.j.score != null) more += sec('stress', '📈 Stress score in detail', 'the 5 inputs and its 1-year line', stressHtml().replace(/^<div class="card c12">/, '<div>'));
   if (CTEST && CTEST.j) more += sec('ctest', '🧪 Crash test: our system in past falls', 'how far MID 10 + GROWTH 10 fell in every 10%+ market fall since 2015', crashTestHtml());
@@ -3493,7 +3494,7 @@ function renderRisk() {
   more += sec('breadth', '📊 Market breadth', 'Breadth Ledger, stocks above averages, new highs and lows, Stockbee monitor', `<div class="grid">${ledgerHtml()}${breadthHtml()}${monitorHtml()}</div>`);
   if (X && X.length) more += sec('table', '🗂 Old crash sheet: last 20 days', 'gold, silver, crude, dollar, VIX… (reference only)', oldCrashTable(X, K));
   if (X && X.length) more += sec('charts', '📉 Charts, 1 year', 'NIFTY 500 vs 500-day, VIX, gold, crude…', oldCrashCharts(X));
-  $('v-risk').innerHTML = `<div class="grid">${top}${more}
+  $('v-risk').innerHTML = `<div class="grid">${top}${escapeHtml()}${more}
     <div class="card c12"><p class="hint" style="margin:0">Info only, built by itself every weekday evening from free data (NSE, Yahoo, FRED). <a href="https://docs.google.com/spreadsheets/d/1NXK31x8q3ARKWlzmGXljYPsQCxQr9mMts3IxyU33Dzc/edit" target="_blank" rel="noopener">Old sheet ↗</a></p></div></div>`;
   bindNew($('v-risk'));
   $('v-risk').querySelectorAll('[data-npe]').forEach(b => b.onclick = () => { LS.set('npeR', b.dataset.npe); renderRisk(); });
@@ -3537,8 +3538,8 @@ function verdictHtml(M, PF, rule) {
   if (sell.length) L.push(['dn', '🔴', `<b>SELL at today's close:</b> ${sell.map(r => r.sym).join(', ')} (Friday, below the weekly SuperTrend line). The evening run makes the paper trade.`]);
   if (below.length) L.push(['warn', '🟠', `${below.map(r => r.sym).join(', ')} ${below.length > 1 ? 'are' : 'is'} below the exit line. Nothing to do yet: the rule decides at Friday's close.`]);
   if (watch.length) L.push(['warn', '🟡', `${watch.map(r => r.sym).join(', ')} within 2% of the exit line.`]);
-  if (!sell.length && !below.length) L.push(['up', '🟢', `All ${rows.length} MID 10 stocks are HOLD. No buying or selling until the ${nextRebalance()} rebalance${sell.length ? '' : ' (or a Friday exit)'}.`]);
-  if (M.br.above200 != null) L.push([M.br.above200 >= 40 ? 'up' : 'warn', '🌡', `Breadth ${M.br.above200.toFixed(0)}% → MID 10 rule now: <b>${rule}</b>. If the rule changes, the evening run acts the same day (trade at the next close).`]);
+  if (!sell.length && !below.length && !escapeNow().on) L.push(['up', '🟢', `All ${rows.length} MID 10 stocks are HOLD. No buying or selling until the ${nextRebalance()} rebalance${sell.length ? '' : ' (or a Friday exit)'}.`]);
+  if (M.br.above200 != null) L.push([escapeNow().crash ? 'dn' : M.br.above200 >= 40 ? 'up' : 'warn', '🌡', `Breadth ${M.br.above200.toFixed(0)}% → MID 10 rule now: <b>${escapeNow().crash ? 'all gold (crash rule)' : rule}</b>. If the rule changes, the evening run acts the same day (trade at the next close).`]);
   if (listRows('crash_auto.csv') || (CRISK && CRISK.j)) { const k = crashCheck(); L.push([k.tone === 'r' ? 'dn' : k.tone === 'a' ? 'warn' : 'up', '🚨', `<span data-gov="risk" style="cursor:pointer">Crash check: <b>${esc(k.head)}</b> →</span>`]); }
   const fl = flaggedMine(7); if (fl.length) { const r = fl.filter(x => x.lvl === 'red'); L.unshift([r.length ? 'dn' : 'warn', r.length ? '🔴' : '🟠', `<span data-gov="lists" style="cursor:pointer">${r.length ? '<b>Bad news</b>' : 'News to read'} on ${[...new Set(fl.map(x => x.s))].slice(0, 4).join(', ')}: ${esc(fl[0].sub.slice(0, 90))}… →</span>`]); }
   const hit = LS.get('palerts', []).filter(a => a.done && a.at).length; if (hit) L.push(['', '🔔', `${hit} of your price alerts have hit. <span data-gov="lists" style="cursor:pointer;color:var(--acc)">See them →</span>`]);
@@ -3966,7 +3967,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v13.2 · 30 Dec';
+const APPV = 'v13.3 · 31 Dec';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
@@ -5066,7 +5067,7 @@ function render() {
   alerts(M, PF); checkPriceAlerts(); recordAdl(M);
   $('ticker').innerHTML = M.idx.map(i => `<span><b>${i.name}</b>${i.name === 'INDIA VIX' ? f2(i.ltp) : f0(i.ltp)} ${pc(i.chg)}</span>`).join('') + `<span><b>GOLD</b>${f2(M.gold.ltp)} ${pc(M.gold.chg)}</span>` + (errMsg ? `<span class="dn">${esc(errMsg)}</span>` : '');
   diaryNag();
-  if (view === 'today') { renderToday(M, PF); const g0 = $('v-today').querySelector('.grid'); if (g0) g0.insertAdjacentHTML('afterbegin', diaryTodayHtml()); }
+  if (view === 'today') { renderToday(M, PF); const g0 = $('v-today').querySelector('.grid'); if (g0) g0.insertAdjacentHTML('afterbegin', escapeBanner() + diaryTodayHtml()); }
   else if (view === 'heat') renderHeat();
   else if (view === 'more') renderMore(M);
   else if (view === 'my') { if (!document.activeElement.closest('#v-my input:not([type=checkbox]), #v-my select, #v-my textarea')) { if (book === 'where') renderWhere(); else if (book === 'goal') renderGoal(); else if (book === 'score') renderScore(); else if (book === 'wealth') renderWealth(); else if (book === 'funds') renderFunds(); else if (book === 'rebal') renderRebal(PF); else if (book === 'decide') renderDecide(PF); else if (book === 'diary') renderDiary(); else renderMy(PF, book === 'paper' ? 'paper' : 'real'); } }

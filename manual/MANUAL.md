@@ -539,6 +539,8 @@ Inside bar, NR7, volume surge, gap-up, gap filling, shakeout, biggest volume day
 | Money running to safety | Gold, dollar and bond yields all jumping | ℹ️ Info only |
 | Old crash sheet BUY/SELL | Your old CRASH ENGINE sheet's signal | ❌ Unreliable: ignore (worse than chance since 2017, 83% false alarms) |
 
+**🚪 Escape plan card** (also in My money → 🛡 Where to be): the market signals MID 10 and GROWTH 10 already follow, read for any other shares you picked. Under 40% breadth: half to GOLDBEES; under 25%: all; NIFTY 50 down 7% in 5 trading days: all, for 20 trading days; a share whose weekly SuperTrend turns down on Friday is sold. It shows each signal's reading, the NIFTY close that would turn the crash signal on, and when to go back. When a signal is on, a card also shows at the top of Today. Mutual funds stay. Info only: it places no orders.
+
 **Stress score 0–100** = the average of 5 percentiles, each against its own history since 2005, smoothed over 5 days:
 NIFTY vs its 200-day average, NIFTY's 20-day swings, the US VIX, the rupee's 3-month move, and emerging markets vs their 200-day.
 LOW under 50, NORMAL 50–65, ELEVATED 65–80, HIGH 80+. It describes stress now; it does not predict a fall.
