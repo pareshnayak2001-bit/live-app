@@ -63,6 +63,20 @@ function labStats(nav, dates, a = '2003', b = '2100') {
   let pk = -1, dd = 0, ddAt = ''; for (let i = i0; i <= i1; i++) { pk = Math.max(pk, nav[i]); const f = nav[i] / pk - 1; if (f < dd) { dd = f; ddAt = dates[i]; } }
   return { cagr: Math.pow(nav[i1] / nav[i0], 365.25 * 864e5 / (new Date(dates[i1]) - new Date(dates[i0]))) - 1, dd, ddAt };
 }
+/* v13.7 (from NSE Compass): keep a fixed share in gold beside the rule, and make the past less kind. gold = share 0..1; cutS / cutG = points a year taken off stocks / gold.
+   Set back to its shares each April, with the trade cost and a rough 5% tax on what is sold, as NSE Compass does. */
+function labMix(D, X, gold, cutS = 0, cutG = 0, cost = 1, tax = true) {
+  if (!gold && !cutS) return X;
+  const q0 = Math.max(0, D.months.indexOf(X.dates[0])), nav = [1], u = [1 - gold, gold];
+  for (let i = 1; i < X.nav.length; i++) {
+    u[0] *= X.nav[i] / X.nav[i - 1] * Math.exp(-cutS / 1200 / 1.2); u[1] *= (1 + D.mk[q0 + i - 1][2]) * Math.exp(-cutG / 1200 / 1.2); let v = u[0] + u[1];
+    if (gold && X.dates[i].slice(5, 7) === '04') { const mv = Math.abs(u[0] - v * (1 - gold)) + Math.abs(u[1] - v * gold); v -= mv * .003 * cost + (tax ? mv / 2 * .05 : 0); u[0] = v * (1 - gold); u[1] = v * gold; }
+    nav.push(v);
+  }
+  return { ...X, nav };
+}
+/* every start month: how often you had lost money after yrs years, and the worst case (total, not a year) */
+function labHold(nav, yrs) { const k = 12 * yrs, a = []; for (let i = 0; i + k < nav.length; i++) a.push(nav[i + k] / nav[i] - 1); return a.length ? { lost: a.filter(v => v < 0).length / a.length, worst: Math.min(...a) } : null; }
 const labYears = (nav, dates) => { const o = {}; dates.forEach((d, i) => { const y = d.slice(0, 4); if (i) { const p = dates[i - 1].slice(0, 4); (o[p] ??= [nav[i - 1], 0])[1] = nav[i]; } }); return Object.entries(o).map(([y, [a, b]]) => [y, b / a - 1]); };
 const LAB_UP = [['d200', '>', 0], ['gc', '>', 0], ['hi', '<', 25]];
 const LAB_PRESETS = [
@@ -73,14 +87,14 @@ const LAB_PRESETS = [
   { id: 'fallen', name: 'Beaten-down stocks', n: 10, keep: 20, lo: 1, hi: 500, rank: ['hi'], cond: [['hi', '>', 40]], wild: false, mkt: false, st: false },
   { id: 'calm', name: 'Calm large stocks', n: 20, keep: 40, lo: 1, hi: 100, rank: ['-vol'], cond: [['d200', '>', 0]], wild: false, mkt: false, st: false },
 ];
-if (typeof module !== 'undefined') module.exports = { labParse, labRun, labStats, labYears, labPick, labVal, LAB_PRESETS };
+if (typeof module !== 'undefined') module.exports = { labParse, labRun, labStats, labYears, labPick, labVal, labMix, labHold, LAB_PRESETS };
 
 /* ───────── screen (Lists → 💡 Ideas & setups → 🧪 Strategy Lab) ───────── */
 let LABD = null, labErr = '', labBusy = false; const labMemo = new Map();
 const LAB_SIZE = [['1-100', 'Large (100 most traded)', 1, 100], ['101-250', 'Mid', 101, 250], ['251-500', 'Small', 251, 500], ['101-500', 'Mid + small', 101, 500], ['1-500', 'All 500', 1, 500]];
 const LAB_RANK = [['mom', 'Momentum score (6 + 12 months, for its risk)'], ['vw', 'Holders in profit (price vs average buyer)'], ['res', 'Momentum beyond the market'], ['r3', '3-month return'], ['r6', '6-month return'], ['r12', '12-month return'], ['volr', 'Volume rising'], ['-hi', 'Closest to 52-week high'], ['lo', 'Furthest above 52-week low'], ['-r1', 'Biggest 1-month fall'], ['hi', 'Furthest below 52-week high'], ['-vol', 'Calmest'], ['-beta', 'Lowest beta'], ['-rank', 'Least traded']];
 const labR = () => ({ tax: true, cost: 1, from: '2003', ...LAB_PRESETS[0], ...LS.get('labR', {}) });
-const labKey = R => JSON.stringify([R.n, R.keep, R.lo, R.hi, R.rank, R.cond, R.wild, R.mkt, R.st, R.tax, R.cost]);
+const labKey = R => JSON.stringify([R.n, R.keep, R.lo, R.hi, R.rank, R.cond, R.wild, R.mkt, R.st, R.tax, R.cost, ...(R.gold ? [R.gold] : [])]);
 async function labLoad() {
   if (LABD || labBusy) return; labBusy = true; labErr = '';
   try { const r = await fetch('lab/history.bin.gz'); if (!r.ok) throw new Error('file not found'); let b = await r.arrayBuffer(); const h = new Uint8Array(b, 0, 2);
@@ -88,7 +102,8 @@ async function labLoad() {
     LABD = labParse(b); } catch (e) { labErr = e.message || String(e); }
   labBusy = false; if (view === 'lists' && listSel === 'lab') render();
 }
-function labCalc(R) { const k = labKey(R); if (!labMemo.has(k)) { if (labMemo.size > 40) labMemo.clear(); labMemo.set(k, labRun(LABD, { ...R, from: '2003' })); } return labMemo.get(k); }
+const LAB_SOFT = [['0', 'As tested', 0, 0], ['1', 'Stocks earn 5 points less', 5, 0], ['2', 'Stocks 8 less, gold 4 less', 8, 4]];
+function labCalc(R0) { const R = { ...R0, gold: 0 }, k = labKey(R); if (!labMemo.has(k)) { if (labMemo.size > 40) labMemo.clear(); labMemo.set(k, labRun(LABD, { ...R, from: '2003' })); } return labMemo.get(k); }
 function labNow(R) {                                                        // tonight's list; falls back to the last month in the history file
   const T = jx('state/lab_today.json');
   if (T && T.rows) { const c = Object.fromEntries(T.keys.map((k, i) => [k, i + 1])); return { d: T.date, L: labPick(T.rows, (k, r) => r[c[k]] == null ? NaN : r[c[k]], R).map(r => ({ s: r[0], g: k => r[c[k]] })) }; }
@@ -98,7 +113,7 @@ function labNow(R) {                                                        // t
 const LAB_ERAS = [['2003–12', '2003', '2013'], ['2013–19', '2013', '2020'], ['2020–now', '2020', '2100']];
 function labHtml() {
   if (!LABD) { labLoad(); return `<div class="card c12"><h3>🧪 Strategy Lab</h3><div class="empty">${labErr ? 'Could not open the price history: ' + esc(labErr) + '. <button class="btn" data-labretry>Try again</button>' : 'Loading 23 years of prices (2 MB, once)…'}</div></div>`; }
-  const R = labR(), X = labCalc(R), B = labCalc({ ...LAB_PRESETS[0], tax: R.tax, cost: R.cost }), saved = LS.get('labSaved', []);
+  const R = labR(), sf = LAB_SOFT[+LS.get('labSoft', 0)] || LAB_SOFT[0], X = labMix(LABD, labCalc(R), (R.gold || 0) / 100, sf[2], sf[3], R.cost, R.tax), B = labMix(LABD, labCalc({ ...LAB_PRESETS[0], tax: R.tax, cost: R.cost }), 0, sf[2], sf[3], R.cost, R.tax), saved = LS.get('labSaved', []);
   const p1 = (v, s) => v == null ? '–' : `${s && v > 0 ? '+' : ''}${(100 * v).toFixed(1)}%`, S = labStats(X.nav, X.dates), SB_ = labStats(B.nav, B.dates), SN = labStats(X.nif, X.dates), same = labKey(R) === labKey({ ...LAB_PRESETS[0], tax: R.tax, cost: R.cost });
   const era = LAB_ERAS.map(([l, a, b]) => [l, labStats(X.nav, X.dates, a, b), labStats(B.nav, B.dates, a, b), labStats(X.nif, X.dates, a, b)]);
   const won = era.filter(e => e[1].cagr > e[2].cagr).length, wonN = era.filter(e => e[1].cagr > e[3].cagr).length, tries = LS.get('labTries', []).length;
@@ -125,7 +140,9 @@ function labHtml() {
       <label class="fl">Stocks held<input class="f" type="number" inputmode="numeric" min="1" max="50" data-labn="n" value="${R.n}"></label>
       <label class="fl">Keep while in top<input class="f" type="number" inputmode="numeric" min="1" max="200" data-labn="keep" value="${R.keep}"></label>
       <label class="fl wide">Rank by<select class="f" data-labrk="0">${opt(LAB_RANK, R.rank[0])}</select></label>
-      <label class="fl wide">and also by (optional)<select class="f" data-labrk="1">${opt([['', '–'], ...LAB_RANK], R.rank[1] || '')}</select></label></div>
+      <label class="fl wide">and also by (optional)<select class="f" data-labrk="1">${opt([['', '–'], ...LAB_RANK], R.rank[1] || '')}</select></label>
+      <label class="fl">Always in gold<select class="f" data-labgold>${opt([0, 10, 20, 25, 30, 40, 50].map(v => [v, v ? v + '% of the money' : 'None']), R.gold || 0)}</select></label>
+      <label class="fl wide">How careful<select class="f" data-labsoft>${opt(LAB_SOFT, sf[0])}</select></label></div>
     <div style="margin-top:14px;font-weight:650;font-size:13px">Only buy stocks where</div>
     ${R.cond.map(([k, o, v], i) => `<div class="labc"><select data-labc="${i}|0" aria-label="Reading">${opt(fl, k)}</select><select data-labc="${i}|1" aria-label="Compare">${opt([['>', 'at least'], ['<', 'at most']], o)}</select><input type="number" step="any" data-labc="${i}|2" value="${v}" aria-label="Value"><button class="btn" data-labx="${i}" aria-label="Remove this condition">✕</button></div>`).join('') || '<div class="hint" style="margin-top:4px">No conditions: every stock of this size can be bought.</div>'}
     <button class="btn" data-labadd style="margin-top:8px">+ Add a condition</button>
@@ -140,6 +157,7 @@ function labHtml() {
     ${lineChart([{ pts: lg(X.nif), color: 'var(--mute)', w: 1.4 }, ...(same ? [] : [{ pts: lg(B.nav), color: 'var(--warn)', w: 1.6 }]), { pts: lg(X.nav), color: 'var(--acc)', w: 2.2 }], { h: 230, xfmt: xf, yfmt: yf })}
     <div class="wrap"><table><thead><tr><th style="text-align:left">Period</th><th>This rule</th>${same ? '' : '<th>MID 10</th>'}<th>NIFTY 50</th><th>Worst fall</th></tr></thead><tbody>
       ${era.map(([l, a, b, n]) => `<tr><td style="text-align:left">${l}</td>${cell(a.cagr, 1)}${same ? '' : cell(b.cagr)}${cell(n.cagr)}${cell(a.dd)}</tr>`).join('')}</tbody></table></div>
+    <details style="margin-top:10px"><summary style="cursor:pointer;font-weight:600;font-size:13px">If you had started in any month</summary><div class="wrap"><table><thead><tr><th style="text-align:left">Held for</th><th>This rule lost money</th><th>Its worst result</th>${same ? '' : '<th>MID 10 lost money</th>'}<th>NIFTY 50 lost money</th></tr></thead><tbody>${[1, 3, 5, 10].map(y => { const a = labHold(X.nav, y), b = labHold(B.nav, y), n = labHold(X.nif, y), z = v => (100 * v.lost).toFixed(0) + '%'; return `<tr><td style="text-align:left">${y} year${y > 1 ? 's' : ''}</td><td><b>${z(a)}</b></td>${cell(a.worst)}${same ? '' : `<td>${z(b)}</td>`}<td>${z(n)}</td></tr>`; }).join('')}</tbody></table></div><p class="hint">Share of all start months since 2003 that ended below the money put in. The worst result is the total gain or loss, not a yearly rate.</p></details>
     <details style="margin-top:10px"><summary style="cursor:pointer;font-weight:600;font-size:13px">Year by year</summary><div class="wrap"><table><thead><tr><th style="text-align:left">Year</th><th>This rule</th>${same ? '' : '<th>MID 10</th>'}<th>NIFTY 50</th></tr></thead><tbody>${yr.slice().reverse().map(([y, v]) => `<tr><td style="text-align:left">${y}</td>${cell(v, 1)}${same ? '' : cell(yb.get(y))}${cell(yn.get(y))}</tr>`).join('')}</tbody></table></div></details>
     <p class="hint">${tries > 1 ? `You have tried ${tries} different rules on this device. ` : ''}The more rules you try, the more likely the best one is just lucky, so paper trade a winner for a few months before using real money. The test trades once a month at closing prices; real results will be lower. NIFTY is without dividends.</p></div>
   <div class="card c12"><h3>Stocks that match now <span class="r mute">${N.d} · ${N.L.length} match, top ${Math.min(R.n, N.L.length)} would be bought</span></h3>
@@ -155,6 +173,7 @@ function bindLab(el) {
   on('[data-labsz]', 'change', b => { const s = LAB_SIZE.find(z => z[0] === b.value); put({ lo: s[2], hi: s[3] }); });
   on('[data-labn]', 'change', b => { const n = b.dataset.labn, R = labR(), v = int(b.value, 1, n === 'n' ? 50 : 200); put(n === 'n' ? { n: v, keep: Math.max(v, R.keep) } : { keep: Math.max(R.n, v) }); });
   on('[data-labrk]', 'change', b => { const r = labR().rank.slice(); if (b.value) r[+b.dataset.labrk] = b.value; else r.length = 1; put({ rank: r }); });
+  on('[data-labgold]', 'change', b => put({ gold: +b.value })); on('[data-labsoft]', 'change', b => { LS.set('labSoft', b.value); b.blur(); render(); });
   on('[data-labc]', 'change', b => { const [i, j] = b.dataset.labc.split('|').map(Number), c = labR().cond.map(x => x.slice()); c[i][j] = j === 2 ? +b.value || 0 : b.value; put({ cond: c }); });
   on('[data-labx]', 'click', b => put({ cond: labR().cond.filter((_, i) => i !== +b.dataset.labx) }));
   on('[data-labadd]', 'click', () => put({ cond: [...labR().cond, ['r6', '>', 20]] }));
