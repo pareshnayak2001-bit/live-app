@@ -80,7 +80,7 @@
         trade = { bar: i, sig, entry: c[i], stop, risk, tgt: c[i] + p.tgtR * risk, hh: h[i], trail: NaN, hit: false, qty: Math.floor(Math.min(p.capital * p.riskPct / 100 / risk, p.capital * p.maxPos / 100 / c[i])) }; }
       if (comboL) ev.push({ i, k: 'combo', s: bs, rs: rsHigh }); if (comboS) ev.push({ i, k: 'comboS', s: rsc }); if (buyA && !comboL) ev.push({ i, k: 'buy', s: bs }); if (sellA && !comboS) ev.push({ i, k: 'sell', s: rsc });
       if (bo && !comboL) ev.push({ i, k: 'vcp' }); if (longB && !comboL) ev.push({ i, k: 'fvgL' }); if (shortB && !comboS) ev.push({ i, k: 'fvgS' }); if (p.longOnly && exitA) ev.push({ i, k: 'exitA' });
-      const cur = { inBull, inBear, sB, sR, mB, mR, aB, aR, rB, rR, adx: dm.adx[i], rsi: rsi[i], mrs, rsKnown, rsHigh, perf3, tt, ttOk, upB, dnB, near, dist, longB, shortB, V, shape, inBase, dry, ready, fresh, bo, cl, cs, buyA, exitA, above: c[i] > m3[i], below: c[i] < m3[i], bs, rsc, close: c[i], zB: bull.length, zR: bear.length };
+      const cur = { htfB, htfR, inBull, inBear, sB, sR, mB, mR, aB, aR, rB, rR, adx: dm.adx[i], rsi: rsi[i], mrs, rsKnown, rsHigh, perf3, tt, ttOk, upB, dnB, near, dist, longB, shortB, V, shape, inBase, dry, ready, fresh, bo, cl, cs, buyA, exitA, above: c[i] > m3[i], below: c[i] < m3[i], bs, rsc, close: c[i], zB: bull.length, zR: bear.length };
       S.push({ stUp: p.st && sB && trending ? st.line[i] : NaN, stDn: p.st && sR && trending ? st.line[i] : NaN, s1: p.st && p.smas ? m1[i] : NaN, s2: p.st && p.smas ? m2[i] : NaN, s3: p.st && p.smas ? m3[i] : NaN, ema: p.fvg ? emaB[i] : NaN,
         pe: p.plan && trade ? trade.entry : NaN, ps: p.plan && trade ? trade.stop : NaN, pt: p.plan && trade ? trade.tgt : NaN, pl: p.plan && trade ? trade.trail : NaN });
       pr = cur;

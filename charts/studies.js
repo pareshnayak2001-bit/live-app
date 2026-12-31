@@ -26,16 +26,24 @@ function volCalc(b, len, pp, p) {
   });
 }
 function drawVol({ ctx, chart, indicator, bounding, xAxis, yAxis }) {   // purple band = bull snort; HV / LV labels as in Simple Volume
-  const vr = chart.getVisibleRange(), R = indicator.result || [], w = chart.getBarSpace().bar; ctx.save(); ctx.font = '600 10px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; let lastX = -99;
+  const vr = chart.getVisibleRange(), R = indicator.result || [], w = chart.getBarSpace().bar; ctx.save(); ctx.font = '600 10px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; const hv = [];
   for (let i = Math.max(0, Math.floor(vr.realFrom)); i <= Math.min(R.length - 1, Math.ceil(vr.realTo)); i++) { const r = R[i], x = xAxis.convertToPixel(i); if (r.sn) { ctx.fillStyle = VC.snort + '33'; ctx.fillRect(x - w / 2, 0, Math.max(2, w), bounding.height); ctx.fillStyle = VC.snort; ctx.beginPath(); ctx.arc(x, bounding.height - 5, 2.5, 0, 7); ctx.fill(); }
-    if (r.m && r.m[0] === 'H' && x - lastX > 24) { ctx.fillStyle = css('--mute'); ctx.fillText(r.m, x, Math.max(33, yAxis.convertToPixel(r.v) - 2)); lastX = x; } }
+    if (r.m && r.m[0] === 'H') hv.push([x, r]); }
+  const got = []; for (const [x, r] of hv.sort((a, b) => b[1].v - a[1].v)) { const t = innerWidth <= 820 ? r.m : `${r.m} ${vfmt(r.v)}`, w = ctx.measureText(t).width + 8, y = Math.max(33, yAxis.convertToPixel(r.v) - 2); if (x < w / 2 || x > bounding.width - w / 2 || got.some(g => Math.abs(g[0] - x) < (g[2] + w) / 2 && Math.abs(g[1] - y) < 13)) continue; got.push([x, y, w]); ctx.fillStyle = VC.ppv; ctx.fillText(t, x, y); }   // biggest first
   const z = R[R.length - 1]; if (innerWidth <= 820 && z && z.v && z.a) { ctx.textAlign = 'left'; ctx.font = '500 11px system-ui,sans-serif'; ctx.fillStyle = z.c === VC.noise ? css('--mute') : z.c; ctx.fillText(`Vol ${vfmt(z.v)}, ${Math.round(100 * z.v / z.a)}% of average${z.t ? ', ' + z.t : ''}`, 12, 19); }   // phones have no text line above the pane
   ctx.restore(); return false;
 }
+function seCalc(p, b) {                                  // one Smart Edge result per chart, shared by the marks, the zones and the status table
+  const z = b[b.length - 1] || {}, k = [b.length, (b[0] || {}).timestamp, z.timestamp, z.close, z.high, z.low, z.volume, (p.bench || []).length, JSON.stringify(p.seOpt || 0)].join();
+  if (p.seKey !== k) { p.seKey = k; p.se = SmartEdge.calc(b, p.seOpt, { bench: p.bench, htf: p.htf, htfBy: p.htfBy, intraday: p.intraday }); } return p.se;
+}
+const TLC = ['#2f9e44', '#e03131', '#868e96'];            // same colours as PARESH's TradingView chart
 // name: [label, on the price chart?, default numbers, what the numbers mean, definition]
 const STUDY = {
   SE: ['Smart Edge PRO v2', 1, [], '', { createTooltipDataSource: ({ indicator, crosshair }) => { const r = (indicator.result || [])[crosshair.dataIndex ?? indicator.result.length - 1] || {}, st = r.stUp ?? r.stDn, L = []; if (st) L.push({ title: 'SuperTrend ', value: { text: money(st), color: r.stUp ? '#22b07d' : '#e5484d' } }); if (r.pe) L.push({ title: 'Plan entry ', value: money(r.pe) }, { title: 'stop ', value: money(Math.max(r.ps, r.pl || 0)) }, { title: 'target ', value: money(r.pt) }); return { name: 'Smart Edge', calcParamsText: '', features: [], legends: L }; }, figures: [line('stUp', 'ST', '#22b07d', 2), line('stDn', 'ST', '#e5484d', 2), line('s1', '20', COL[0], 1), line('s2', '50', COL[1], 1), line('s3', '200', COL[5], 2), line('ema', 'E50', '#c9a400', 1), line('pe', 'Entry', '#8a949e', 1, 1), line('ps', 'Stop', '#e5484d', 1, 1), line('pt', 'Target', '#22b07d', 1, 1), line('pl', 'Trail', '#e08a1e', 1.6)],
-    calc: (b, ind) => { const p = PANES[ind.extendData] || {}; p.se = SmartEdge.calc(b, p.seOpt, { bench: p.bench, htf: p.htf, htfBy: p.htfBy, intraday: p.intraday }); if (p.onSE) p.onSE(); return p.se.series.map(r => { const o = {}; for (const k in r) o[k] = nn(r[k]); return o; }); }, draw: drawSE }],
+    calc: (b, ind) => seCalc(PANES[ind.extendData] || {}, b).series.map(r => { const o = {}; for (const k in r) o[k] = nn(r[k]); return o; }), draw: drawSE }],
+  TL: ['20, 50 and 200 averages', 1, [20, 50, 200], 'simple, exponential, simple', { figures: [line('a', '20', TLC[0], 1.8), line('b', '50', TLC[1], 1.8), line('c', '200', TLC[2], 1.8)], calc: (b, i) => { const c = cl(b), [x, y, z] = i.calcParams; return rowsOf({ a: TA.sma(c, x), b: TA.ema(c, y), c: TA.sma(c, z) }); } }],
+  SIG: ['Buy and exit marks', 1, [], '', { createTooltipDataSource: () => ({ name: '', calcParamsText: '', features: [], legends: [] }), figures: [], calc: (b, ind) => { seCalc(PANES[ind.extendData] || {}, b); return b.map(() => ({})); }, draw: ({ ctx, chart, indicator, xAxis, yAxis }) => { const p = PANES[indicator.extendData]; if (p && p.se) { ctx.save(); drawMarks(ctx, p.se, chart.getDataList(), chart.getVisibleRange(), i => xAxis.convertToPixel(i), v => yAxis.convertToPixel(v), false, lineLabels(chart, v => yAxis.convertToPixel(v))); ctx.restore(); } return false; } }],
   EMA: ['EMA', 1, [10, 21, 50], 'lengths', multi(TA.ema, 'EMA')],
   MA: ['Moving average (SMA)', 1, [20, 50, 200], 'lengths', multi(TA.sma, 'Avg ')],
   ST: ['SuperTrend', 1, [10, 3], 'length, multiple', { figures: [line('u', 'ST', '#22b07d', 2), line('d', 'ST', '#e5484d', 2)], calc: (b, i) => { const s = TA.supertrend(b, i.calcParams[1], i.calcParams[0]); return b.map((_, k) => s.dir[k] < 0 ? { u: nn(s.line[k]) } : { d: nn(s.line[k]) }); } }],
@@ -61,6 +69,7 @@ const STUDY = {
 };
 const PLAIN = {                                          // short, plain text lines for the two everyday studies
   MA: (v, ps) => ps.map((n, i) => ({ title: `${n} average `, value: { text: v['l' + i] == null ? '–' : money(v['l' + i]), color: COL[i % COL.length] } })),
+  TL: (v, ps) => ['a', 'b', 'c'].map((k, i) => ({ title: `${ps[i]} avg `, value: { text: v[k] == null ? '–' : money(v[k]), color: TLC[i] } })),
   WST: v => [{ title: 'Exit line ', value: { text: v.u || v.d ? money(v.u || v.d) + (v.d ? ' (out)' : '') : '–', color: v.d ? '#e5484d' : '#22b07d' } }],
 };
 for (const [name, [label, main, params, , def]] of Object.entries(STUDY)) klinecharts.registerIndicator({ name, shortName: { SE: 'Smart Edge', MA: 'Averages', WST: 'Weekly' }[name] || name, calcParams: params, series: main ? 'price' : 'normal', precision: 2, ...(PLAIN[name] ? { createTooltipDataSource: ({ indicator, crosshair }) => { const R = indicator.result || [], v = R[crosshair.dataIndex ?? R.length - 1] || {}; return { name: '', calcParamsText: '', features: [], legends: PLAIN[name](v, indicator.calcParams) }; } } : {}), ...def });
@@ -73,13 +82,20 @@ function drawSE({ ctx, chart, indicator, xAxis, yAxis }) {
   const vr = chart.getVisibleRange(), X = i => xAxis.convertToPixel(i), Y = v => yAxis.convertToPixel(v), bars = chart.getDataList(); ctx.save();
   for (const z of R.boxes) { if (z.i1 < vr.realFrom || z.i0 > vr.realTo) continue; const x0 = X(z.i0), y0 = Y(z.hi); ctx.fillStyle = z.broken ? '#8a949e14' : z.side > 0 ? '#22b07d26' : '#e5484d26'; ctx.fillRect(x0, y0, Math.max(3, X(z.i1) - x0), Math.max(1, Y(z.lo) - y0)); }
   const V = R.state && R.state.V; if (V && R.opt.vcp && R.state.shape && R.state.inBase) { ctx.strokeStyle = '#e08a1e'; ctx.setLineDash([6, 4]); ctx.lineWidth = 1.4; const y = Y(V.pivot); ctx.beginPath(); ctx.moveTo(X(V.start), y); ctx.lineTo(X(bars.length + 9), y); ctx.stroke(); ctx.setLineDash([]); }
-  const wide = chart.getBarSpace().bar > 5; ctx.font = '600 10.5px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const stack = {};
-  const tag = (i, below, text, bg, fg) => { const w = ctx.measureText(text).width + 8, k = i + (below ? 'b' : 'a'), s = stack[k] = (stack[k] || 0) + 1, b = bars[i], x = X(i), y = below ? Y(b.low) + 12 + (s - 1) * 17 : Y(b.high) - 12 - (s - 1) * 17; ctx.fillStyle = bg; ctx.beginPath(); ctx.roundRect(x - w / 2, y - 7.5, w, 15, 3); ctx.fill(); ctx.fillStyle = fg; ctx.fillText(text, x, y + .5); };
-  for (const e of R.events) { if (e.i < vr.realFrom || e.i > vr.realTo || !bars[e.i]) continue;
-    if (e.k === 'combo') tag(e.i, 1, wide ? `★ COMBO ${e.s}/4` : '★', '#ffd43b', '#111'); else if (e.k === 'buy') tag(e.i, 1, wide ? `BUY ${e.s}/4` : 'B', '#138a5c', '#fff'); else if (e.k === 'vcp') tag(e.i, 1, wide ? 'VCP BREAKOUT' : 'V', '#e08a1e', '#111');
-    else if (e.k === 'fvgL') tag(e.i, 1, '◆', '#17a398', '#fff'); else if (e.k === 'fvgS') tag(e.i, 0, '◆', '#8d2430', '#fff'); else if (e.k === 'sell') tag(e.i, 0, `SELL ${e.s}/4`, '#c23a40', '#fff'); else if (e.k === 'comboS') tag(e.i, 0, '★ SHORT', '#ffd43b', '#111');
-    else if (e.k === 'exitA') tag(e.i, 0, '✕', '#8a949e66', css('--ink')); else if (R.opt.plan && e.k === 'exit') tag(e.i, 0, wide ? `exit ${e.r >= 0 ? '+' : ''}${e.r.toFixed(1)}R` : 'x', e.r >= 0 ? '#17a398' : '#66727e', '#fff'); else if (R.opt.plan && e.k === 'tgt') tag(e.i, 0, `${e.r}R`, '#22b07d', '#111'); }
+  drawMarks(ctx, R, bars, vr, X, Y, true, lineLabels(chart, Y));
   ctx.restore(); return false;
+}
+
+const lineLabels = (chart, Y) => chart.getOverlays({ groupId: 'lines' }).map(o => { const x = o.extendData || {}, w = (x.text || '').length * 6.4; return [8 + (x.dx || 0) + w / 2, Y(o.points[0].value) - 8, w]; });   // words on my exit and alert lines: marks stay clear of them
+// Buy and exit marks. Marks that would cover each other shrink to a small arrow, so the candles stay readable.
+function drawMarks(ctx, R, bars, vr, X, Y, all, labels) {
+  const bw = X(1) - X(0), wide = bw > 2.2; ctx.font = '600 10.5px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const used = labels || [];
+  const arrow = (i, below, bg) => { const x = X(i), y = below ? Y(bars[i].low) + 4 : Y(bars[i].high) - 4, d = below ? 1 : -1; ctx.fillStyle = bg; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 4, y + 7 * d); ctx.lineTo(x + 4, y + 7 * d); ctx.fill(); };
+  const tag = (i, below, text, bg, fg) => { const w = ctx.measureText(text).width + 10, x = X(i); arrow(i, below, bg); for (const s of [0, 17]) { const y = below ? Y(bars[i].low) + 18 + s : Y(bars[i].high) - 18 - s; if (used.some(u => Math.abs(u[0] - x) < (u[2] + w) / 2 + 3 && Math.abs(u[1] - y) < 17)) continue; used.push([x, y, w]); ctx.fillStyle = bg; ctx.beginPath(); ctx.roundRect(x - w / 2, y - 7.5, w, 15, 3); ctx.fill(); ctx.fillStyle = fg; ctx.fillText(text, x, y + .5); return; } };
+  for (const e of [...R.events].reverse()) { if (e.i < vr.realFrom || e.i > vr.realTo || !bars[e.i]) continue;   // newest first, so the latest marks keep their words
+    if (e.k === 'combo') tag(e.i, 1, wide ? `COMBO ${e.s}/4` : 'C', '#ffd43b', '#111'); else if (e.k === 'buy') tag(e.i, 1, wide ? `BUY ${e.s}/4` : 'B', '#138a5c', '#fff'); else if (e.k === 'vcp') tag(e.i, 1, wide ? 'BREAKOUT' : 'V', '#e08a1e', '#111');
+    else if (e.k === 'sell') tag(e.i, 0, `SELL ${e.s}/4`, '#c23a40', '#fff'); else if (e.k === 'comboS') tag(e.i, 0, 'SHORT', '#ffd43b', '#111'); else if (R.opt.plan && e.k === 'exit') tag(e.i, 0, wide ? `exit ${e.r >= 0 ? '+' : '−'}${Math.abs(e.r).toFixed(1)}R` : 'x', e.r >= 0 ? '#17858f' : '#66727e', '#fff');
+    else if (all && e.k === 'fvgL') arrow(e.i, 1, '#17a398'); else if (all && e.k === 'fvgS') arrow(e.i, 0, '#8d2430'); else if (all && e.k === 'exitA') arrow(e.i, 0, '#8a949e'); else if (all && R.opt.plan && e.k === 'tgt') tag(e.i, 0, `${e.r}R`, '#22b07d', '#111'); }
 }
 
 // ───── drawing tools ─────

@@ -133,7 +133,7 @@
   .al { border-left:3px solid var(--warn); padding:8px 11px; margin:7px 0; background:var(--card2); border-radius:8px; font-size:13px; }
   .al small { color:var(--mute); margin-right:6px; }
   button.btn, a.btn { display:inline-block; text-decoration:none; font:600 13px inherit; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:9px; padding:8px 12px; cursor:pointer; }
-  button.btn.pri { background:var(--acc); color:#fff; border-color:var(--acc); }
+  button.btn.pri, a.btn.pri { background:var(--acc); color:#fff; border-color:var(--acc); }
   input.f { font:inherit; width:100%; padding:10px; border-radius:9px; border:1px solid var(--line); background:var(--bg); color:var(--ink); margin:4px 0 12px; }
   label { font-size:12.5px; color:var(--mute); }
   .empty { text-align:center; padding:50px 20px; color:var(--mute); }
@@ -662,6 +662,7 @@ const fp = x => x == null ? '–' : x.toFixed(1) + '%';
 const safeUrl = u => /^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '#';   // only web links (never javascript:)
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const tvUrl = s => { const b = typeof boardOf === 'function' ? boardOf(s) : null; return b && b.exch === 'BSE' ? `https://www.tradingview.com/chart/?symbol=BSE:${encodeURIComponent(s.replace(/-BSE$/, ''))}` : `https://www.tradingview.com/chart/?symbol=NSE:${encodeURIComponent(s)}`; };
+const chartUrl = s => `charts/?from=app&s=${encodeURIComponent(s.replace(/-BSE$/, ''))}`;
 const brColor = v => v == null ? 'var(--mute)' : v >= 40 ? 'var(--up)' : v >= 25 ? 'var(--warn)' : 'var(--dn)';
 function heat(x) {   // diverging colour for a % change
   if (x == null || isNaN(x)) return '#5a6270';
@@ -1249,7 +1250,7 @@ function drawDrawer() {
   const scroll = $('drawer').scrollTop;
   $('drawer').innerHTML = `<div class="dhead"><div class="grow"><div class="mute" style="font-size:12px">${esc(sectorOf(sym))}${pos.length ? ' · paper: ' + pos.map(z => z.p.title).join(', ') : ''}${mine ? ' · <b style="color:var(--acc)">you hold ' + f0(mine.qty) + '</b>' : ''}</div><h2>${sym}</h2>
       <div class="num" style="font-size:27px;font-weight:750;margin-top:2px">${f2(x.lv)} <span style="font-size:15px">${pc(chg(x.ltp, x.cp))} ${x.ltp && x.cp ? `<span class="${cls(x.ltp - x.cp)}">(${x.ltp - x.cp > 0 ? '+' : ''}${f2(x.ltp - x.cp)})</span>` : ''}</span></div></div>
-      <div style="display:flex;gap:6px;align-items:flex-start"><button class="iconbtn" id="dstar" title="Watchlist" style="${inW ? 'color:#f5a524' : ''}">${inW ? '★' : '☆'}</button><button class="iconbtn" id="dclose">✕</button></div></div>
+      <div style="display:flex;gap:6px;align-items:flex-start"><a class="btn pri" data-fullchart="${esc(sym)}" href="${chartUrl(sym)}" style="height:34px;padding:0 12px;display:inline-flex;align-items:center;white-space:nowrap">📈 Chart</a><button class="iconbtn" id="dstar" title="Watchlist" style="${inW ? 'color:#f5a524' : ''}">${inW ? '★' : '☆'}</button><button class="iconbtn" id="dclose">✕</button></div></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px"><div class="seg">${[['1d', '1D'], ['3m', '3M'], ['6m', '6M'], ['1y', '1Y'], ['2y', '2Y']].map(([k, l]) => `<button data-r="${k}" class="${dRange === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       <div class="chips" style="margin:0">${dRange === '1d' ? chip('vwap', 'VWAP') : chip('ma', '50/200 avg') + chip('st', 'SuperTrend W')}${chip('rsi', 'RSI')}${chip('vol', 'Volume')}</div></div>
     <div class="card" style="padding:10px 8px">${drawerChart(key, x, exit, entry)}
@@ -1283,7 +1284,7 @@ function drawDrawer() {
       ${pal.map(a => `<div class="row" style="padding:6px 0"><span class="grow">${alertText(a)}</span>${a.done ? `<span class="pill p-hold">hit ${a.at || ''}</span>` : '<span class="pill p-watch">waiting</span>'}<button class="iconbtn" data-delal="${a.id}" style="width:28px;height:28px">✕</button></div>`).join('')}
       <div class="aform"><select id="dak"><option value="above">Price above</option><option value="below">Price below</option><option value="up">Up % today</option><option value="down">Down % today</option></select>
         <input id="dav" type="number" step="any" inputmode="decimal" placeholder="${x.lv ? f2(x.lv).replace(/,/g, '') : 'value'}"><button class="btn pri" id="dadd">Add alert</button></div></div>
-    <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><a class="btn" data-fullchart="${esc(sym)}" href="charts/?from=app&s=${encodeURIComponent(sym.replace(/-BSE$/, ''))}">📈 Full chart</a><a class="btn" href="${tvUrl(sym)}" target="_blank" rel="noopener">TradingView ↗</a><a class="btn" href="https://www.screener.in/company/${encodeURIComponent(sym)}/" target="_blank" rel="noopener">Screener ↗</a>
+    <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><a class="btn" data-fullchart="${esc(sym)}" href="${chartUrl(sym)}">📈 Full chart</a><a class="btn" href="${tvUrl(sym)}" target="_blank" rel="noopener">TradingView ↗</a><a class="btn" href="https://www.screener.in/company/${encodeURIComponent(sym)}/" target="_blank" rel="noopener">Screener ↗</a>
       <a class="btn" href="https://www.nseindia.com/get-quotes/equity?symbol=${encodeURIComponent(sym)}" target="_blank" rel="noopener">NSE ↗</a><a class="btn" href="https://kite.zerodha.com/chart/ext/tvc/NSE/${encodeURIComponent(sym)}" target="_blank" rel="noopener">Kite chart ↗</a><button class="btn" id="dcmp" title="Compare this stock side by side with others (Gemini, Qwen + Nemotron verdicts)">⚖️ Compare${CMP.length && !CMP.includes(sym) ? ` (+${CMP.length})` : ''}</button></div>`;
   $('drawer').scrollTop = scroll;
   $('dclose').onclick = closeDrawer; bindSize(sym);
@@ -2019,7 +2020,7 @@ async function resolveKeys() {   // stocks on the lists that the live feed does 
   LS.set('keyx', x); for (let i = 0; i < ks.length; i += 400) await snapshotKeys(ks.slice(i, i + 400)); if (ws) { ws.close(); } render();
 }
 const listKeys = () => { const u = universe(), out = []; for (const n of ['universe_board.csv', 'quality_app.csv', 'quality_list.csv', 'watch150.csv', 'ipo_tracker.csv', 'patterns.csv']) for (const r of listRows(n) || []) { const k = u.get(r.symbol); if (k) out.push(k); } return out; };
-const lk = s => `${badge(s)}${qualChip(s)}${miniHtml(s)}<span class="lks"><a href="${tvUrl(s)}" target="_blank" rel="noopener" title="TradingView">TV</a><a href="https://www.screener.in/company/${encodeURIComponent(scId(s))}/consolidated/" target="_blank" rel="noopener" title="Screener">SC</a></span>`;
+const lk = s => `${badge(s)}${qualChip(s)}${miniHtml(s)}<span class="lks"><a href="${chartUrl(s)}" data-fullchart="${esc(s)}" title="Open the chart">Chart</a><a href="${tvUrl(s)}" target="_blank" rel="noopener" title="TradingView">TV</a><a href="https://www.screener.in/company/${encodeURIComponent(scId(s))}/consolidated/" target="_blank" rel="noopener" title="Screener">SC</a></span>`;
 const scId = s => { const b = boardOf(s); return b && b.exch === 'BSE' && b.bse_code ? String(b.bse_code).split('.')[0] : s; };   // BSE-only: Screener uses the BSE code
 const num = v => v === '' || v == null || isNaN(+v) ? null : +v;
 let listSel = LS.get('listSel2', 'stocks'), qFilt = LS.get('qFilt', 'all'), lSort = LS.get('lSort', {});
@@ -5090,10 +5091,11 @@ let pending = false;
 function dirty() { if (!pending) { pending = true; setTimeout(() => { pending = false; if (!document.querySelector('.tip[style*="block"]')) render(); }, 1500); } }
 
 // Full chart: its own window on a computer, so closing the chart leaves this app open. On a phone it opens here and its ‹ button comes back to the same stock.
-document.addEventListener('click', e => {
+let chartWin = null; document.addEventListener('click', e => {
   const a = e.target.closest('[data-fullchart]'); if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
   if (matchMedia('(min-width: 821px) and (pointer: fine)').matches) {
-    const w = window.open(a.href, 'charts', `popup,width=${Math.min(1500, screen.availWidth - 60)},height=${Math.min(950, screen.availHeight - 60)}`);
+    if (chartWin && !chartWin.closed) try { if (chartWin.location.pathname.endsWith('/charts/')) { chartWin.postMessage({ chart: a.dataset.fullchart.replace(/-BSE$/, '') }, location.origin); chartWin.focus(); e.preventDefault(); return; } } catch (x) {}   // already open: only the stock changes
+    const w = chartWin = window.open(a.href, 'charts', `popup,width=${Math.min(1500, screen.availWidth - 60)},height=${Math.min(950, screen.availHeight - 60)}`);
     if (w) { e.preventDefault(); w.focus(); return; }
   }
   try { sessionStorage.setItem('backTo', a.dataset.fullchart); } catch (x) {}
