@@ -1,6 +1,6 @@
 // node tests/list20_test.mjs : 📌 My 20 + next 10 on made-up books.
 import { readFileSync } from 'node:fs'; import assert from 'node:assert/strict'; import vm from 'node:vm';
-const cx = { module: {} }; vm.createContext(cx); vm.runInContext(readFileSync(new URL('../today/list20.js', import.meta.url), 'utf8'), cx); const { list20 } = cx.module.exports;
+const cx = { module: {}, document: {} }; vm.createContext(cx); vm.runInContext(readFileSync(new URL('../today/list20.js', import.meta.url), 'utf8'), cx); const { list20 } = cx.module.exports;
 const rows = a => a.map(sym => ({ sym })), seq = (p, n) => Array.from({ length: n }, (_, i) => p + i), good = { up: true, exit: 100, close: 130, rs: 90 };
 const run = (ports, own = [], over = {}) => { const L = list20(ports, new Set(own), s => ({ ...good, ...over[s] })); return { main: [...L.main], fill: [...L.fill], next: [...L.next] }; };
 const M = { id: 'mid10', pending: true, targets: seq('M', 10), rows: rows(['OLD']), stopped: ['GONE'] }, G = { id: 'growth10', pending: false, targets: [], rows: rows([...seq('G', 7), 'M0']) };

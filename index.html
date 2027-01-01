@@ -905,7 +905,7 @@ function renderToday(M, PF) {
   const cdh = countdowns().map(([k, v, c]) => `<div><div class="k">${k}</div><div class="v ${c}">${v}</div></div>`).join('') + (myH.length
     ? `<div data-gov="my" style="cursor:pointer"><div class="k">My portfolio today</div><div class="v">${rs(myD)} <span style="font-size:13px">${myV - myD ? pc(100 * myD / (myV - myD)) : ''}</span></div></div>`
     : `<div data-gov="my" style="cursor:pointer"><div class="k">My portfolio</div><div class="v" style="font-size:14px;color:var(--acc)">Add your real trades →</div></div>`);
-  $('v-today').innerHTML = `<div class="grid"><div class="c12" style="display:flex;justify-content:flex-end;margin-bottom:-4px"><button class="chipbtn" id="focusbtn" title="Focus: only what the real-money rules act on" style="border:1px solid var(--line);background:${FOCUS() ? 'var(--acc)' : 'var(--card)'};color:${FOCUS() ? '#fff' : 'var(--ink)'};border-radius:16px;padding:4px 12px;font:600 12.5px inherit;cursor:pointer">🎯 Focus ${FOCUS() ? 'on' : 'off'}</button></div><div class="c12 cd">${cdh}</div>${list20Html()}${verdictHtml(M, PF, rule)}${ideasHtml()}${changedHtml()}
+  $('v-today').innerHTML = `<div class="grid"><div class="c12" style="display:flex;justify-content:flex-end;margin-bottom:-4px"><button class="chipbtn" id="focusbtn" title="Focus: only what the real-money rules act on" style="border:1px solid var(--line);background:${FOCUS() ? 'var(--acc)' : 'var(--card)'};color:${FOCUS() ? '#fff' : 'var(--ink)'};border-radius:16px;padding:4px 12px;font:600 12.5px inherit;cursor:pointer">🎯 Focus ${FOCUS() ? 'on' : 'off'}</button></div><div class="c12 cd">${cdh}</div>${window.innerWidth > 760 ? list20Html(PF) + verdictHtml(M, PF, rule) : verdictHtml(M, PF, rule) + list20Html(PF)}${ideasHtml()}${changedHtml()}
     <div class="card c8"><h3>NIFTY 50 · today <span class="r">${n50.ltp ? `<b class="num" style="font-size:15px;color:var(--ink)">${f2(n50.ltp)}</b> ${pc(n50.chg)}` : ''}</span></h3><div id="niftyChart"><div class="empty">Loading chart…</div></div></div>
     <div class="c12 nf" style="display:contents">${fiiCard()}</div>
     <div class="card c4"><h3>Market regime <span class="r mute">live</span></h3>${gauge(b.above200)}
@@ -4036,7 +4036,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v13.17 · 1 Jan';
+const APPV = 'v13.18 · 2 Jan';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
