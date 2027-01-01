@@ -294,6 +294,7 @@ MID 10 B shows "Not bought yet" until its first list (made 15 Dec, bought at the
 |---|---|---|
 | GROWTH 20 | GROWTH 10 with 20 stocks (kept while in the top 40) | You chose 50/50 MID 10 / GROWTH 10 |
 | MID+SMALL 20 | Calm Trend, size rank 101–500, 20 stocks | The earlier candidate; MID 10 tested better |
+| VOTE 10 | Average rank of momentum, holders in profit and a ranking model, size rank 101–500, 10 stocks | PARESH asked, 1 Jan 2027. 29.3% a year against 26.1% for MID 10 (2006–2026), but slightly behind it before mid-2016 |
 | QUALITY 10 | Mid + small caps (size rank 101–500, ≥ ₹10 Cr/day), top 10 ranked 60% by momentum + 40% by business quality (ROCE, or ROE for banks; low debt; 3-year profit and sales growth). Kept while in the top 20, re-ranked on the 1st of each month, half cash when NIFTY is below its 200-day average. No daily exit line. Started 26 Nov with ₹10 lakh | Tested 21.5%/yr (worst fall −25%) vs MID 10's ~26%: it mostly lowers risk, not raises returns |
 | MOMENTUM 20 | The original Calm Trend rule, all stocks ≥ ₹10 Cr/day, NIFTY-below-200-day = half cash | The first system (Nov); kept as a reference |
 | NITIN 9 | A swing-trading book in Nitin R's style (max 9 stocks) | Lost money in its final 2024–now test |
