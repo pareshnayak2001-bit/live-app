@@ -842,9 +842,9 @@ const catHtml = s => { const c = catOf(s), z = CAT_SZ[c.z]; return !z && !c.ind 
 // The line goes under the share name in every table and in the movers lists, as the last line of the cell. The observer runs before the
 // browser paints, so a list never shows without it, and new lists get it without extra code.
 function addCats(root) {
-  const L = root.matches && root.matches('.symb') ? [root] : root.querySelectorAll ? root.querySelectorAll('td .symb, .mv .symb, .row > .symb') : [];
+  const L = root.matches && root.matches('.symb') ? [root] : root.querySelectorAll ? root.querySelectorAll('td .symb, .mv .symb, .row > .symb, .row > .grow > .symb') : [];
   for (const e of L) { const td = e.closest('td'), box = td || (e.closest('.mv') || e.closest('.row') ? e.parentElement : null);
-    if (!box || (td && td.querySelectorAll('.symb').length > 1) || box.querySelector('.catl')) continue;
+    if (!box || (!box.classList.contains('row') && box.querySelectorAll('.symb').length > 1) || box.querySelector('.catl')) continue;
     const h = catHtml(e.textContent.trim()); if (!h) continue;
     const n = document.createElement('span'); n.className = 'catl'; n.innerHTML = h;
     if (box.classList.contains('row')) e.after(n); else box.append(n); }
