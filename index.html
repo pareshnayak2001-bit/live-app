@@ -94,7 +94,7 @@
   tbody tr { cursor:pointer; } tbody tr:hover td { background:var(--card2); }
   tr:last-child td { border-bottom:0; }
   td small { display:block; color:var(--mute); font-size:11.5px; }
-  .catl { display:block; color:var(--mute); font-size:11px; font-weight:400; line-height:1.3; white-space:normal; max-width:250px; margin-top:1px; } .catl .cz { font-weight:700; } .cz-L { color:color-mix(in srgb, #2563eb 72%, var(--ink)); } .cz-M { color:color-mix(in srgb, #0d9488 72%, var(--ink)); } .cz-S { color:color-mix(in srgb, #b45309 72%, var(--ink)); } .cz-U { color:color-mix(in srgb, #be185d 72%, var(--ink)); }
+  .catl { display:block; color:var(--mute); font-size:11px; font-weight:400; line-height:1.3; white-space:normal; max-width:250px; margin-top:1px; } .catl .cz { font-weight:700; } .gr { display:inline-block; min-width:17px; text-align:center; padding:0 4px; margin-right:5px; border-radius:4px; font-size:10.5px; line-height:15px; font-weight:800; color:#fff; } .gr-A { background:#0a7a43; } .gr-B { background:#4d7c0f; } .gr-C { background:#a16207; } .gr-D { background:#c2410c; } .gr-E { background:#b91c1c; } .cz-L { color:color-mix(in srgb, #2563eb 72%, var(--ink)); } .cz-M { color:color-mix(in srgb, #0d9488 72%, var(--ink)); } .cz-S { color:color-mix(in srgb, #b45309 72%, var(--ink)); } .cz-U { color:color-mix(in srgb, #be185d 72%, var(--ink)); }
   .mv .catl { margin-left:24px; } .row > .catl { max-width:130px; }
   .wrap { overflow-x:auto; }
   .symb { font-weight:680; }
@@ -832,7 +832,14 @@ async function loadSectors(force) {
 }
 const sectorOf = s => (SECT && SECT[s]) || 'Other';
 // ───── 🏷 category of every share: size + industry (categories.py → state/categories.json), 1 Jan 2027 ─────
-let CATS = LS.get('cats', null);
+let CATS = LS.get('cats', null), GRADES = LS.get('grades', null);
+// A+ to E health grade (project store's ratings.csv → state/grades.json; made by hand now and then, so its date is always shown)
+async function loadGrades(force) { if (!gh() || (!force && GRADES && Date.now() - GRADES.at < 12 * 3600e3)) return;
+  try { const r = await fetch(`https://api.github.com/repos/${REPO}/contents/state/grades.json`, { headers: { Authorization: 'Bearer ' + gh(), Accept: 'application/vnd.github.raw+json' }, cache: 'no-store' });
+    if (r.ok) { GRADES = { at: Date.now(), d: await r.json() }; LS.set('grades', GRADES); render(); } } catch (e) {} }
+const gradeOf = s => (GRADES && GRADES.d && GRADES.d.g[s]) || null;
+const gradeChip = s => { const g = gradeOf(s); return g ? `<b class="gr gr-${g[0][0]}" title="Health grade ${g[0]} (${g[1]} out of 100), made from prices of ${dmy(tms(GRADES.d.date))}. A+ is best, E is a warning. Not a buy signal.">${g[0]}</b>` : ''; };
+const gradeLine = s => { const g = gradeOf(s); return g ? `<div class="mute" style="font-size:12px;margin-top:3px">Health grade <b class="gr gr-${g[0][0]}">${g[0]}</b> ${g[1]}/100 · prices of ${dmy(tms(GRADES.d.date))}${g[0] === 'E' ? ' · <b class="dn">warning grade</b>' : ''} · a health check, not a buy signal</div>` : ''; };
 async function loadCats(force) { if (!gh() || (!force && CATS && Date.now() - CATS.at < 12 * 3600e3)) return;
   try { const r = await fetch(`https://api.github.com/repos/${REPO}/contents/state/categories.json`, { headers: { Authorization: 'Bearer ' + gh(), Accept: 'application/vnd.github.raw+json' }, cache: 'no-store' });
     if (r.ok) { CATS = { at: Date.now(), d: await r.json() }; LS.set('cats', CATS); render(); } } catch (e) {} }
@@ -845,7 +852,7 @@ function addCats(root) {
   const L = root.matches && root.matches('.symb') ? [root] : root.querySelectorAll ? root.querySelectorAll('td .symb, .mv .symb, .row > .symb, .row > .grow > .symb') : [];
   for (const e of L) { const td = e.closest('td'), box = td || (e.closest('.mv') || e.closest('.row') ? e.parentElement : null);
     if (!box || (!box.classList.contains('row') && box.querySelectorAll('.symb').length > 1) || box.querySelector('.catl')) continue;
-    const h = catHtml(e.textContent.trim()); if (!h) continue;
+    const sy = e.textContent.trim(), h = gradeChip(sy) + catHtml(sy); if (!h) continue;
     const n = document.createElement('span'); n.className = 'catl'; n.innerHTML = h;
     if (box.classList.contains('row')) e.after(n); else box.append(n); }
 }
@@ -1298,7 +1305,7 @@ function drawDrawer() {
   const st = (k, v, s = '') => `<div><div class="k">${k}</div><div class="v" style="font-size:15.5px">${v}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`;
   const chip = (k, l) => `<button data-ind="${k}" class="${IND[k] ? 'on' : ''}">${l}</button>`;
   const scroll = $('drawer').scrollTop;
-  $('drawer').innerHTML = `<div class="dhead"><div class="grow"><div class="mute" style="font-size:12px">${catHtml(sym) || 'Other'}${pos.length ? ' · paper: ' + pos.map(z => z.p.title).join(', ') : ''}${mine ? ' · <b style="color:var(--acc)">you hold ' + f0(mine.qty) + '</b>' : ''}</div><h2>${sym}</h2>
+  $('drawer').innerHTML = `<div class="dhead"><div class="grow"><div class="mute" style="font-size:12px">${catHtml(sym) || 'Other'}${pos.length ? ' · paper: ' + pos.map(z => z.p.title).join(', ') : ''}${mine ? ' · <b style="color:var(--acc)">you hold ' + f0(mine.qty) + '</b>' : ''}</div><h2>${sym}</h2>${gradeLine(sym)}
       <div class="num" style="font-size:27px;font-weight:750;margin-top:2px">${f2(x.lv)} <span style="font-size:15px">${pc(chg(x.ltp, x.cp))} ${x.ltp && x.cp ? `<span class="${cls(x.ltp - x.cp)}">(${x.ltp - x.cp > 0 ? '+' : ''}${f2(x.ltp - x.cp)})</span>` : ''}</span></div></div>
       <div style="display:flex;gap:6px;align-items:flex-start"><a class="btn pri" data-fullchart="${esc(sym)}" href="${chartUrl(sym)}" style="height:34px;padding:0 12px;display:inline-flex;align-items:center;white-space:nowrap">📈 Chart</a><button class="iconbtn" id="dstar" title="Watchlist" style="${inW ? 'color:#f5a524' : ''}">${inW ? '★' : '☆'}</button><button class="iconbtn" id="dclose">✕</button></div></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px"><div class="seg">${[['1d', '1D'], ['3m', '3M'], ['6m', '6M'], ['1y', '1Y'], ['2y', '2Y']].map(([k, l]) => `<button data-r="${k}" class="${dRange === k ? 'on' : ''}">${l}</button>`).join('')}</div>
@@ -2056,7 +2063,7 @@ function themesMini() {   // Heatmap: the top improving groups at a glance
     ${R.map(g => `<div style="padding:7px 0;border-top:1px solid var(--line)"><b>${esc(g.g)}</b> <span class="mute">#${g.rank5 ?? '–'}→#${g.rank}</span> <span class="up">▲${g.chg ?? 0}</span> <span class="pill ${g.steam === 'Holding' ? 'p-hold' : 'p-below'}" style="font-size:9.5px">${g.steam}</span>
       <div style="font-size:12px;margin-top:3px">${g.stocks.slice(0, 5).map(x => `<span class="symb" data-s="${esc(x.s)}" style="cursor:pointer">${esc(x.s)}</span><small class="mute"> ${x.rs}</small>`).join(' · ')}</div></div>`).join('')}</div>`;
 }
-async function loadLists(force) { loadRisk(force); loadNpe(force); loadCsv('nifty_pe.csv', force).then(() => ['risk', 'today'].includes(view) && render()); loadCtest(force).then(() => view === 'risk' && renderRisk()); loadSmart(force); loadThemes(force); loadCats(force); await Promise.all(['fund_app.csv', 'universe_board.csv', 'quality_app.csv', 'quality_list.csv', 'watch150.csv', 'ipo_tracker.csv', 'patterns.csv', 'crash_auto.csv', 'alerts_log.csv', 'stock_checks.csv', 'bse_only_top.csv', 'growth_list.csv', 'guidance.csv', 'strong_list.csv', 'everyday_brands.csv', 'verdicts.csv', 'tight_setups.csv', 'nitin_setups.csv', 'eps_pe.csv', 'stock_groups.csv', 'industry_ranks.csv', 'badges.csv', 'improving.csv', 'cheap_growers.csv', 'rerating.csv', 'quality_screen.csv', 'quality_screen_log.csv', 'minis.csv', 'quality_score.csv', 'nemotron_view.csv', 'qwen_view.csv', 'gemini_view.csv', 'cohorts.csv'].map(n => loadCsv(n, force)).concat([loadNew(force)],
+async function loadLists(force) { loadRisk(force); loadNpe(force); loadCsv('nifty_pe.csv', force).then(() => ['risk', 'today'].includes(view) && render()); loadCtest(force).then(() => view === 'risk' && renderRisk()); loadSmart(force); loadThemes(force); loadCats(force); loadGrades(force); await Promise.all(['fund_app.csv', 'universe_board.csv', 'quality_app.csv', 'quality_list.csv', 'watch150.csv', 'ipo_tracker.csv', 'patterns.csv', 'crash_auto.csv', 'alerts_log.csv', 'stock_checks.csv', 'bse_only_top.csv', 'growth_list.csv', 'guidance.csv', 'strong_list.csv', 'everyday_brands.csv', 'verdicts.csv', 'tight_setups.csv', 'nitin_setups.csv', 'eps_pe.csv', 'stock_groups.csv', 'industry_ranks.csv', 'badges.csv', 'improving.csv', 'cheap_growers.csv', 'rerating.csv', 'quality_screen.csv', 'quality_screen_log.csv', 'minis.csv', 'quality_score.csv', 'nemotron_view.csv', 'qwen_view.csv', 'gemini_view.csv', 'cohorts.csv'].map(n => loadCsv(n, force)).concat([loadNew(force)],
   [loadCsv('market_monitor.csv', force, 'state/', 70)], ['paper_nav_mid10.csv', 'paper_nav_mid10b.csv', 'paper_nav.csv', 'paper_nav_mid.csv', 'paper_nav_midsmall.csv', 'paper_nav_q10.csv', 'paper_nav_growth10.csv', 'paper_nav_growth20.csv', 'paper_nav_q30.csv', 'paper_nav_growth30.csv', 'paper_nav_new10.csv', 'paper_nav_power8.csv', 'paper_nav_vote10.csv'].map(n => loadCsv(n, force, '', 400)))); resolveKeys(); try { notifyImp(); } catch (e) {} try { notifyEscape(); } catch (e) {} }
 const listRows = n => (LISTS[n] || {}).rows || null;
 let keysTried = false;
@@ -4017,7 +4024,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v13.10 · 1 Jan';
+const APPV = 'v13.11 · 1 Jan';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
