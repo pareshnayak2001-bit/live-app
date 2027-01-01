@@ -233,14 +233,14 @@
 <div id="toast"></div>
 <div class="scrim" id="scrim"></div>
 <aside class="drawer" id="drawer"></aside>
-<script src="lab/lab.js"></script>
-<script src="where/data.js"></script>
-<script src="where/where.js"></script>
-<script src="where/escape.js"></script>
-<script src="today/list20.js"></script>
-<script src="score/score.js"></script>
-<script src="plan/plan.js"></script>
-<script src="rules/rules.js"></script>
+<script src="lab/lab.js?v=13.19"></script>
+<script src="where/data.js?v=13.19"></script>
+<script src="where/where.js?v=13.19"></script>
+<script src="where/escape.js?v=13.19"></script>
+<script src="today/list20.js?v=13.19"></script>
+<script src="score/score.js?v=13.19"></script>
+<script src="plan/plan.js?v=13.19"></script>
+<script src="rules/rules.js?v=13.19"></script>
 <script>
 'use strict';
 // Live market (v3, Dec 2026). Serverless: talks straight to Upstox (live prices + charts) and GitHub (the evening
@@ -4036,7 +4036,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v13.18 · 2 Jan';
+const APPV = 'v13.19 · 2 Jan';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
