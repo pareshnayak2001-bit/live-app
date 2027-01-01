@@ -214,7 +214,7 @@ Never paste these anywhere else and never send them in chat. **Allow notificatio
 - **Tabs:** Today · Heatmap · Paper · Lists · Risk · My money · More. On the phone the bottom bar has Today, Paper, Lists, Mine, More; Heatmap and Risk are two big buttons at the top of **More**.
   (In the other phone pictures the bottom bar is hidden so the whole page shows.)
 - **Search stock ( / ):** type any NSE or BSE symbol or company name; it opens the stock card. On the Mac press `/`.
-- **Status dot:** 🟢 LIVE (market open, ticking), ⚪ Market closed (prices are the last close), 🔴 Not connected (token missing or wrong).
+- **Status dot:** 🟢 LIVE (market open, ticking), ⚪ Market closed (prices are the last close), 🟢 Every 15 s (the live feed is down, so prices are read every 15 seconds), 🔴 Not connected (no prices coming: no internet, or the token is missing or wrong).
 - **⋯** shows more columns (detail view). **⟳** refreshes prices, evening data and the app version. **◐** light/dark. **⚙︎** settings.
 - **Ticker strip:** NIFTY 50, BANK NIFTY, NIFTY 500, MIDCAP 150, SMALLCAP 250, INDIA VIX, GOLD.
 - **Freshness bar:** whether prices are live, the date of the evening data (should be today after about 9 PM, else yesterday), and the app version. Tap it to refresh.
@@ -294,6 +294,7 @@ MID 10 B shows "Not bought yet" until its first list (made 15 Dec, bought at the
 |---|---|---|
 | GROWTH 20 | GROWTH 10 with 20 stocks (kept while in the top 40) | You chose 50/50 MID 10 / GROWTH 10 |
 | MID+SMALL 20 | Calm Trend, size rank 101–500, 20 stocks | The earlier candidate; MID 10 tested better |
+| VOTE 10 | Average rank of momentum, holders in profit and a ranking model, size rank 101–500, 10 stocks | PARESH asked, 1 Jan 2027. 29.3% a year against 26.1% for MID 10 (2006–2026), but slightly behind it before mid-2016 |
 | QUALITY 10 | Mid + small caps (size rank 101–500, ≥ ₹10 Cr/day), top 10 ranked 60% by momentum + 40% by business quality (ROCE, or ROE for banks; low debt; 3-year profit and sales growth). Kept while in the top 20, re-ranked on the 1st of each month, half cash when NIFTY is below its 200-day average. No daily exit line. Started 26 Nov with ₹10 lakh | Tested 21.5%/yr (worst fall −25%) vs MID 10's ~26%: it mostly lowers risk, not raises returns |
 | MOMENTUM 20 | The original Calm Trend rule, all stocks ≥ ₹10 Cr/day, NIFTY-below-200-day = half cash | The first system (Nov); kept as a reference |
 | NITIN 9 | A swing-trading book in Nitin R's style (max 9 stocks) | Lost money in its final 2024–now test |
@@ -951,7 +952,8 @@ Every idea was tested on 2015 (or 2018) to now, after costs and tax, with delist
 
 | You see | Why | Fix |
 |---|---|---|
-| 🔴 Not connected | Upstox token missing or expired (it lasts 1 year) | Make a new Analytics Token, paste in ⚙︎ |
+| 🔴 Not connected | No internet, or the Upstox token is missing or expired (it lasts 1 year) | Check the internet; else make a new Analytics Token, paste in ⚙︎ |
+| Every 15 s | Upstox did not open the live feed (often too many screens open) | Nothing: prices still update, and the app keeps trying the live feed |
 | "GitHub said 401" | GitHub token wrong or expired | New fine-grained read-only token on `nse-engine` |
 | Evening data shows yesterday after 9:30 PM | The evening run was late or skipped | Wait for the 9:11 PM backup, or Actions → NSE engine → Run workflow |
 | Charts empty | Outside market hours (1D), or no Upstox token | Pick 3M/1Y, or add the token |

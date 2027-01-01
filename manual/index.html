@@ -387,7 +387,7 @@ Everything you type (trades, funds, diary, keys) is kept <strong>only on that de
 <li><strong>Tabs:</strong> Today · Heatmap · Paper · Lists · Risk · My money · More. On the phone the bottom bar has Today, Paper, Lists, Mine, More; Heatmap and Risk are two big buttons at the top of <strong>More</strong>.
   (In the other phone pictures the bottom bar is hidden so the whole page shows.)</li>
 <li><strong>Search stock ( / ):</strong> type any NSE or BSE symbol or company name; it opens the stock card. On the Mac press <code>/</code>.</li>
-<li><strong>Status dot:</strong> 🟢 LIVE (market open, ticking), ⚪ Market closed (prices are the last close), 🔴 Not connected (token missing or wrong).</li>
+<li><strong>Status dot:</strong> 🟢 LIVE (market open, ticking), ⚪ Market closed (prices are the last close), 🟢 Every 15 s (the live feed is down, so prices are read every 15 seconds), 🔴 Not connected (no prices coming: no internet, or the token is missing or wrong).</li>
 <li><strong>⋯</strong> shows more columns (detail view). <strong>⟳</strong> refreshes prices, evening data and the app version. <strong>◐</strong> light/dark. <strong>⚙︎</strong> settings.</li>
 <li><strong>Ticker strip:</strong> NIFTY 50, BANK NIFTY, NIFTY 500, MIDCAP 150, SMALLCAP 250, INDIA VIX, GOLD.</li>
 <li><strong>Freshness bar:</strong> whether prices are live, the date of the evening data (should be today after about 9 PM, else yesterday), and the app version. Tap it to refresh.</li>
@@ -1490,8 +1490,13 @@ where P = monthly amount, i = yearly return ÷ 12, n = number of months.</p>
 <tbody>
 <tr>
 <td>🔴 Not connected</td>
-<td>Upstox token missing or expired (it lasts 1 year)</td>
-<td>Make a new Analytics Token, paste in ⚙︎</td>
+<td>No internet, or the Upstox token is missing or expired (it lasts 1 year)</td>
+<td>Check the internet; else make a new Analytics Token, paste in ⚙︎</td>
+</tr>
+<tr>
+<td>Every 15 s</td>
+<td>Upstox did not open the live feed (often too many screens open)</td>
+<td>Nothing: prices still update, and the app keeps trying the live feed</td>
 </tr>
 <tr>
 <td>"GitHub said 401"</td>
