@@ -487,51 +487,73 @@ function keys() {
 }
 async function snapshot() {
   if (!D || !up()) return;
-  const k = keys(), all = [...k.full, ...k.ltpc];
+  const k = keys(), all = [...k.full, ...k.ltpc]; let got = 0;
   for (let i = 0; i < all.length; i += 450) {
     try {
       const r = await fetch('https://api.upstox.com/v3/market-quote/ltp?instrument_key=' + encodeURIComponent(all.slice(i, i + 450).join(',')),
         { headers: { Authorization: 'Bearer ' + up(), Accept: 'application/json' } });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) { errMsg = 'Upstox said ' + r.status + (r.status === 401 ? ' (token wrong or expired: make a new Analytics Token)' : ''); if (r.status === 401) return; continue; }   // one busy batch no longer drops the rest
+      if (!r.ok) { errMsg = 'Upstox said ' + r.status + (r.status === 401 ? ' (token wrong or expired: make a new Analytics Token)' : ''); if (r.status === 401) { ltpBad = up(); dirty(); return; } continue; }   // one busy batch no longer drops the rest
+      got++;
       for (const v of Object.values(j.data || {})) {
         const key = v.instrument_token; if (!key) continue; const p = P[key] || (P[key] = {});
         if (v.last_price != null) p.ltp = v.last_price; if (v.cp != null) p.cp = v.cp;   // 8 Dec 2026: always take the fresh previous close (it used to stick from the first load, so an app left open over a weekend compared today with Friday)
       }
     } catch (e) { errMsg = 'Upstox not reachable: ' + (e.message || e); }
   }
-  snapAt = Date.now(); dirty();
+  if (got) { snapAt = Date.now(); if (ltpBad || /^Upstox (said (?!401)|not reachable)/.test(errMsg)) errMsg = ''; ltpBad = ''; }   // a failed read no longer counts as fresh
+  dirty();
 }
 let snapAt = 0, tickAt = 0;
 
 // ───── websocket ─────
+// 1 Jan 2027 fix ("Not connected"): two callers could each open a feed while the first was still asking for its address. The extra one was never closed,
+// and Upstox allows only a few feeds per account, so later ones were refused on every device. Now only one is opened at a time and every old one is closed.
+// While the feed is down, prices are read every 15 seconds instead (pollPrices), so the page never stands still.
+const POLL = 15e3, FEED_QUIET = 90e3;
+let ltpBad = '', feedGen = 0, feedBusy = false, feedTimer = 0, feedMsg = '', openedAt = 0, polling = false;
+const polled = () => Date.now() - snapAt < 3 * POLL;
+const feedOk = () => wsState === 'live' || polled();      // prices are fresh, by either way
+const feedQuiet = () => wsState === 'live' && inMarket() && Date.now() - Math.max(tickAt, openedAt) > FEED_QUIET;   // open, but nothing arrives (after sleep or a network change)
+function retryFeed() {
+  clearTimeout(feedTimer); if (!inWindow() || document.visibilityState !== 'visible' || upBad === up()) return;
+  feedTimer = setTimeout(connect, reconnectDelay); reconnectDelay = Math.min(reconnectDelay * 2, 60000);
+}
 async function connect() {
-  if (ws || !inWindow() || !up() || !D || document.visibilityState !== 'visible' || upBad === up()) return;   // a refused token is not retried until it changes
-  wsState = 'connecting'; dirty();
+  if (ws || feedBusy || !inWindow() || !up() || !D || document.visibilityState !== 'visible' || upBad === up()) return;   // a refused token is not retried until it changes
+  clearTimeout(feedTimer); const gen = ++feedGen; feedBusy = true; wsState = 'connecting'; dirty();
   try {
-    const r = await fetch('https://api.upstox.com/v3/feed/market-data-feed/authorize', { headers: { Authorization: 'Bearer ' + up(), Accept: 'application/json' } });
+    const r = await fetch('https://api.upstox.com/v3/feed/market-data-feed/authorize', { headers: { Authorization: 'Bearer ' + up(), Accept: 'application/json' }, signal: AbortSignal.timeout(15000) });
     const j = await r.json().catch(() => ({}));
-    if (r.status === 401) upBad = up();
-    if (!r.ok) throw new Error('Upstox said ' + r.status + (r.status === 401 ? ' (token wrong or expired: make a new Analytics Token)' : ''));
+    if (gen !== feedGen) return;      // the app was hidden or the token changed meanwhile: do not open a feed nobody will close
+    if (r.status === 401) { upBad = up(); errMsg = 'Upstox said 401 (token wrong or expired: make a new Analytics Token)'; }
+    if (!r.ok) throw new Error('Upstox said ' + r.status);
     const url = (j.data || {}).authorized_redirect_uri || (j.data || {}).authorizedRedirectUri;
     if (!url) throw new Error('no feed address from Upstox');
-    ws = new WebSocket(url); ws.binaryType = 'arraybuffer';
-    ws.onopen = () => {
-      wsState = 'live'; errMsg = ''; reconnectDelay = 3000; const k = keys(), enc = new TextEncoder();
+    const w = ws = new WebSocket(url); w.binaryType = 'arraybuffer'; feedBusy = false; let got = false;
+    const slow = setTimeout(() => { if (ws === w && w.readyState === 0) dropFeed('no answer in 15 seconds'); }, 15000);
+    w.onopen = () => {
+      clearTimeout(slow); if (ws !== w) return w.close();
+      wsState = 'live'; openedAt = Date.now(); feedMsg = ''; const k = keys(), enc = new TextEncoder();
       for (const [mode, list] of [['full', k.full], ['ltpc', k.ltpc]])
         for (let i = 0; i < list.length; i += 100)
-          ws.send(enc.encode(JSON.stringify({ guid: Math.random().toString(36).slice(2, 14), method: 'sub', data: { mode, instrumentKeys: list.slice(i, i + 100) } })));
+          w.send(enc.encode(JSON.stringify({ guid: Math.random().toString(36).slice(2, 14), method: 'sub', data: { mode, instrumentKeys: list.slice(i, i + 100) } })));
       dirty();
     };
-    ws.onmessage = e => { if (typeof e.data !== 'string') { try { onFeed(e.data); } catch (x) { console.warn(x); } } };
-    ws.onerror = () => { errMsg = 'live feed error'; };
-    ws.onclose = () => { ws = null; wsState = 'idle'; dirty(); if (inWindow() && document.visibilityState === 'visible') { setTimeout(connect, reconnectDelay); reconnectDelay = Math.min(reconnectDelay * 2, 60000); } };
+    w.onmessage = e => { if (ws !== w) return; if (!got) { got = true; reconnectDelay = 3000; } if (typeof e.data !== 'string') { try { onFeed(e.data); } catch (x) { console.warn(x); } } };
+    w.onclose = e => { clearTimeout(slow); if (ws !== w) return; ws = null; wsState = 'idle'; feedMsg = openedAt && got ? 'the live feed dropped' : 'Upstox did not open the live feed (often too many screens open at once)'; dirty(); retryFeed(); };
   } catch (e) {
-    ws = null; wsState = 'idle'; errMsg = String(e.message || e); dirty();
-    if (upBad !== up()) { setTimeout(connect, reconnectDelay); reconnectDelay = Math.min(reconnectDelay * 2, 60000); }
+    if (gen !== feedGen) return;
+    feedBusy = false; ws = null; wsState = 'idle'; feedMsg = String(e.message || e); dirty(); retryFeed();
   }
 }
-function disconnect() { if (ws) { const w = ws; ws = null; w.onclose = null; w.close(); } wsState = 'idle'; }
+function disconnect() { feedGen++; feedBusy = false; clearTimeout(feedTimer); const w = ws; ws = null; if (w) { w.onclose = w.onmessage = null; w.close(); } wsState = 'idle'; }
+function dropFeed(why) { disconnect(); feedMsg = why; dirty(); retryFeed(); }
+async function pollPrices() {
+  if (feedQuiet()) dropFeed('the live feed went quiet');
+  if (polling || wsState === 'live' || !inWindow() || document.visibilityState !== 'visible' || ltpBad === up() || Date.now() - snapAt < POLL - 2000) return;
+  polling = true; try { await snapshot(); } finally { polling = false; }
+}
 
 // ───── numbers ─────
 const chg = (l, c) => l && c ? 100 * (l / c - 1) : null;
@@ -632,7 +654,7 @@ function market() {
 
 // ───── alerts (only while the app is open) ─────
 function alerts(M, PF) {
-  if (!inMarket() || wsState !== 'live' || !lastTick) return;
+  if (!inMarket() || !(polled() || (wsState === 'live' && lastTick))) return;
   const t = ist(), sent = LS.get('sent', {}), today = t.date, out = [];
   for (const k of Object.keys(sent)) if (sent[k] < today) delete sent[k];
   const once = (k, msg) => { if (!sent[k]) { sent[k] = today; out.push(msg); } };
@@ -3974,7 +3996,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v13.8 · 1 Jan';
+const APPV = 'v13.9 · 1 Jan';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
@@ -3983,6 +4005,7 @@ function freshHtml() {
   const t = ist(), hm = ms => new Date(ms + 5.5 * 3600e3).toISOString().slice(11, 16);
   let pr;
   if (wsState === 'live' && Date.now() - tickAt < 90e3) pr = `<span class="g"><i></i><b>LIVE</b> prices · last tick ${lastTick}</span>`;
+  else if (inMarket() && polled()) pr = `<span class="g"><i></i><b>Prices refresh every 15 seconds</b> · last ${new Date(snapAt + 5.5 * 3600e3).toISOString().slice(11, 19)}</span>`;
   else if (inMarket()) pr = wsState === 'connecting' ? '<span class="a"><i></i><b>Connecting</b> to live prices…</span>' : `<span class="a"><i></i><b>Not live</b> · prices as of ${snapAt ? hm(snapAt) : '–'} · tap to refresh</span>`;
   else pr = `<span><i></i>Market closed · prices = last close${snapAt ? ' (checked ' + hm(snapAt) + ')' : ''}</span>`;
   // which evening file should exist by now: today's after 21:30 IST on a weekday, else the last weekday's
@@ -5061,9 +5084,10 @@ function savePrices() { if (Date.now() - pSaved < 20e3) return; pSaved = Date.no
 (() => { const c = LS.get('lastP', null); if (c && Date.now() - c.at < 4 * 864e5) for (const [k, v] of Object.entries(c.P)) P[k] = c.d === ist().date ? v : { ...v, cp: undefined }; })();
 function render() {
   exDateBooks();
-  const t = ist(), live = wsState === 'live';
-  $('dot').className = 'dot ' + (live ? 'on' : inWindow() ? 'off' : '');
-  $('stxt').textContent = inWindow() ? (live ? `Live · ${lastTick || '…'}` : wsState === 'connecting' ? 'Connecting…' : 'Not connected') : `Market closed · ${t.txt.slice(0, 5)} IST`;
+  const t = ist(), live = wsState === 'live', poll = !live && inWindow() && polled();
+  $('dot').className = 'dot ' + (live || poll ? 'on' : inWindow() ? 'off' : '');
+  $('stxt').textContent = inWindow() ? (live ? `Live · ${lastTick || '…'}` : poll ? 'Every 15 s' : wsState === 'connecting' ? 'Connecting…' : 'Not connected') : `Market closed · ${t.txt.slice(0, 5)} IST`;
+  $('stxt').title = live ? '' : feedMsg;
   $('fresh').innerHTML = freshHtml();
   $('tabs').innerHTML = navHtml(false); $('mnav').innerHTML = navHtml(true);
   document.querySelectorAll('#tabs button, #mnav button').forEach(b => b.onclick = () => { view = b.dataset.v; LS.set('view3', view); render(); window.scrollTo(0, 0); });
@@ -5091,7 +5115,7 @@ function render() {
 }
 let adlAt = 0;
 function recordAdl(M) {
-  if (!inMarket() || wsState !== 'live' || Date.now() - adlAt < 60e3 || !M.br.n) return; adlAt = Date.now();
+  if (!inMarket() || !feedOk() || Date.now() - adlAt < 60e3 || !M.br.n) return; adlAt = Date.now();
   const all = LS.get('adl', {}), d = ist().date; for (const k of Object.keys(all)) if (k !== d) delete all[k];
   (all[d] || (all[d] = [])).push([Date.now(), M.br.adv - M.br.dec, M.br.above200]); LS.set('adl', all);
 }
@@ -5197,7 +5221,7 @@ async function tick() {
   render();
 }
 document.addEventListener('visibilitychange', async () => {
-  if (document.visibilityState === 'visible') { syncNow('open'); await loadData(false); if (!inWindow() || !ws) snapshot(); connect(); render(); }
+  if (document.visibilityState === 'visible') { syncNow('open'); await loadData(false); if (!inWindow() || !ws) snapshot(); reconnectDelay = 3000; connect(); render(); }
   else disconnect();
 });
 (async () => {
@@ -5206,7 +5230,7 @@ document.addEventListener('visibilitychange', async () => {
   try { fixIds(); } catch (e) {}
   if (await restoreMine()) toast('Your saved trades / lists were restored from this device\'s backup store.');
   render(); if (syncOn()) await Promise.race([syncNow('start'), new Promise(r => setTimeout(r, 8000))]); await loadData(!D || !D.ports); backToStock().catch(() => {}); await loadSectors(false); await loadLists(false); await snapshot(); connect(); render(); await loadNews(false); render();
-  setInterval(tick, 60000);
+  setInterval(tick, 60000); setInterval(pollPrices, POLL);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 </script>
