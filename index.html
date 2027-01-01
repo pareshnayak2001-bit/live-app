@@ -237,6 +237,7 @@
 <script src="where/data.js"></script>
 <script src="where/where.js"></script>
 <script src="where/escape.js"></script>
+<script src="today/list20.js"></script>
 <script src="score/score.js"></script>
 <script src="plan/plan.js"></script>
 <script src="rules/rules.js"></script>
@@ -902,7 +903,7 @@ function renderToday(M, PF) {
   const cdh = countdowns().map(([k, v, c]) => `<div><div class="k">${k}</div><div class="v ${c}">${v}</div></div>`).join('') + (myH.length
     ? `<div data-gov="my" style="cursor:pointer"><div class="k">My portfolio today</div><div class="v">${rs(myD)} <span style="font-size:13px">${myV - myD ? pc(100 * myD / (myV - myD)) : ''}</span></div></div>`
     : `<div data-gov="my" style="cursor:pointer"><div class="k">My portfolio</div><div class="v" style="font-size:14px;color:var(--acc)">Add your real trades →</div></div>`);
-  $('v-today').innerHTML = `<div class="grid"><div class="c12" style="display:flex;justify-content:flex-end;margin-bottom:-4px"><button class="chipbtn" id="focusbtn" title="Focus: only what the real-money rules act on" style="border:1px solid var(--line);background:${FOCUS() ? 'var(--acc)' : 'var(--card)'};color:${FOCUS() ? '#fff' : 'var(--ink)'};border-radius:16px;padding:4px 12px;font:600 12.5px inherit;cursor:pointer">🎯 Focus ${FOCUS() ? 'on' : 'off'}</button></div><div class="c12 cd">${cdh}</div>${verdictHtml(M, PF, rule)}${ideasHtml()}${changedHtml()}
+  $('v-today').innerHTML = `<div class="grid"><div class="c12" style="display:flex;justify-content:flex-end;margin-bottom:-4px"><button class="chipbtn" id="focusbtn" title="Focus: only what the real-money rules act on" style="border:1px solid var(--line);background:${FOCUS() ? 'var(--acc)' : 'var(--card)'};color:${FOCUS() ? '#fff' : 'var(--ink)'};border-radius:16px;padding:4px 12px;font:600 12.5px inherit;cursor:pointer">🎯 Focus ${FOCUS() ? 'on' : 'off'}</button></div><div class="c12 cd">${cdh}</div>${list20Html()}${verdictHtml(M, PF, rule)}${ideasHtml()}${changedHtml()}
     <div class="card c8"><h3>NIFTY 50 · today <span class="r">${n50.ltp ? `<b class="num" style="font-size:15px;color:var(--ink)">${f2(n50.ltp)}</b> ${pc(n50.chg)}` : ''}</span></h3><div id="niftyChart"><div class="empty">Loading chart…</div></div></div>
     <div class="c12 nf" style="display:contents">${fiiCard()}</div>
     <div class="card c4"><h3>Market regime <span class="r mute">live</span></h3>${gauge(b.above200)}
@@ -2071,7 +2072,7 @@ function themesMini() {   // Heatmap: the top improving groups at a glance
     ${R.map(g => `<div style="padding:7px 0;border-top:1px solid var(--line)"><b>${esc(g.g)}</b> <span class="mute">#${g.rank5 ?? '–'}→#${g.rank}</span> <span class="up">▲${g.chg ?? 0}</span> <span class="pill ${g.steam === 'Holding' ? 'p-hold' : 'p-below'}" style="font-size:9.5px">${g.steam}</span>
       <div style="font-size:12px;margin-top:3px">${g.stocks.slice(0, 5).map(x => `<span class="symb" data-s="${esc(x.s)}" style="cursor:pointer">${esc(x.s)}</span><small class="mute"> ${x.rs}</small>`).join(' · ')}</div></div>`).join('')}</div>`;
 }
-async function loadLists(force) { if (newRun) { force = true; newRun = false; } loadRisk(force); loadNpe(force); loadCsv('nifty_pe.csv', force).then(() => ['risk', 'today'].includes(view) && render()); loadCtest(force).then(() => view === 'risk' && renderRisk()); loadSmart(force); loadThemes(force); loadCats(force); loadGrades(force); await Promise.all(['fund_app.csv', 'universe_board.csv', 'quality_app.csv', 'quality_list.csv', 'watch150.csv', 'ipo_tracker.csv', 'patterns.csv', 'crash_auto.csv', 'alerts_log.csv', 'stock_checks.csv', 'bse_only_top.csv', 'growth_list.csv', 'guidance.csv', 'strong_list.csv', 'everyday_brands.csv', 'verdicts.csv', 'tight_setups.csv', 'nitin_setups.csv', 'eps_pe.csv', 'stock_groups.csv', 'industry_ranks.csv', 'badges.csv', 'improving.csv', 'cheap_growers.csv', 'rerating.csv', 'quality_screen.csv', 'quality_screen_log.csv', 'minis.csv', 'quality_score.csv', 'nemotron_view.csv', 'qwen_view.csv', 'gemini_view.csv', 'cohorts.csv'].map(n => loadCsv(n, force)).concat([loadNew(force)],
+async function loadLists(force) { if (newRun) { force = true; newRun = false; } loadRisk(force); loadNpe(force); loadCsv('nifty_pe.csv', force).then(() => ['risk', 'today'].includes(view) && render()); loadCtest(force).then(() => view === 'risk' && renderRisk()); loadSmart(force); loadThemes(force); loadCats(force); loadGrades(force); loadSt20(force); await Promise.all(['fund_app.csv', 'universe_board.csv', 'quality_app.csv', 'quality_list.csv', 'watch150.csv', 'ipo_tracker.csv', 'patterns.csv', 'crash_auto.csv', 'alerts_log.csv', 'stock_checks.csv', 'bse_only_top.csv', 'growth_list.csv', 'guidance.csv', 'strong_list.csv', 'everyday_brands.csv', 'verdicts.csv', 'tight_setups.csv', 'nitin_setups.csv', 'eps_pe.csv', 'stock_groups.csv', 'industry_ranks.csv', 'badges.csv', 'improving.csv', 'cheap_growers.csv', 'rerating.csv', 'quality_screen.csv', 'quality_screen_log.csv', 'minis.csv', 'quality_score.csv', 'nemotron_view.csv', 'qwen_view.csv', 'gemini_view.csv', 'cohorts.csv'].map(n => loadCsv(n, force)).concat([loadNew(force)],
   [loadCsv('market_monitor.csv', force, 'state/', 70)], ['paper_nav_mid10.csv', 'paper_nav_mid10b.csv', 'paper_nav.csv', 'paper_nav_mid.csv', 'paper_nav_midsmall.csv', 'paper_nav_q10.csv', 'paper_nav_growth10.csv', 'paper_nav_growth20.csv', 'paper_nav_q30.csv', 'paper_nav_growth30.csv', 'paper_nav_new10.csv', 'paper_nav_new30.csv', 'paper_nav_power8.csv', 'paper_nav_vote10.csv', 'paper_nav_vote20.csv', 'paper_nav_vote30.csv'].map(n => loadCsv(n, force, '', 400)))); resolveKeys(); try { notifyImp(); } catch (e) {} try { notifyEscape(); } catch (e) {} }
 const listRows = n => (LISTS[n] || {}).rows || null;
 let keysTried = '', masterAt = 0;
@@ -4033,7 +4034,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v13.15 · 1 Jan';
+const APPV = 'v13.16 · 1 Jan';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
