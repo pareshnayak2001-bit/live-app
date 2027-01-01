@@ -470,7 +470,7 @@ async function loadData(force) {
   if (!gh()) return;
   try {
     const r = await fetch(`https://api.github.com/repos/${REPO}/contents/state/live_app.json`,
-      { headers: { Authorization: 'Bearer ' + gh(), Accept: 'application/vnd.github.raw+json' }, cache: 'no-store' });
+      { headers: { Authorization: 'Bearer ' + gh(), Accept: 'application/vnd.github.raw+json' }, cache: 'no-store', signal: timeUp(30000) });
     if (!r.ok) throw new Error('GitHub said ' + r.status + (r.status === 401 ? ' (check the GitHub token)' : r.status === 404 ? ' (no app data yet: the evening run makes it)' : ''));
     const old = JSON.stringify(D && keys()); D = await r.json(); D._at = Date.now(); LS.set('appdata', D);
     if (ws && JSON.stringify(keys()) !== old) ws.close();
@@ -493,7 +493,7 @@ async function snapshot() {
   for (let i = 0; i < all.length; i += 450) {
     try {
       const r = await fetch('https://api.upstox.com/v3/market-quote/ltp?instrument_key=' + encodeURIComponent(all.slice(i, i + 450).join(',')),
-        { headers: { Authorization: 'Bearer ' + up(), Accept: 'application/json' } });
+        { headers: { Authorization: 'Bearer ' + up(), Accept: 'application/json' }, signal: timeUp(12000) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) { errMsg = 'Upstox said ' + r.status + (r.status === 401 ? ' (token wrong or expired: make a new Analytics Token)' : ''); if (r.status === 401) { ltpBad = up(); dirty(); return; } continue; }   // one busy batch no longer drops the rest
       got++;
@@ -513,7 +513,8 @@ let snapAt = 0, tickAt = 0;
 // and Upstox allows only a few feeds per account, so later ones were refused on every device. Now only one is opened at a time and every old one is closed.
 // While the feed is down, prices are read every 15 seconds instead (pollPrices), so the page never stands still.
 const POLL = 15e3, FEED_QUIET = 90e3;
-let ltpBad = '', feedGen = 0, feedBusy = false, feedTimer = 0, feedMsg = '', openedAt = 0, polling = false;
+const timeUp = ms => { const c = new AbortController(); setTimeout(() => c.abort(), ms); return c.signal; };   // a phone that slept can leave a read unanswered for ever: give up and try again
+let wasOpen = false, ltpBad = '', feedGen = 0, feedBusy = false, feedTimer = 0, feedMsg = '', openedAt = 0, polling = false;
 const polled = () => Date.now() - snapAt < 3 * POLL;
 const feedOk = () => wsState === 'live' || polled();      // prices are fresh, by either way
 const feedQuiet = () => wsState === 'live' && inMarket() && Date.now() - Math.max(tickAt, openedAt) > FEED_QUIET;   // open, but nothing arrives (after sleep or a network change)
@@ -525,7 +526,7 @@ async function connect() {
   if (ws || feedBusy || !inWindow() || !up() || !D || document.visibilityState !== 'visible' || upBad === up()) return;   // a refused token is not retried until it changes
   clearTimeout(feedTimer); const gen = ++feedGen; feedBusy = true; wsState = 'connecting'; dirty();
   try {
-    const r = await fetch('https://api.upstox.com/v3/feed/market-data-feed/authorize', { headers: { Authorization: 'Bearer ' + up(), Accept: 'application/json' }, signal: AbortSignal.timeout(15000) });
+    const r = await fetch('https://api.upstox.com/v3/feed/market-data-feed/authorize', { headers: { Authorization: 'Bearer ' + up(), Accept: 'application/json' }, signal: timeUp(15000) });
     const j = await r.json().catch(() => ({}));
     if (gen !== feedGen) return;      // the app was hidden or the token changed meanwhile: do not open a feed nobody will close
     if (r.status === 401) { upBad = up(); errMsg = 'Upstox said 401 (token wrong or expired: make a new Analytics Token)'; }
@@ -536,10 +537,7 @@ async function connect() {
     const slow = setTimeout(() => { if (ws === w && w.readyState === 0) dropFeed('no answer in 15 seconds'); }, 15000);
     w.onopen = () => {
       clearTimeout(slow); if (ws !== w) return w.close();
-      wsState = 'live'; openedAt = Date.now(); feedMsg = ''; const k = keys(), enc = new TextEncoder();
-      for (const [mode, list] of [['full', k.full], ['ltpc', k.ltpc]])
-        for (let i = 0; i < list.length; i += 100)
-          w.send(enc.encode(JSON.stringify({ guid: Math.random().toString(36).slice(2, 14), method: 'sub', data: { mode, instrumentKeys: list.slice(i, i + 100) } })));
+      wsState = 'live'; openedAt = Date.now(); feedMsg = ''; subAll();
       dirty();
     };
     w.onmessage = e => { if (ws !== w) return; if (!got) { got = true; reconnectDelay = 3000; } if (typeof e.data !== 'string') { try { onFeed(e.data); } catch (x) { console.warn(x); } } };
@@ -548,6 +546,12 @@ async function connect() {
     if (gen !== feedGen) return;
     feedBusy = false; ws = null; wsState = 'idle'; feedMsg = String(e.message || e); dirty(); retryFeed();
   }
+}
+function subAll() {   // also called once the lists are in, so their shares join a feed that opened earlier
+  if (!ws || ws.readyState !== 1) return; const k = keys(), enc = new TextEncoder();
+  for (const [mode, list] of [['full', k.full], ['ltpc', k.ltpc]])
+    for (let i = 0; i < list.length; i += 100)
+      ws.send(enc.encode(JSON.stringify({ guid: Math.random().toString(36).slice(2, 14), method: 'sub', data: { mode, instrumentKeys: list.slice(i, i + 100) } })));
 }
 function disconnect() { feedGen++; feedBusy = false; clearTimeout(feedTimer); const w = ws; ws = null; if (w) { w.onclose = w.onmessage = null; w.close(); } wsState = 'idle'; }
 function dropFeed(why) { disconnect(); feedMsg = why; dirty(); retryFeed(); }
@@ -4024,7 +4028,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v13.12 · 1 Jan';
+const APPV = 'v13.13 · 1 Jan';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
@@ -4032,7 +4036,8 @@ const APPV = 'v13.12 · 1 Jan';
 function freshHtml() {
   const t = ist(), hm = ms => new Date(ms + 5.5 * 3600e3).toISOString().slice(11, 16);
   let pr;
-  if (wsState === 'live' && Date.now() - tickAt < 90e3) pr = `<span class="g"><i></i><b>LIVE</b> prices · last tick ${lastTick}</span>`;
+  if (!up() || ltpBad === up()) pr = `<span class="r" data-tok="1"><i></i><b>${up() ? 'Upstox refused the token' : 'No Upstox token on this device'}</b> · prices are from the evening · tap to add it</span>`;
+  else if (wsState === 'live' && Date.now() - tickAt < 90e3) pr = `<span class="g"><i></i><b>LIVE</b> prices · last tick ${lastTick}</span>`;
   else if (inMarket() && polled()) pr = `<span class="g"><i></i><b>Prices refresh every 15 seconds</b> · last ${new Date(snapAt + 5.5 * 3600e3).toISOString().slice(11, 19)}</span>`;
   else if (inMarket()) pr = wsState === 'connecting' ? '<span class="a"><i></i><b>Connecting</b> to live prices…</span>' : `<span class="a"><i></i><b>Not live</b> · prices as of ${snapAt ? hm(snapAt) : '–'} · tap to refresh</span>`;
   else pr = `<span><i></i>Market closed · prices = last close${snapAt ? ' (checked ' + hm(snapAt) + ')' : ''}</span>`;
@@ -5114,7 +5119,7 @@ function render() {
   exDateBooks();
   const t = ist(), live = wsState === 'live', poll = !live && inWindow() && polled();
   $('dot').className = 'dot ' + (live || poll ? 'on' : inWindow() ? 'off' : '');
-  $('stxt').textContent = inWindow() ? (live ? `Live · ${lastTick || '…'}` : poll ? 'Every 15 s' : wsState === 'connecting' ? 'Connecting…' : 'Not connected') : `Market closed · ${t.txt.slice(0, 5)} IST`;
+  $('stxt').textContent = inWindow() ? (!up() ? 'No token' : live ? `Live · ${lastTick || '…'}` : poll ? 'Every 15 s' : wsState === 'connecting' ? 'Connecting…' : 'Not connected') : `Market closed · ${t.txt.slice(0, 5)} IST`;
   $('stxt').title = live ? '' : feedMsg;
   $('fresh').innerHTML = freshHtml();
   $('tabs').innerHTML = navHtml(false); $('mnav').innerHTML = navHtml(true);
@@ -5172,7 +5177,7 @@ document.addEventListener('click', e => {
   const g = e.target.closest('[data-go]'); if (g) { view = 'paper'; paperSel = g.dataset.go; LS.set('paperSel2', paperSel); LS.set('view3', view); render(); window.scrollTo(0, 0); }
 });
 $('scrim').onclick = closeDrawer;
-$('fresh').onclick = async (ev) => { if (ev && ev.target.closest && ev.target.closest('#syncb') && (!syncOn() || SYNC.err)) { showSetup(true); const t = $('tSyncRepo'); if (t) t.scrollIntoView({ block: 'center' }); return; } toast('Refreshing…'); syncNow('tap'); await loadData(true); await loadLists(true); await loadNews(true); await snapshot(); if (!ws) connect(); render(); toast('Up to date: ' + ist().txt.slice(0, 5)); };
+$('fresh').onclick = async (ev) => { if (ev && ev.target.closest && ev.target.closest('[data-tok]')) { showSetup(true); const t = $('tUp'); if (t) t.scrollIntoView({ block: 'center' }); return; } if (ev && ev.target.closest && ev.target.closest('#syncb') && (!syncOn() || SYNC.err)) { showSetup(true); const t = $('tSyncRepo'); if (t) t.scrollIntoView({ block: 'center' }); return; } toast('Refreshing…'); syncNow('tap'); await loadData(true); await loadLists(true); await loadNews(true); await snapshot(); if (!ws) connect(); render(); toast('Up to date: ' + ist().txt.slice(0, 5)); };
 // stock-symbol boxes (trade / paper trade, watchlist, alerts): suggestions from all NSE + BSE stocks, by symbol or company name
 const PICK = new Set(['tsym', 'wsym', 'asym']); let pickQ = '';
 // the list sits right under the box, in the page flow (not floating), so it stays put when the phone keyboard opens or the page scrolls
@@ -5244,12 +5249,12 @@ $('gear').onclick = () => { showSetup(!setupOpen); window.scrollTo(0, 0); };
 async function tick() {
   if (document.visibilityState !== 'visible') return;
   if (syncOn() && Date.now() - SYNC.at > 5 * 60e3) syncNow('timer'); if (SYNC.later) SYNC.later = false;
+  if (inWindow()) { wasOpen = true; connect(); } else if (ws || wasOpen) { wasOpen = false; disconnect(); snapshot(); }   // one last read after the close
   await loadData(false); await loadSectors(false); await loadLists(false); await loadNews(false);
-  if (inWindow()) connect(); else if (ws) { disconnect(); snapshot(); }
   render();
 }
 document.addEventListener('visibilitychange', async () => {
-  if (document.visibilityState === 'visible') { syncNow('open'); await loadData(false); if (!inWindow() || !ws) snapshot(); reconnectDelay = 3000; connect(); render(); }
+  if (document.visibilityState === 'visible') { syncNow('open'); reconnectDelay = 3000; snapshot(); connect(); await loadData(false); render(); }
   else disconnect();
 });
 (async () => {
@@ -5257,8 +5262,9 @@ document.addEventListener('visibilitychange', async () => {
   if (view === 'watch') { view = 'lists'; listSel = 'watch'; }
   try { fixIds(); } catch (e) {}
   if (await restoreMine()) toast('Your saved trades / lists were restored from this device\'s backup store.');
-  render(); if (syncOn()) await Promise.race([syncNow('start'), new Promise(r => setTimeout(r, 8000))]); await loadData(!D || !D.ports); backToStock().catch(() => {}); await loadSectors(false); await loadLists(false); await snapshot(); connect(); render(); await loadNews(false); render();
-  setInterval(tick, 60000); setInterval(pollPrices, POLL);
+  render(); if (syncOn()) await Promise.race([syncNow('start'), new Promise(r => setTimeout(r, 8000))]); await loadData(!D || !D.ports); render();
+  setInterval(tick, 60000); setInterval(pollPrices, POLL); snapshot(); connect();   // prices first: they used to wait for every list, so one slow list meant no prices
+  backToStock().catch(() => {}); await loadSectors(false); await loadLists(false); subAll(); await snapshot(); render(); await loadNews(false); render();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 </script>
