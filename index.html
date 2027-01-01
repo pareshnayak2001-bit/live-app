@@ -613,17 +613,19 @@ function pendHtml(p) {
     <div style="line-height:2">${q.t.map(s => `<span class="pill p-hold" data-s="${s}" style="cursor:pointer">${s}</span>`).join(' ')}</div>
     <p class="hint">${p.rows.length ? 'New list at the next close: buy the new names, sell holdings not on it.' : 'Not bought yet: these ' + q.t.length + ' are bought in equal amounts at the next trading day\'s close. Holdings and P&amp;L show here after that.'}</p></div>`;
 }
+// Distance to an exit line: the fall in % that takes the price there. Below the line: minus, how far under it (1 Jan 2027, PARESH read "38% away" as the fall; it was 27%)
+const fallTo = (px, line) => !(px > 0 && line > 0) ? null : px >= line ? 100 * (1 - line / px) : 100 * (px / line - 1);
 function status(pid, row, x) {
   const t = ist(), fri = t.day === 5 && t.min >= 885 && !isHoli(t.date);
   if (pid === 'nitin9') {     // daily stop: the evening run sells if the low touched it
     if (!row.exit || !x.lv) return { k: 'hold', t: 'HOLD', why: '' };
-    const g = 100 * (x.lv / row.exit - 1);
+    const g = fallTo(x.lv, row.exit);
     if (g <= 0) return { k: 'sell', t: 'STOP HIT', why: 'at or below the stop; the evening run books the exit' };
     if (g <= NEAR_EXIT) return { k: 'watch', t: 'WATCH', why: 'within 2% of the stop' };
     return { k: 'hold', t: row.be ? 'HOLD 🛡' : 'HOLD', why: row.be ? 'stop at the buy price' : '' };
   }
   if (!stxBook(pid) || !row.exit || !x.lv) return { k: 'hold', t: 'HOLD', why: stxBook(pid) ? '' : 'until the ' + nextRebalance() + ' review' };
-  const g = 100 * (x.lv / row.exit - 1);
+  const g = fallTo(x.lv, row.exit);
   if (g <= 0) return fri && inMarket() ? { k: 'sell', t: 'SELL at close', why: 'Friday, below the weekly SuperTrend line' }
        : fri && t.min > 930 ? { k: 'sell', t: 'SELL', why: 'closed below the weekly SuperTrend line on Friday; the evening run books the exit' }
                                        : { k: 'below', t: 'WATCH · below', why: 'below the line; the rule decides at Friday close' };
@@ -640,7 +642,7 @@ function portfolio(p) {
     const st = status(p.id, r, x);
     return { ...r, ...x, val, today: chg(x.ltp, x.cp), todayRs: x.ltp && x.cp ? r.units * (x.ltp - x.cp) : null,
              pnl: r.entry && x.lv ? r.units * (x.lv - r.entry) : null, pnlp: r.entry && x.lv ? 100 * (x.lv / r.entry - 1) : null,
-             gap: r.exit && x.lv ? 100 * (x.lv / r.exit - 1) : null, st };
+             gap: fallTo(x.lv, r.exit), st };
   });
   if (p.gold_units && D.gold.key) { const g = P[D.gold.key] || {}; if (g.ltp || g.cp) { value += p.gold_units * (g.ltp || g.cp); prev += p.gold_units * (g.cp || g.ltp); } }
   for (const r of rows) r.w = r.val && value ? 100 * r.val / value : null;
@@ -673,7 +675,7 @@ function alerts(M, PF) {
     if (!h.ltp) continue; const L = h.exit;
     if (h.st.k === 'sell') once('fri|' + h.sym, `⏰ Friday ${t.txt.slice(0, 5)}: ${h.sym} ₹${f2(h.ltp)} is below its exit level ₹${f2(L)}. If it closes below it today, the weekly SuperTrend likely turns down and the rule sells it at today's close. The evening run confirms.`);
     else if (h.st.k === 'below') once('below|' + h.sym, `🛑 ${h.sym} ₹${f2(h.ltp)} is below its weekly SuperTrend exit level ₹${f2(L)}. Not a sell by itself: the rule only acts on a Friday close.`);
-    else if (h.st.k === 'watch') once('near|' + h.sym, `🟠 ${h.sym} ₹${f2(h.ltp)} is within ${h.gap.toFixed(1)}% of its exit level ₹${f2(L)}.`);
+    else if (h.st.k === 'watch') once('near|' + h.sym, `🟠 ${h.sym} ₹${f2(h.ltp)} is a ${h.gap.toFixed(1)}% fall from its exit level ₹${f2(L)}.`);
   }
   for (const pf of PF) for (const h of pf.rows) if (h.today != null && h.today <= -CRASH_1D) once('crash|' + h.sym, `🚨 ${h.sym} (${pf.title}) is down ${h.today.toFixed(1)}% today. Check the news; sell only for serious news.`);
   for (const i of M.idx) {
@@ -890,7 +892,7 @@ function renderToday(M, PF) {
   const crash = escapeNow().crash, rule = crash ? 'All gold (crash rule)' : b.above200 == null ? '' : b.above200 >= 40 ? '100% stocks' : b.above200 >= 25 ? '50% stocks · 50% gold' : 'All gold';
   const att = [];
   for (const pf of PF) for (const r of pf.rows) {
-    if (r.st.k !== 'hold') att.push({ s: r.sym, pri: RANK[r.st.k], html: `<span class="pill p-${r.st.k}">${r.st.t}</span>`, why: `${pf.title} · ${r.gap == null ? '' : r.gap.toFixed(1) + '% above exit'}` });
+    if (r.st.k !== 'hold') att.push({ s: r.sym, pri: RANK[r.st.k], html: `<span class="pill p-${r.st.k}">${r.st.t}</span>`, why: `${pf.title} · ${r.gap == null ? '' : r.gap < 0 ? (-r.gap).toFixed(1) + '% below exit' : r.gap.toFixed(1) + '% fall to exit'}` });
     else if (r.today != null && Math.abs(r.today) >= 5) att.push({ s: r.sym, pri: 4, html: pc(r.today), why: `${pf.title} · big move today` });
   }
   att.sort((a, b2) => a.pri - b2.pri);
@@ -1124,12 +1126,12 @@ function renderPort(p, x) {
     ${pendHtml(p)}
     ${promoHtml(p)}
     <div class="card c12"><h3>Holdings <span class="r mute">tap a row for charts · tap a header to sort</span></h3><div class="wrap"><table><thead><tr>
-      ${th('sym', 'Stock')}${th('ltp', 'Price')}${th('today', 'Today', 'hide-s x')}${th('pnlp', 'P&amp;L')}${th('val', 'Value', 'hide-s x')}${isMid ? th('gap', isN ? 'To stop' : 'To exit') : ''}${th('status', 'Status', 'hide-s')}</tr></thead><tbody>
+      ${th('sym', 'Stock')}${th('ltp', 'Price')}${th('today', 'Today', 'hide-s x')}${th('pnlp', 'P&amp;L')}${th('val', 'Value', 'hide-s x')}${isMid ? th('gap', isN ? 'Fall to<br>stop' : 'Fall to<br>exit') : ''}${th('status', 'Status', 'hide-s')}</tr></thead><tbody>
       ${rows.map(r => `<tr data-s="${r.sym}"><td><span class="symb">${r.sym}</span>${lk(r.sym)}<small><span class="show-s pill p-${r.st.k}" style="font-size:9.5px;padding:1px 6px">${r.st.t}</span><span class="hide-s x">${f0(r.units)} @ ${f2(r.entry)}${isN && r.r ? ` · 1R ₹${f2(r.r)} · <b>${((r.lv - r.entry) / r.r).toFixed(1)}R</b>${r.added ? ' · ➕' : ''}` : ''}</span></small></td>
         <td>${f2(r.lv)}<small>${pc(r.today)}</small></td>
         <td class="hide-s x">${pc(r.today)}<small>${rs(r.todayRs)}</small></td><td>${rs(r.pnl)}<small>${pc(r.pnlp)}</small></td>
         <td class="hide-s x">₹${f0(r.val)}<small>${r.w == null ? '' : r.w.toFixed(1) + '%'}</small></td>
-        ${isMid ? `<td>${r.gap == null ? '–' : `<span class="${r.gap <= NEAR_EXIT ? 'dn' : ''}">${r.gap.toFixed(1)}%</span>`}<small>${f2(r.exit)}</small></td>` : ''}
+        ${isMid ? `<td>${r.gap == null ? '–' : `<span class="${r.gap <= NEAR_EXIT ? 'dn' : ''}">${r.gap < 0 ? (-r.gap).toFixed(1) + '% below' : r.gap.toFixed(1) + '%'}</span>`}<small>${f2(r.exit)}</small></td>` : ''}
         <td class="hide-s"><span class="pill p-${r.st.k}" title="${esc(r.st.why)}">${r.st.t}</span></td></tr>`).join('')}</tbody></table></div>
       <p class="hint">${isN ? `Stop = the daily stop (first at the 5-day low; 🛡 = moved to the buy price at +1.5R). 1R = money at risk per share; the bold number is the profit so far in R. The evening run books buys above the pivot, one add at +1.5R, and sells on the stop, a close below the 50-day average, or no +1R after 20 days. Full rules and tomorrow's buy-stops: Lists → 🏹 Nitin 9.</p><div style="margin-top:8px"><button class="btn" id="nReset" style="color:var(--dn)">Reset NITIN 9 book</button></div><p class="hint" style="display:none">` : ''}${isMid ? 'Exit = weekly SuperTrend(10,3) line. HOLD = above it; WATCH = within 2%, or below it before Friday; SELL at close = Friday after 2:45 PM and below it. ' + (isG ? 'Also sold at the close if it falls 5% or more in a day right after its results. ' : '') + 'The evening run makes the paper trade.' : 'No daily stop: every stock is held until the monthly review (' + nextRebalance() + '), when the list is re-ranked.'} P&amp;L is against the entry price.</p></div>
     <div class="card c12"><h3>Paper vs NIFTY 500 <span class="r mute">% since start, evening closes</span></h3>${lineChart([{ pts: (p.nav || []).map(r => [tms(r[0]), r[2]]), color: 'var(--acc)', w: 2.5, area: true }, { pts: (p.nav || []).map(r => [tms(r[0]), r[3]]), color: 'var(--mute)' }], { W: window.innerWidth > 760 ? 700 : undefined, h: 190, refs: [{ y: 0, label: '' }], xfmt: dmy, yfmt: v => (v > 0 ? '+' : '') + v.toFixed(1) + '%', empty: 'Fills in as the paper portfolio runs.' })}
@@ -1170,13 +1172,13 @@ function eveningHtml() {
       if (r.next_results) w.push('📅 results ' + esc(r.next_results)); if (pd_ != null && pd_ <= -0.5) w.push(`<span class="dn">promoter ${pd_.toFixed(1)} pt</span>`);
       if (n(r['promoter_net_90d_%']) < 0) w.push(`<span class="dn">promoters sold ${(-n(r['promoter_net_90d_%'])).toFixed(1)}%</span>`); if (+r.pledge_filings_90d) w.push('<span class="warn">pledge filing</span>');
       if (+r.deals_30d_buy || +r.deals_30d_sell) w.push(`deals ${+r.deals_30d_buy || 0} buy / ${+r.deals_30d_sell || 0} sell`);
-      return { s: r.symbol, stop: n(r['stop_dist_%']), w }; });
+      return { s: r.symbol, stop: (d => d == null ? null : fallTo(100 + d, 100))(n(r['stop_dist_%'])), w }; });
   const B = (listRows('bse_only_top.csv') || []).slice(0, 10);
   return `<div class="card c12"><h3>📧 From the evening email <span class="r mute">same data, updated each evening</span></h3><div class="grid" style="gap:14px">
     <div class="c6"><b style="font-size:13px">Paper portfolios vs NIFTY 500</b><table><thead><tr><th style="text-align:left">Portfolio</th><th>Return</th><th>NIFTY 500</th><th>Ahead</th></tr></thead><tbody>
       ${NAV.map(x => `<tr><td style="text-align:left">${x.l}<small>since ${esc(x.since)}</small></td><td>${pc(x.p)}</td><td>${pc(x.b)}</td><td>${x.p == null || x.b == null ? '–' : pc(x.p - x.b)}</td></tr>`).join('') || '<tr><td colspan="4" class="mute">No paper history yet.</td></tr>'}</tbody></table></div>
-    <div class="c6"><b style="font-size:13px">MID 10 checks</b><table><thead><tr><th style="text-align:left">Stock</th><th>To exit line</th><th style="text-align:left">Notes</th></tr></thead><tbody>
-      ${chk.map(x => `<tr data-s="${x.s}"><td style="text-align:left"><span class="symb">${x.s}</span></td><td>${x.stop == null ? '–' : `<span class="${x.stop < 5 ? 'dn' : x.stop < 10 ? 'warn' : ''}">${x.stop.toFixed(1)}%</span>`}</td><td style="text-align:left;font-size:12px">${x.w.join(' · ') || '<span class="mute">nothing new</span>'}</td></tr>`).join('') || '<tr><td colspan="3" class="mute">–</td></tr>'}</tbody></table></div>
+    <div class="c6"><b style="font-size:13px">MID 10 checks</b><table><thead><tr><th style="text-align:left">Stock</th><th>Fall to exit</th><th style="text-align:left">Notes</th></tr></thead><tbody>
+      ${chk.map(x => `<tr data-s="${x.s}"><td style="text-align:left"><span class="symb">${x.s}</span></td><td>${x.stop == null ? '–' : `<span class="${x.stop < 5 ? 'dn' : x.stop < 10 ? 'warn' : ''}">${x.stop < 0 ? (-x.stop).toFixed(1) + '% below' : x.stop.toFixed(1) + '%'}</span>`}</td><td style="text-align:left;font-size:12px">${x.w.join(' · ') || '<span class="mute">nothing new</span>'}</td></tr>`).join('') || '<tr><td colspan="3" class="mute">–</td></tr>'}</tbody></table></div>
     <div class="c6"><b style="font-size:13px">MID 10 alerts · last 14 days</b>${A.length ? A.slice(0, 12).map(a => `<div class="al" style="font-size:12.5px"><small>${esc(a.date)}</small>${esc(a.text)}</div>`).join('') : '<div class="mute" style="font-size:13px">No alerts.</div>'}</div>
     <div class="c6"><b style="font-size:13px">BSE-only top 10 <span class="mute">(watch only, not on NSE)</span></b><table><tbody>${B.map(r => `<tr><td style="text-align:left"><a href="https://www.screener.in/company/${esc(r.code)}/" target="_blank" rel="noopener">${esc(r.symbol)}</a><small>${esc((r.name || '').slice(0, 28))}</small></td><td>${f2(n(r.price))}</td><td>${pc(n(r['r6m_%']))}<small>6M</small></td></tr>`).join('') || '<tr><td class="mute">–</td></tr>'}</tbody></table></div>
   </div></div>`;
@@ -1334,7 +1336,7 @@ function drawDrawer() {
     ${pos.map(({ p: pp, q }) => { const pv = q.entry && x.lv ? q.units * (x.lv - q.entry) : null, s2 = status(pp.id, q, x);
       return `<div class="card" style="margin-top:14px"><h3>${pp.title} paper position <span class="r"><span class="pill p-${s2.k}">${s2.t}</span></span></h3><div class="kv">
         ${st('Units @ entry', f0(q.units) + ' @ ' + f2(q.entry), '<span class="mute">since ' + (q.since || '–') + '</span>')}${st('P&amp;L', rs(pv), q.entry && x.lv ? pc(100 * (x.lv / q.entry - 1)) : '')}
-        ${q.exit ? st('Exit line', f2(q.exit), x.lv ? (100 * (x.lv / q.exit - 1)).toFixed(1) + '% away' : '') : ''}</div>${s2.why ? `<p class="hint">${esc(s2.why)}</p>` : ''}</div>`; }).join('')}
+        ${q.exit ? st('Exit line', f2(q.exit), x.lv ? (g => g < 0 ? (-g).toFixed(1) + '% below it' : g.toFixed(1) + '% fall to reach it')(fallTo(x.lv, q.exit)) : '') : ''}</div>${s2.why ? `<p class="hint">${esc(s2.why)}</p>` : ''}</div>`; }).join('')}
     ${qualCard(sym)}
     ${peersCard(sym)}
     ${impCard(sym)}
@@ -4034,7 +4036,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v13.16 · 1 Jan';
+const APPV = 'v13.17 · 1 Jan';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
