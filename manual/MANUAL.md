@@ -111,7 +111,7 @@ SuperTrend is a line under the price on the weekly chart (10 weeks of average tr
 - **SELL at close**: it is Friday after 2:45 PM and the price is below the line. Sell at the close.
 
 The money from an exit waits until the next rebalance. The engine records the paper trade the same evening.
-The app shows "to exit %" and the exit line for every holding.
+The app shows "fall to exit %" and the exit line for every holding.
 
 *Why SuperTrend and not a stop-loss?* It replaced the 20% trailing stop on 29 Nov after testing: 25.8%/yr against 24.2%, with the same worst fall.
 Tight stops (5–10%), partial profit taking and Minervini-style exits all lost (see section 22).
@@ -280,7 +280,7 @@ Sell rules stay per portfolio (weekly SuperTrend; GROWTH also the results-day fa
 {{shot:paper_mid10|MID 10: value, P&L vs NIFTY 500, holdings with distance to the exit line, and a chart vs NIFTY 500}}
 
 - **Value now / Total P&L / Today / Winners / Status:** the paper portfolio started with ₹10 lakh on its start date.
-- **Holdings table:** price and today's move, P&L since entry, **To exit** (how far above the weekly SuperTrend line, and the line itself), status HOLD / WATCH / SELL. Tap a header to sort, tap a row for the stock card.
+- **Holdings table:** price and today's move, P&L since entry, **Fall to exit** (how far the price has to fall to reach the weekly SuperTrend line, and the line itself), status HOLD / WATCH / SELL. Tap a header to sort, tap a row for the stock card.
 - **Paper vs NIFTY 500 chart:** % since start, evening closes.
 - **Risk analytics:** volatility, beta, worst fall, value-at-risk, diversification, and a back-test of today's weights against NIFTY 500 (needs Upstox for one year of prices).
 
