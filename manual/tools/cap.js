@@ -3,13 +3,14 @@ const fs = require('fs'); fs.mkdirSync('out', { recursive: true });
 const mobile = process.argv[2] === 'phone'; const only = process.argv[3];
 const SCREENS = [
   ['today', [['[data-v=today]']]],
-  ['heat', [['[data-v=heat]']]],
+  ['explore', [['[data-v=lists]']]],
+  ['heat', [['[data-v=lists]'], ['[data-gov=heat]']]],
   ...['mid10','mid10b','growth10','growth20','growth30','q10','q30','midsmall','main','nitin9','real'].map(id => ['paper_' + id, [['[data-v=paper]'], [`[data-psel="${id}"]`]]]),
   ...[['mine',['daily','imp','stocks','watch','all','rate']],['qual',['multi','strong','growth','brands','smart','qual']],['ideas',['themes','tight','nitin','verdict','epspe','setups','top','ipo']]]
-     .flatMap(([g, ls]) => ls.map(l => ['list_' + l, [['[data-v=lists]'], [`[data-lgrp="${g}"]`], [`[data-lsel="${l}"]`]]])),
-  ['risk', [['[data-v=risk]']]],
-  ...['real','paper','wealth','funds','rebal','diary'].map(k => ['my_' + k, [['[data-v=my]'], [`[data-book="${k}"]`]]]),
-  ['more', [['[data-v=more]']]],
+     .flatMap(([g, ls]) => ls.map(l => ['list_' + l, [['[data-v=lists]'], [`[data-sel="${l}"]`]]])),
+  ['risk', [['[data-v=lists]'], ['[data-gov=risk]']]],
+  ...['real','score','paper','wealth','funds','rebal','diary'].map(k => ['my_' + k, [['[data-v=my]'], [`[data-book="${k}"]`]]]),
+  ['more', [['[data-v=lists]'], ['[data-gov=more]']]],
 ];
 (async () => {
   const b = await chromium.launch();

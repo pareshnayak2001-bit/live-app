@@ -2,7 +2,7 @@
 
 **For PARESH. App v12.20, written 10 Dec 2026.**
 Everything you have, what each screen shows, what to do with it, and the logic behind every list, score and flag.
-Plain English. Pictures are from the real app (Mac and iPhone size) with the evening data of 9 Dec 2026 (↗ Improving, 💪 Daily, Today and the stock card: 10 Dec, app v12.24).
+Plain English. Pictures are from the real app (Mac and iPhone size) with the evening data of 9 Dec 2026 (💪 Daily, the stock card: 10 Dec, app v12.24; Today, Explore, You vs system and ↗ Improving: 1 Jan 2027, app v14.0).
 
 > **About the pictures.** Your own portfolio, funds and diary live only on your device, so the "My money" pictures
 > use a few **sample** entries (SBC, SONACOMS, ACUTAAS, RPEL, SHILPAMED, a few index funds). They are not your real holdings.
@@ -24,7 +24,7 @@ Plain English. Pictures are from the real app (Mac and iPhone size) with the eve
 10. [Lists: 💡 Ideas & setups](#10-lists-ideas-setups)
 11. [Risk](#11-risk)
 12. [My money](#12-my-money)
-13. [More](#13-more)
+13. [Market data](#13-market-data)
 14. [The stock card (tap any stock)](#14-the-stock-card-tap-any-stock)
 15. [Little marks next to a stock name](#15-little-marks-next-to-a-stock-name)
 16. [The evening engine (what runs by itself)](#16-the-evening-engine-what-runs-by-itself)
@@ -166,7 +166,7 @@ GROWTH 10 was weaker in 2018–2020 in the fairest test, so keep sizes sensible.
 ## 3. Your monthly and weekly routine
 
 **First trading day of the month (evening, about 8:40 PM):** the email and Telegram show the new MID 10 (half A) and GROWTH 10 lists.
-Open the app → **My money → 🔁 Rebalance**. It lists the orders: sells first, then buys, already netted for stocks that are in both portfolios.
+Open the app: the **Do this now** card on Today lists the orders (the full list is in **My money → 🔁 Rebalance**): sells first, then buys, already netted for stocks that are in both portfolios.
 **Next trading day, 3:20–3:29 PM:** place the orders near the close in Kite. Tick each one, then **Save ticked as trades** (adds them to your real portfolio and the 📓 Diary).
 
 **11th trading day of the month:** the same for MID 10 B (half B).
@@ -211,7 +211,7 @@ Never paste these anywhere else and never send them in chat. **Allow notificatio
 
 {{phone:today_vp|The phone as it opens: top bar, ticker, freshness bar and the bottom tab bar}}
 
-- **Tabs:** Today · Heatmap · Paper · Lists · Risk · My money · More. On the phone the bottom bar has Today, Paper, Lists, Mine, More; Heatmap and Risk are two big buttons at the top of **More**.
+- **Tabs:** Today · My money · Paper · Explore, on the Mac and in the phone's bottom bar. **Explore** holds everything for looking things up: Heatmap, Risk, Market data, Charts and every idea list.
   (In the other phone pictures the bottom bar is hidden so the whole page shows.)
 - **Search stock ( / ):** type any NSE or BSE symbol or company name; it opens the stock card. On the Mac press `/`.
 - **Status dot:** 🟢 LIVE (market open, ticking), ⚪ Market closed (prices are the last close), 🟢 Every 15 s (the live feed is down, so prices are read every 15 seconds), 🔴 Not connected (no prices coming: no internet, or the token is missing or wrong).
@@ -223,23 +223,18 @@ Never paste these anywhere else and never send them in chat. **Allow notificatio
 
 ## 5. Today
 
-{{shot:today|Today: countdowns, the plain-English verdict, ideas most lists agree on, NIFTY, FII/DII, market regime and every portfolio}}
+{{shot:today|Today: the "Do this now" card, countdowns and My 20}}
 
 **What it shows, top to bottom**
 
-1. **Countdowns:** market opens/closes in, the Friday exit check, the next MID 10 rebalance, and your real portfolio's move today.
-2. **Today's verdict (plain English):** the few things that matter today, in order:
-   bad news on a stock you hold or watch (from the AI filings check), whether any MID 10 stock needs action (HOLD / WATCH / SELL),
-   the breadth reading and what the market rule says, and the crash check. Tap a line to jump to the detail.
-3. **Ideas most lists agree on:** stocks that appear on many separate lists at once (quality, momentum, patterns, engine top 20, EPS↑P/E↓).
-   "8 checks" = it passed 8 separate checks. **Watch list, not buy signals.**
-4. **NIFTY 50 today:** intraday chart (needs Upstox, during market hours).
-5. **FII / DII cash:** the last 8 days of foreign and domestic institution buying (+) and selling (−) in ₹ Cr, from NSE.
-6. **Market regime gauge:** % of stocks above their 200-day average and what MID 10's rule is right now (100% stocks / 50% gold / all gold).
-7. **One card per portfolio:** value, today's move, since start vs NIFTY 500, and how many stocks are HOLD / WATCH / SELL.
-   This includes the paper-only ones (MID+SMALL 20, GROWTH 20, **QUALITY 10**, MOMENTUM 20, NITIN 9). Tap a card to open it on the Paper tab.
-
-**What to do:** if the verdict line says all HOLD and the crash check is calm, nothing. If it names a SELL or 🚨, open Paper → ✅ My real portfolio.
+1. **Do this now:** the only place that tells you to trade. On an order day it lists what to sell first, then what to buy, how many and by when (3:20 to 3:29 PM). Tick each order, **Send to Kite**, then **Save ticked trades**. On other days it says "Nothing to do today" and names the next order day.
+   On Fridays it also shows any share below its exit line. An order you missed stays for 3 trading days. The sizes are the same as in My money → 🔁 Rebalance.
+2. **Countdowns:** market opens/closes in, the Friday exit check, the next month's lists, and your real portfolio's move today.
+3. **📌 My 20 + next 10:** the MID 10 and GROWTH 10 shares, then the strongest paper shares as spares ("Optional" and "Spare" are not orders).
+4. **Market and news:** bad news on a stock you hold or watch, what the market rule says, and the crash check. Tap a line to jump to the detail.
+5. **Market regime gauge:** % of stocks above their 200-day average and what MID 10's rule is right now (100% stocks / 50% gold / all gold).
+6. **NIFTY 50 today** (intraday chart, during market hours) and **FII / DII cash** in ₹ Cr, from NSE.
+7. **Show more:** ideas most lists agree on, what changed since yesterday, one card per portfolio, needs attention, breadth and top movers. Nothing here is an order.
 
 {{mac:today_full|Detail view (⋯): extra columns and numbers on the same screen}}
 
@@ -312,9 +307,10 @@ MID 10 B shows "Not bought yet" until its first list (made 15 Dec, bought at the
 
 ## 8. Lists: 📌 Mine & daily
 
-The Lists tab has **three master tabs**, each with its own row of lists. The app remembers the last list you opened in each.
+{{shot:explore|Explore: every list and market page in one place}}
 
-{{phone:list_daily|On the phone the three master tabs sit at the top}}
+All lists are in **Explore**, in three groups. Tap a tile to open a list, and **‹ Explore** at the top to come back. Nothing in Explore tells you to buy: that is only on Today.
+
 
 ### 8.1 💪 Daily
 
@@ -562,7 +558,7 @@ LOW under 50, NORMAL 50–65, ELEVATED 65–80, HIGH 80+. It describes stress no
 
 ## 12. My money
 
-Six buttons: Real (Zerodha) · My paper list · 💰 Wealth · 📊 Funds · 🔁 Rebalance · 📓 Diary. All of it is stored **only on this device**.
+🛡️ Where to be, 🌅 My plan and 🧭 Decide come first, then Real (Zerodha) · 📅 You vs system · My paper list · 💰 Wealth · 📊 Funds · 🔁 Rebalance · 📓 Diary. All of it is stored **only on this device**.
 
 ### 12.1 Real (Zerodha)
 
@@ -573,6 +569,15 @@ Six buttons: Real (Zerodha) · My paper list · 💰 Wealth · 📊 Funds · �
 - **Back up to a file / Restore from a file:** do this now and then.
 - **Match a paper portfolio:** type the money you follow it with and it shows target shares vs what you have, with BUY n / SELL n.
 - **Risk analytics:** the same fund-style risk numbers as on the paper portfolios.
+
+### 📅 You vs system
+
+{{shot:my_score|You vs the system: one month, in rupees and share by share (sample entries)}}
+
+- **Every month:** what your shares earned, beside the same money in 50% MID 10 + 50% GROWTH 10 and in NIFTY 500. Today shows a line when the new report is ready.
+- **Where the difference came from:** your own picks, and the listed shares you bought late, in another size or not at all. The shares add up exactly to the whole difference.
+- **Left out:** gold, funds, idle cash, charges, tax and dividends. One month is mostly luck, so judge it at the April and October reviews.
+- **Rule score** (same page): every signal you followed on time, late or not at all, and what each one cost or saved.
 
 ### 12.2 My paper list
 
@@ -618,11 +623,12 @@ Over time this shows whether your own ideas beat the system.
 
 ---
 
-## 13. More
+## 13. Market data
 
-{{shot:more|More: top candidates, alerts today, FII/DII and the evening email's tables}}
+{{shot:more|Market data: top candidates, alerts today, FII/DII and the evening email's tables}}
 
-On the phone, More starts with two big buttons: **▦ Heatmap** and **🚨 Risk**.
+Explore → **☰ Market data**.
+
 - **Top candidates:** last evening's ranking (★ = a paper holding; 20D HIGH tag; above the 50-day ✓). Buys happen only on rebalance day, by the rules.
 - **Alerts today:** the same alerts as Telegram, while the app is open.
 - **FII / DII cash** history.
@@ -667,7 +673,7 @@ Tap any stock anywhere (or search for it). Top to bottom:
 | 🏆 | Excellent business (strict bar) |
 | 💎 / 🏛 / 💤 | Strong / Leader / strong business but underperforming |
 | 🆕 | New listing, or added automatically to a list |
-| ★ | On your watchlist, or a paper holding (in More) |
+| ★ | On your watchlist, or a paper holding (in Market data) |
 
 All marks come from free NSE public files. Info only; nothing trades on them.
 
