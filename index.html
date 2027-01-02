@@ -233,14 +233,14 @@
 <div id="toast"></div>
 <div class="scrim" id="scrim"></div>
 <aside class="drawer" id="drawer"></aside>
-<script src="lab/lab.js?v=13.20"></script>
-<script src="where/data.js?v=13.20"></script>
-<script src="where/where.js?v=13.20"></script>
-<script src="where/escape.js?v=13.20"></script>
-<script src="today/list20.js?v=13.20"></script>
-<script src="score/score.js?v=13.20"></script>
-<script src="plan/plan.js?v=13.20"></script>
-<script src="rules/rules.js?v=13.20"></script>
+<script src="lab/lab.js?v=13.21"></script>
+<script src="where/data.js?v=13.21"></script>
+<script src="where/where.js?v=13.21"></script>
+<script src="where/escape.js?v=13.21"></script>
+<script src="today/list20.js?v=13.21"></script>
+<script src="score/score.js?v=13.21"></script>
+<script src="plan/plan.js?v=13.21"></script>
+<script src="rules/rules.js?v=13.21"></script>
 <script>
 'use strict';
 // Live market (v3, Dec 2026). Serverless: talks straight to Upstox (live prices + charts) and GitHub (the evening
@@ -575,7 +575,7 @@ function price(sym, key) { const p = P[key] || {}, r = refOf[sym], eve = !!(r &&
   return { ltp: p.ltp, cp: c, lv: p.ltp || (eve ? r[2] : c), h: p.h, l: p.l }; }   // no live price after the evening run: today's close, not yesterday's
 // 6 Dec 2026: GROWTH 10/20 (real money) use the same weekly SuperTrend exit as MID 10
 const stx = id => /^(mid10|growth)/.test(id);
-const stxBook = id => stx(id) || id === 'power8' || /^vote/.test(id) || /^new\d/.test(id) || id === 'results10';   // paper books with the same Friday exit: shown on their own page, no phone alerts
+const stxBook = id => stx(id) || id === 'power8' || id === 'mid400' || /^vote/.test(id) || /^new\d/.test(id) || id === 'results10';   // paper books with the same Friday exit: shown on their own page, no phone alerts
 const PEND = {};   // pending buy list per portfolio, read from state/holdings_<id>.json before the first fill
 async function loadPend(id) {
   if (PEND[id] !== undefined) return; PEND[id] = null;
@@ -635,6 +635,7 @@ function status(pid, row, x) {
     return { k: 'hold', t: row.be ? 'HOLD 🛡' : 'HOLD', why: row.be ? 'stop at the buy price' : '' };
   }
   if (row.out) return { k: 'sell', t: 'SELL at open', why: row.out + '; sold at the next open' };   // RESULTS JUMP 10
+  if (row.fell) return { k: 'sell', t: 'SELL at close', why: 'smaller share, fell 10%+ on ' + row.fell + '; the evening run books the sale at the next close' };   // MID 10 WIDE
   if (!stxBook(pid) || !row.exit || !x.lv) return { k: 'hold', t: 'HOLD', why: stxBook(pid) ? '' : 'until the ' + nextRebalance() + ' review' };
   const g = fallTo(x.lv, row.exit);
   if (g <= 0) return fri && inMarket() ? { k: 'sell', t: 'SELL at close', why: 'Friday, below the weekly SuperTrend line' }
@@ -1138,7 +1139,7 @@ function renderPort(p, x) {
     ${promoHtml(p)}
     <div class="card c12"><h3>Holdings <span class="r mute">tap a row for charts · tap a header to sort</span></h3><div class="wrap"><table><thead><tr>
       ${th('sym', 'Stock')}${th('ltp', 'Price')}${th('today', 'Today', 'hide-s x')}${th('pnlp', 'P&amp;L')}${th('val', 'Value', 'hide-s x')}${isMid ? th('gap', isN ? 'Fall to<br>stop' : 'Fall to<br>exit') : ''}${th('status', 'Status', 'hide-s')}</tr></thead><tbody>
-      ${rows.map(r => `<tr data-s="${r.sym}"><td><span class="symb">${r.sym}</span>${lk(r.sym)}<small><span class="show-s pill p-${r.st.k}" style="font-size:9.5px;padding:1px 6px">${r.st.t}</span><span class="hide-s x">${f0(r.units)} @ ${f2(r.entry)}${isN && r.r ? ` · 1R ₹${f2(r.r)} · <b>${((r.lv - r.entry) / r.r).toFixed(1)}R</b>${r.added ? ' · ➕' : ''}` : ''}</span></small></td>
+      ${rows.map(r => `<tr data-s="${r.sym}"><td><span class="symb">${r.sym}</span>${lk(r.sym)}${r.small ? ' <span class="mute" style="font-size:10px" title="size rank above 250 when bought: also sold after a 10% one-day fall">smaller</span>' : ''}<small><span class="show-s pill p-${r.st.k}" style="font-size:9.5px;padding:1px 6px">${r.st.t}</span><span class="hide-s x">${f0(r.units)} @ ${f2(r.entry)}${isN && r.r ? ` · 1R ₹${f2(r.r)} · <b>${((r.lv - r.entry) / r.r).toFixed(1)}R</b>${r.added ? ' · ➕' : ''}` : ''}</span></small></td>
         <td>${f2(r.lv)}<small>${pc(r.today)}</small></td>
         <td class="hide-s x">${pc(r.today)}<small>${rs(r.todayRs)}</small></td><td>${rs(r.pnl)}<small>${pc(r.pnlp)}</small></td>
         <td class="hide-s x">₹${f0(r.val)}<small>${r.w == null ? '' : r.w.toFixed(1) + '%'}</small></td>
@@ -1177,7 +1178,7 @@ function chartsHtml() {
 function eveningHtml() {
   const A = (listRows('alerts_log.csv') || []).filter(r => r.date >= new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10)).reverse();
   const C = listRows('stock_checks.csv') || [], n = v => num(v);
-  const NAV = [['MID 10 (A)', 'paper_nav_mid10.csv'], ['MID 10 (B)', 'paper_nav_mid10b.csv'], ['MOMENTUM 20', 'paper_nav.csv'], ['MID 20', 'paper_nav_mid.csv'], ['MID+SMALL 20', 'paper_nav_midsmall.csv'], ['QUALITY 10', 'paper_nav_q10.csv'], ['GROWTH 10', 'paper_nav_growth10.csv'], ['GROWTH 20', 'paper_nav_growth20.csv'], ['QUALITY 30', 'paper_nav_q30.csv'], ['GROWTH 30', 'paper_nav_growth30.csv'], ['🆕 NEW LISTINGS 10', 'paper_nav_new10.csv'], ['🆕 NEW LISTINGS 30', 'paper_nav_new30.csv'], ['🚀 POWER 8', 'paper_nav_power8.csv'], ['🗳 VOTE 10', 'paper_nav_vote10.csv'], ['🗳 VOTE 20', 'paper_nav_vote20.csv'], ['🗳 VOTE 30', 'paper_nav_vote30.csv'], ['📣 RESULTS JUMP 10', 'paper_nav_results10.csv']]
+  const NAV = [['MID 10 (A)', 'paper_nav_mid10.csv'], ['MID 10 (B)', 'paper_nav_mid10b.csv'], ['MOMENTUM 20', 'paper_nav.csv'], ['MID 20', 'paper_nav_mid.csv'], ['MID+SMALL 20', 'paper_nav_midsmall.csv'], ['QUALITY 10', 'paper_nav_q10.csv'], ['GROWTH 10', 'paper_nav_growth10.csv'], ['GROWTH 20', 'paper_nav_growth20.csv'], ['QUALITY 30', 'paper_nav_q30.csv'], ['GROWTH 30', 'paper_nav_growth30.csv'], ['🆕 NEW LISTINGS 10', 'paper_nav_new10.csv'], ['🆕 NEW LISTINGS 30', 'paper_nav_new30.csv'], ['🚀 POWER 8', 'paper_nav_power8.csv'], ['🗳 VOTE 10', 'paper_nav_vote10.csv'], ['🗳 VOTE 20', 'paper_nav_vote20.csv'], ['🗳 VOTE 30', 'paper_nav_vote30.csv'], ['📣 RESULTS JUMP 10', 'paper_nav_results10.csv'], ['MID 10 WIDE', 'paper_nav_mid400.csv']]
     .map(([l, f]) => { const R = listRows(f); if (!R || !R.length) return null; const z = R[R.length - 1]; return { l, since: R[0].date, p: n(z['paper_return_%']), b: n(z['nifty500_return_%']) }; }).filter(Boolean);
   const chk = C.map(r => { const w = []; const pd_ = n(r['promoter_%']) != null && n(r['promoter_prev_%']) != null ? n(r['promoter_%']) - n(r['promoter_prev_%']) : null;
       if (r.next_results) w.push('📅 results ' + esc(r.next_results)); if (pd_ != null && pd_ <= -0.5) w.push(`<span class="dn">promoter ${pd_.toFixed(1)} pt</span>`);
@@ -2086,7 +2087,7 @@ function themesMini() {   // Heatmap: the top improving groups at a glance
       <div style="font-size:12px;margin-top:3px">${g.stocks.slice(0, 5).map(x => `<span class="symb" data-s="${esc(x.s)}" style="cursor:pointer">${esc(x.s)}</span><small class="mute"> ${x.rs}</small>`).join(' · ')}</div></div>`).join('')}</div>`;
 }
 async function loadLists(force) { if (newRun) { force = true; newRun = false; } loadRisk(force); loadNpe(force); loadCsv('nifty_pe.csv', force).then(() => ['risk', 'today'].includes(view) && render()); loadCtest(force).then(() => view === 'risk' && renderRisk()); loadSmart(force); loadThemes(force); loadCats(force); loadGrades(force); loadSt20(force); await Promise.all(['fund_app.csv', 'universe_board.csv', 'quality_app.csv', 'quality_list.csv', 'watch150.csv', 'ipo_tracker.csv', 'patterns.csv', 'crash_auto.csv', 'alerts_log.csv', 'stock_checks.csv', 'bse_only_top.csv', 'growth_list.csv', 'guidance.csv', 'strong_list.csv', 'everyday_brands.csv', 'verdicts.csv', 'tight_setups.csv', 'nitin_setups.csv', 'eps_pe.csv', 'stock_groups.csv', 'industry_ranks.csv', 'badges.csv', 'improving.csv', 'cheap_growers.csv', 'rerating.csv', 'quality_screen.csv', 'quality_screen_log.csv', 'minis.csv', 'quality_score.csv', 'nemotron_view.csv', 'qwen_view.csv', 'gemini_view.csv', 'cohorts.csv'].map(n => loadCsv(n, force)).concat([loadNew(force)],
-  [loadCsv('market_monitor.csv', force, 'state/', 70)], ['paper_nav_mid10.csv', 'paper_nav_mid10b.csv', 'paper_nav.csv', 'paper_nav_mid.csv', 'paper_nav_midsmall.csv', 'paper_nav_q10.csv', 'paper_nav_growth10.csv', 'paper_nav_growth20.csv', 'paper_nav_q30.csv', 'paper_nav_growth30.csv', 'paper_nav_new10.csv', 'paper_nav_new30.csv', 'paper_nav_power8.csv', 'paper_nav_vote10.csv', 'paper_nav_vote20.csv', 'paper_nav_vote30.csv', 'paper_nav_results10.csv'].map(n => loadCsv(n, force, '', 400)))); resolveKeys(); try { notifyImp(); } catch (e) {} try { notifyEscape(); } catch (e) {} }
+  [loadCsv('market_monitor.csv', force, 'state/', 70)], ['paper_nav_mid10.csv', 'paper_nav_mid10b.csv', 'paper_nav.csv', 'paper_nav_mid.csv', 'paper_nav_midsmall.csv', 'paper_nav_q10.csv', 'paper_nav_growth10.csv', 'paper_nav_growth20.csv', 'paper_nav_q30.csv', 'paper_nav_growth30.csv', 'paper_nav_new10.csv', 'paper_nav_new30.csv', 'paper_nav_power8.csv', 'paper_nav_vote10.csv', 'paper_nav_vote20.csv', 'paper_nav_vote30.csv', 'paper_nav_results10.csv', 'paper_nav_mid400.csv'].map(n => loadCsv(n, force, '', 400)))); resolveKeys(); try { notifyImp(); } catch (e) {} try { notifyEscape(); } catch (e) {} }
 const listRows = n => (LISTS[n] || {}).rows || null;
 let keysTried = '', masterAt = 0;
 async function resolveKeys() {   // stocks on the lists that the live feed does not track yet: look their Upstox keys up once
@@ -2246,7 +2247,7 @@ let sFilt = LS.get('sFilt', 'all');
 const TAGC = { held: 'var(--up)', next: 'var(--acc)', screen: '#8a6cff', setup: 'var(--warn)', list: 'var(--mute)', mine: '#e0a800' };
 function stockRows() {
   const M = new Map(), add = (s, id, label, kind) => { if (!s || s === 'GOLDBEES') return; s = String(s).trim(); if (!M.has(s)) M.set(s, { sym: s, tags: [] }); const o = M.get(s); if (!o.tags.some(t => t[0] === id)) o.tags.push([id, label, kind]); };
-  const short = { mid10: 'MID 10', mid10b: 'MID 10', midsmall: 'MID+SMALL 20', main: 'MOMENTUM 20', growth10: 'GROWTH 10', growth20: 'GROWTH 20', growth30: 'GROWTH 30', new10: '🆕 NEW 10', new30: '🆕 NEW 30', power8: 'POWER 8', vote10: 'VOTE 10', vote20: 'VOTE 20', vote30: 'VOTE 30', results10: 'RESULTS JUMP', q10: 'QUALITY 10', q30: 'QUALITY 30' };
+  const short = { mid10: 'MID 10', mid10b: 'MID 10', midsmall: 'MID+SMALL 20', main: 'MOMENTUM 20', growth10: 'GROWTH 10', growth20: 'GROWTH 20', growth30: 'GROWTH 30', new10: '🆕 NEW 10', new30: '🆕 NEW 30', power8: 'POWER 8', vote10: 'VOTE 10', vote20: 'VOTE 20', vote30: 'VOTE 30', results10: 'RESULTS JUMP', mid400: 'MID 10 WIDE', q10: 'QUALITY 10', q30: 'QUALITY 30' };
   for (const p of ports()) for (const r of p.rows) add(r.sym, 'h' + (short[p.id] || p.title), short[p.id] || p.title, 'held');
   ((D && D.cands) || []).slice(0, 20).forEach(c => add(c.sym, 'next', 'next for MID 10', 'next'));
   for (const x of new Set([...LS.get('watch', []), ...myHoldings(true).map(h => h.sym), ...myHoldings(true, 'paper').map(h => h.sym)])) add(x, 'mine', '★ mine', 'mine');
@@ -4047,7 +4048,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v13.20 · 2 Jan';
+const APPV = 'v13.21 · 2 Jan';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
