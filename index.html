@@ -233,14 +233,14 @@
 <div id="toast"></div>
 <div class="scrim" id="scrim"></div>
 <aside class="drawer" id="drawer"></aside>
-<script src="lab/lab.js?v=13.19"></script>
-<script src="where/data.js?v=13.19"></script>
-<script src="where/where.js?v=13.19"></script>
-<script src="where/escape.js?v=13.19"></script>
-<script src="today/list20.js?v=13.19"></script>
-<script src="score/score.js?v=13.19"></script>
-<script src="plan/plan.js?v=13.19"></script>
-<script src="rules/rules.js?v=13.19"></script>
+<script src="lab/lab.js?v=13.20"></script>
+<script src="where/data.js?v=13.20"></script>
+<script src="where/where.js?v=13.20"></script>
+<script src="where/escape.js?v=13.20"></script>
+<script src="today/list20.js?v=13.20"></script>
+<script src="score/score.js?v=13.20"></script>
+<script src="plan/plan.js?v=13.20"></script>
+<script src="rules/rules.js?v=13.20"></script>
 <script>
 'use strict';
 // Live market (v3, Dec 2026). Serverless: talks straight to Upstox (live prices + charts) and GitHub (the evening
@@ -575,7 +575,7 @@ function price(sym, key) { const p = P[key] || {}, r = refOf[sym], eve = !!(r &&
   return { ltp: p.ltp, cp: c, lv: p.ltp || (eve ? r[2] : c), h: p.h, l: p.l }; }   // no live price after the evening run: today's close, not yesterday's
 // 6 Dec 2026: GROWTH 10/20 (real money) use the same weekly SuperTrend exit as MID 10
 const stx = id => /^(mid10|growth)/.test(id);
-const stxBook = id => stx(id) || id === 'power8' || /^vote/.test(id) || /^new\d/.test(id);   // paper books with the same Friday exit: shown on their own page, no phone alerts
+const stxBook = id => stx(id) || id === 'power8' || /^vote/.test(id) || /^new\d/.test(id) || id === 'results10';   // paper books with the same Friday exit: shown on their own page, no phone alerts
 const PEND = {};   // pending buy list per portfolio, read from state/holdings_<id>.json before the first fill
 async function loadPend(id) {
   if (PEND[id] !== undefined) return; PEND[id] = null;
@@ -605,7 +605,17 @@ function promoHtml(p) {
       <div style="font-size:13px">${esc(v.why || '')}</div></div>`).join('')}
     <p class="hint">Plain rule flags a stock when promoter holding fell ≥1 pt or promoters sold ≥1%. If new shares were issued and the promoter sold nothing, it's kept. Otherwise Gemini scores each condition (0–10) and it's kept at 6.5+ with "why sold" 5+.</p></div>`;
 }
+// 📣 RESULTS JUMP 10 (2 Jan 2027, PARESH: paper): what to expect next, and what happened to the latest good-results signals
+function resultsHtml(p) {
+  const nx = p.targets || [], rec = p.recent || [], cl = p.closed || [];
+  return `<div class="card c12"><h3>Results watch <span class="r mute">${p.results_soon || 0} results meetings in the next 14 days</span></h3>
+    ${nx.length ? `<div style="line-height:2"><b>Buys at the next open:</b> ${nx.map(s => `<span class="pill p-hold" data-s="${esc(s)}" style="cursor:pointer">${esc(s)}</span>`).join(' ')}</div>` : `<p class="mute">${p.exposure < 1 ? 'The market rule is off: no buying, idle money is in gold.' : 'No share to buy at the next open.'}</p>`}
+    ${rec.length ? `<div class="wrap"><table><thead><tr><th style="text-align:left">Good results</th><th>Beat market by</th><th>What the book did</th></tr></thead><tbody>${rec.map(([d, s, j, n]) => `<tr data-s="${esc(s)}"><td style="text-align:left"><span class="symb">${esc(s)}</span><small>${esc(d)}</small></td><td>${pc(j)}</td><td>${esc(n)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    ${cl.length ? `<div class="wrap"><table><thead><tr><th style="text-align:left">Sold</th><th>P&amp;L</th><th>Why</th></tr></thead><tbody>${cl.map(c => `<tr data-s="${esc(c.symbol)}"><td style="text-align:left"><span class="symb">${esc(c.symbol)}</span><small>${esc(c.out)}</small></td><td>${pc(c.pnl_pct)}</td><td>${esc(c.why)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    <p class="hint">A share is bought when it is in the top 50 by momentum and beats the market by 5% or more over the two days around its results. Idle cash earns 6% a year here, as in the test. In the 2010 to 2026 test the book had smaller falls than MID 10, but it has been behind MID 10 since 2018, so it stays on paper.</p></div>`;
+}
 function pendHtml(p) {
+  if (p.id === 'results10') return resultsHtml(p);
   const q = p.targets ? { sig: p.signal_date, t: p.targets } : PEND[p.id];
   if (!q && p.pending) loadPend(p.id);
   if (!q || !q.t.length) return '';
@@ -624,6 +634,7 @@ function status(pid, row, x) {
     if (g <= NEAR_EXIT) return { k: 'watch', t: 'WATCH', why: 'within 2% of the stop' };
     return { k: 'hold', t: row.be ? 'HOLD 🛡' : 'HOLD', why: row.be ? 'stop at the buy price' : '' };
   }
+  if (row.out) return { k: 'sell', t: 'SELL at open', why: row.out + '; sold at the next open' };   // RESULTS JUMP 10
   if (!stxBook(pid) || !row.exit || !x.lv) return { k: 'hold', t: 'HOLD', why: stxBook(pid) ? '' : 'until the ' + nextRebalance() + ' review' };
   const g = fallTo(x.lv, row.exit);
   if (g <= 0) return fri && inMarket() ? { k: 'sell', t: 'SELL at close', why: 'Friday, below the weekly SuperTrend line' }
@@ -1109,7 +1120,7 @@ function renderReal(PF) {
 }
 const COLS = { status: r => RANK[r.st.k] * 1000 + (r.gap ?? 999), sym: r => r.sym, ltp: r => r.lv, today: r => r.today ?? -1e9, pnl: r => r.pnl ?? -1e12, pnlp: r => r.pnlp ?? -1e9, val: r => r.val ?? 0, gap: r => r.gap ?? 1e9 };
 function renderPort(p, x) {
-  const el = $('v-paper'), so = sortBy[p.id] || { k: 'pnlp', asc: false }, key = so.k === 'pnl' ? 'pnlp' : so.k, asc = so.asc, f = COLS[key] || COLS.pnlp, isN = p.id === 'nitin9', isMid = stxBook(p.id) || isN, isG = p.id.startsWith('growth');
+  const el = $('v-paper'), so = sortBy[p.id] || { k: 'pnlp', asc: false }, key = so.k === 'pnl' ? 'pnlp' : so.k, asc = so.asc, f = COLS[key] || COLS.pnlp, isN = p.id === 'nitin9', isMid = stxBook(p.id) || isN, isR = p.id === 'results10', isG = p.id.startsWith('growth');
   const rows = x.rows.slice().sort((a, b) => { const va = f(a), vb = f(b); const c = typeof va === 'string' ? va.localeCompare(vb) : va - vb; return (asc ? c : -c) || a.sym.localeCompare(b.sym); });
   const th = (k, l, c = '') => `<th data-s="${k}" class="${c} ${key === k ? 's' + (asc ? ' asc' : '') : ''}">${l}</th>`;
   const bySec = {}; for (const r of x.rows) if (r.val) bySec[sectorOf(r.sym)] = (bySec[sectorOf(r.sym)] || 0) + r.val;
@@ -1121,7 +1132,7 @@ function renderPort(p, x) {
       <div class="kv"><div><div class="k">Value now</div><div class="hero">₹${f0(x.value)}</div><div class="s mute">from ₹${f0(p.capital)} on ${p.start || '–'}</div></div>
         <div><div class="k">Total P&amp;L</div><div class="v">${rs(x.totalRs)}</div><div class="s">${pc(x.total)} <span class="mute">· NIFTY 500 ${x.bench == null ? '–' : (x.bench >= 0 ? '+' : '') + x.bench.toFixed(2) + '%'}</span></div></div>
         <div><div class="k">Today</div><div class="v">${rs(x.dayRs)}</div><div class="s">${pc(x.day)}</div></div>
-        <div><div class="k">Winners</div><div class="v">${win}<span class="mute" style="font-size:15px"> / ${x.rows.length}</span></div><div class="s mute">${isN ? 'Open ' + x.rows.length + ' of 9' : isMid ? 'In stocks ' + Math.round(100 * p.exposure) + '%' : 'Next review ' + nextRebalance()}</div></div>
+        <div><div class="k">Winners</div><div class="v">${win}<span class="mute" style="font-size:15px"> / ${x.rows.length}</span></div><div class="s mute">${isN ? 'Open ' + x.rows.length + ' of 9' : isR ? 'Open ' + x.rows.length + ' of 10' : isMid ? 'In stocks ' + Math.round(100 * p.exposure) + '%' : 'Next review ' + nextRebalance()}</div></div>
         <div><div class="k">Status</div><div style="margin-top:6px;line-height:2">${statusPills(x.rows)}</div></div></div></div>
     ${pendHtml(p)}
     ${promoHtml(p)}
@@ -1133,7 +1144,7 @@ function renderPort(p, x) {
         <td class="hide-s x">₹${f0(r.val)}<small>${r.w == null ? '' : r.w.toFixed(1) + '%'}</small></td>
         ${isMid ? `<td>${r.gap == null ? '–' : `<span class="${r.gap <= NEAR_EXIT ? 'dn' : ''}">${r.gap < 0 ? (-r.gap).toFixed(1) + '% below' : r.gap.toFixed(1) + '%'}</span>`}<small>${f2(r.exit)}</small></td>` : ''}
         <td class="hide-s"><span class="pill p-${r.st.k}" title="${esc(r.st.why)}">${r.st.t}</span></td></tr>`).join('')}</tbody></table></div>
-      <p class="hint">${isN ? `Stop = the daily stop (first at the 5-day low; 🛡 = moved to the buy price at +1.5R). 1R = money at risk per share; the bold number is the profit so far in R. The evening run books buys above the pivot, one add at +1.5R, and sells on the stop, a close below the 50-day average, or no +1R after 20 days. Full rules and tomorrow's buy-stops: Lists → 🏹 Nitin 9.</p><div style="margin-top:8px"><button class="btn" id="nReset" style="color:var(--dn)">Reset NITIN 9 book</button></div><p class="hint" style="display:none">` : ''}${isMid ? 'Exit = weekly SuperTrend(10,3) line. HOLD = above it; WATCH = within 2%, or below it before Friday; SELL at close = Friday after 2:45 PM and below it. ' + (isG ? 'Also sold at the close if it falls 5% or more in a day right after its results. ' : '') + 'The evening run makes the paper trade.' : 'No daily stop: every stock is held until the monthly review (' + nextRebalance() + '), when the list is re-ranked.'} P&amp;L is against the entry price.</p></div>
+      <p class="hint">${isN ? `Stop = the daily stop (first at the 5-day low; 🛡 = moved to the buy price at +1.5R). 1R = money at risk per share; the bold number is the profit so far in R. The evening run books buys above the pivot, one add at +1.5R, and sells on the stop, a close below the 50-day average, or no +1R after 20 days. Full rules and tomorrow's buy-stops: Lists → 🏹 Nitin 9.</p><div style="margin-top:8px"><button class="btn" id="nReset" style="color:var(--dn)">Reset NITIN 9 book</button></div><p class="hint" style="display:none">` : ''}${isMid ? 'Exit = weekly SuperTrend(10,3) line. HOLD = above it; WATCH = within 2%, or below it before Friday; SELL at close = Friday after 2:45 PM and below it. ' + (isG ? 'Also sold at the close if it falls 5% or more in a day right after its results. ' : isR ? 'This book sells at the next open instead of the close, and also after 63 trading days. ' : '') + 'The evening run makes the paper trade.' : 'No daily stop: every stock is held until the monthly review (' + nextRebalance() + '), when the list is re-ranked.'} P&amp;L is against the entry price.</p></div>
     <div class="card c12"><h3>Paper vs NIFTY 500 <span class="r mute">% since start, evening closes</span></h3>${lineChart([{ pts: (p.nav || []).map(r => [tms(r[0]), r[2]]), color: 'var(--acc)', w: 2.5, area: true }, { pts: (p.nav || []).map(r => [tms(r[0]), r[3]]), color: 'var(--mute)' }], { W: window.innerWidth > 760 ? 700 : undefined, h: 190, refs: [{ y: 0, label: '' }], xfmt: dmy, yfmt: v => (v > 0 ? '+' : '') + v.toFixed(1) + '%', empty: 'Fills in as the paper portfolio runs.' })}
       <div class="mute" style="font-size:12px;margin-top:6px"><span style="color:var(--acc)">━</span> paper &nbsp; <span>━</span> NIFTY 500 · hover for values</div></div>
     <div class="card c5 x"><h3>Sector mix</h3><div class="stack" style="height:14px;margin-bottom:12px">${secs.map(([n, v], i) => `<i title="${esc(n)}" style="width:${100 * v / tot}%;background:${pal[i % pal.length]}"></i>`).join('')}</div>
@@ -1166,7 +1177,7 @@ function chartsHtml() {
 function eveningHtml() {
   const A = (listRows('alerts_log.csv') || []).filter(r => r.date >= new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10)).reverse();
   const C = listRows('stock_checks.csv') || [], n = v => num(v);
-  const NAV = [['MID 10 (A)', 'paper_nav_mid10.csv'], ['MID 10 (B)', 'paper_nav_mid10b.csv'], ['MOMENTUM 20', 'paper_nav.csv'], ['MID 20', 'paper_nav_mid.csv'], ['MID+SMALL 20', 'paper_nav_midsmall.csv'], ['QUALITY 10', 'paper_nav_q10.csv'], ['GROWTH 10', 'paper_nav_growth10.csv'], ['GROWTH 20', 'paper_nav_growth20.csv'], ['QUALITY 30', 'paper_nav_q30.csv'], ['GROWTH 30', 'paper_nav_growth30.csv'], ['🆕 NEW LISTINGS 10', 'paper_nav_new10.csv'], ['🆕 NEW LISTINGS 30', 'paper_nav_new30.csv'], ['🚀 POWER 8', 'paper_nav_power8.csv'], ['🗳 VOTE 10', 'paper_nav_vote10.csv'], ['🗳 VOTE 20', 'paper_nav_vote20.csv'], ['🗳 VOTE 30', 'paper_nav_vote30.csv']]
+  const NAV = [['MID 10 (A)', 'paper_nav_mid10.csv'], ['MID 10 (B)', 'paper_nav_mid10b.csv'], ['MOMENTUM 20', 'paper_nav.csv'], ['MID 20', 'paper_nav_mid.csv'], ['MID+SMALL 20', 'paper_nav_midsmall.csv'], ['QUALITY 10', 'paper_nav_q10.csv'], ['GROWTH 10', 'paper_nav_growth10.csv'], ['GROWTH 20', 'paper_nav_growth20.csv'], ['QUALITY 30', 'paper_nav_q30.csv'], ['GROWTH 30', 'paper_nav_growth30.csv'], ['🆕 NEW LISTINGS 10', 'paper_nav_new10.csv'], ['🆕 NEW LISTINGS 30', 'paper_nav_new30.csv'], ['🚀 POWER 8', 'paper_nav_power8.csv'], ['🗳 VOTE 10', 'paper_nav_vote10.csv'], ['🗳 VOTE 20', 'paper_nav_vote20.csv'], ['🗳 VOTE 30', 'paper_nav_vote30.csv'], ['📣 RESULTS JUMP 10', 'paper_nav_results10.csv']]
     .map(([l, f]) => { const R = listRows(f); if (!R || !R.length) return null; const z = R[R.length - 1]; return { l, since: R[0].date, p: n(z['paper_return_%']), b: n(z['nifty500_return_%']) }; }).filter(Boolean);
   const chk = C.map(r => { const w = []; const pd_ = n(r['promoter_%']) != null && n(r['promoter_prev_%']) != null ? n(r['promoter_%']) - n(r['promoter_prev_%']) : null;
       if (r.next_results) w.push('📅 results ' + esc(r.next_results)); if (pd_ != null && pd_ <= -0.5) w.push(`<span class="dn">promoter ${pd_.toFixed(1)} pt</span>`);
@@ -2075,7 +2086,7 @@ function themesMini() {   // Heatmap: the top improving groups at a glance
       <div style="font-size:12px;margin-top:3px">${g.stocks.slice(0, 5).map(x => `<span class="symb" data-s="${esc(x.s)}" style="cursor:pointer">${esc(x.s)}</span><small class="mute"> ${x.rs}</small>`).join(' · ')}</div></div>`).join('')}</div>`;
 }
 async function loadLists(force) { if (newRun) { force = true; newRun = false; } loadRisk(force); loadNpe(force); loadCsv('nifty_pe.csv', force).then(() => ['risk', 'today'].includes(view) && render()); loadCtest(force).then(() => view === 'risk' && renderRisk()); loadSmart(force); loadThemes(force); loadCats(force); loadGrades(force); loadSt20(force); await Promise.all(['fund_app.csv', 'universe_board.csv', 'quality_app.csv', 'quality_list.csv', 'watch150.csv', 'ipo_tracker.csv', 'patterns.csv', 'crash_auto.csv', 'alerts_log.csv', 'stock_checks.csv', 'bse_only_top.csv', 'growth_list.csv', 'guidance.csv', 'strong_list.csv', 'everyday_brands.csv', 'verdicts.csv', 'tight_setups.csv', 'nitin_setups.csv', 'eps_pe.csv', 'stock_groups.csv', 'industry_ranks.csv', 'badges.csv', 'improving.csv', 'cheap_growers.csv', 'rerating.csv', 'quality_screen.csv', 'quality_screen_log.csv', 'minis.csv', 'quality_score.csv', 'nemotron_view.csv', 'qwen_view.csv', 'gemini_view.csv', 'cohorts.csv'].map(n => loadCsv(n, force)).concat([loadNew(force)],
-  [loadCsv('market_monitor.csv', force, 'state/', 70)], ['paper_nav_mid10.csv', 'paper_nav_mid10b.csv', 'paper_nav.csv', 'paper_nav_mid.csv', 'paper_nav_midsmall.csv', 'paper_nav_q10.csv', 'paper_nav_growth10.csv', 'paper_nav_growth20.csv', 'paper_nav_q30.csv', 'paper_nav_growth30.csv', 'paper_nav_new10.csv', 'paper_nav_new30.csv', 'paper_nav_power8.csv', 'paper_nav_vote10.csv', 'paper_nav_vote20.csv', 'paper_nav_vote30.csv'].map(n => loadCsv(n, force, '', 400)))); resolveKeys(); try { notifyImp(); } catch (e) {} try { notifyEscape(); } catch (e) {} }
+  [loadCsv('market_monitor.csv', force, 'state/', 70)], ['paper_nav_mid10.csv', 'paper_nav_mid10b.csv', 'paper_nav.csv', 'paper_nav_mid.csv', 'paper_nav_midsmall.csv', 'paper_nav_q10.csv', 'paper_nav_growth10.csv', 'paper_nav_growth20.csv', 'paper_nav_q30.csv', 'paper_nav_growth30.csv', 'paper_nav_new10.csv', 'paper_nav_new30.csv', 'paper_nav_power8.csv', 'paper_nav_vote10.csv', 'paper_nav_vote20.csv', 'paper_nav_vote30.csv', 'paper_nav_results10.csv'].map(n => loadCsv(n, force, '', 400)))); resolveKeys(); try { notifyImp(); } catch (e) {} try { notifyEscape(); } catch (e) {} }
 const listRows = n => (LISTS[n] || {}).rows || null;
 let keysTried = '', masterAt = 0;
 async function resolveKeys() {   // stocks on the lists that the live feed does not track yet: look their Upstox keys up once
@@ -2235,7 +2246,7 @@ let sFilt = LS.get('sFilt', 'all');
 const TAGC = { held: 'var(--up)', next: 'var(--acc)', screen: '#8a6cff', setup: 'var(--warn)', list: 'var(--mute)', mine: '#e0a800' };
 function stockRows() {
   const M = new Map(), add = (s, id, label, kind) => { if (!s || s === 'GOLDBEES') return; s = String(s).trim(); if (!M.has(s)) M.set(s, { sym: s, tags: [] }); const o = M.get(s); if (!o.tags.some(t => t[0] === id)) o.tags.push([id, label, kind]); };
-  const short = { mid10: 'MID 10', mid10b: 'MID 10', midsmall: 'MID+SMALL 20', main: 'MOMENTUM 20', growth10: 'GROWTH 10', growth20: 'GROWTH 20', growth30: 'GROWTH 30', new10: '🆕 NEW 10', new30: '🆕 NEW 30', power8: 'POWER 8', vote10: 'VOTE 10', vote20: 'VOTE 20', vote30: 'VOTE 30', q10: 'QUALITY 10', q30: 'QUALITY 30' };
+  const short = { mid10: 'MID 10', mid10b: 'MID 10', midsmall: 'MID+SMALL 20', main: 'MOMENTUM 20', growth10: 'GROWTH 10', growth20: 'GROWTH 20', growth30: 'GROWTH 30', new10: '🆕 NEW 10', new30: '🆕 NEW 30', power8: 'POWER 8', vote10: 'VOTE 10', vote20: 'VOTE 20', vote30: 'VOTE 30', results10: 'RESULTS JUMP', q10: 'QUALITY 10', q30: 'QUALITY 30' };
   for (const p of ports()) for (const r of p.rows) add(r.sym, 'h' + (short[p.id] || p.title), short[p.id] || p.title, 'held');
   ((D && D.cands) || []).slice(0, 20).forEach(c => add(c.sym, 'next', 'next for MID 10', 'next'));
   for (const x of new Set([...LS.get('watch', []), ...myHoldings(true).map(h => h.sym), ...myHoldings(true, 'paper').map(h => h.sym)])) add(x, 'mine', '★ mine', 'mine');
@@ -4036,7 +4047,7 @@ function bindSize(sym) {
 }
 
 
-const APPV = 'v13.19 · 2 Jan';
+const APPV = 'v13.20 · 2 Jan';
 // Kite sends you back here after a basket (…?type=basket&status=…&request_token=…): say how it went and drop the token from the address
 (() => { const q = new URLSearchParams(location.search); if (!q.has('status') && !q.has('request_token')) return;
   const ok = q.get('status') === 'success'; history.replaceState(null, '', location.pathname + location.hash);
