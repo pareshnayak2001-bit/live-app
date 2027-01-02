@@ -22,9 +22,9 @@ const click = (p, sel) => p.evaluate(sel => { const e = document.querySelector(s
   await click(p, '[data-v=today]'); await click(p, '#detail'); await shot('today_full', true, mobile ? 2400 : 2600); await click(p, '#detail');
   // hidden lists
   await click(p, '[data-v=lists]');
-  for (const [g, l] of [['qual','qual'],['ideas','top'],['ideas','ipo']]) { await click(p, `[data-lgrp="${g}"]`); await p.waitForTimeout(500); await click(p, `[data-lsel="${l}"]`); await p.waitForTimeout(2000); await p.evaluate(() => scrollTo(0,0)); await shot('list_' + l, true, 2400); }
+  for (const l of ['qual', 'top', 'ipo']) { await click(p, '[data-v=lists]'); await p.waitForTimeout(500); await click(p, `[data-sel="${l}"]`); await p.waitForTimeout(2000); await p.evaluate(() => scrollTo(0,0)); await shot('list_' + l, true, 2400); }
   // risk: open stress detail + breadth
-  await click(p, '[data-v=risk]'); await p.waitForTimeout(1500);
+  await click(p, '[data-v=lists]'); await p.waitForTimeout(500); await click(p, '[data-gov=risk]'); await p.waitForTimeout(1500);
   const opened = await p.evaluate(() => { const s = [...document.querySelectorAll('summary, [data-rk], .card h3, button')].filter(e => /Stress score in detail|Market breadth/.test(e.textContent)); s.slice(0,2).forEach(e => e.click()); return s.length; }); console.log('risk opened', opened);
   await shot('risk_open', true, 4000);
   await b.close();
